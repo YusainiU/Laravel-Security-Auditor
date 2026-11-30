@@ -138,3 +138,45 @@ See [foundation documentation](docs/foundation.md) for additional details.
 ## Licence
 
 GPL-3.0-or-later.
+
+## Optional web dashboard
+
+Install Livewire in the host Laravel application if it is not already installed (the initial interface targets Livewire 4; integration testing is pending):
+
+```bash
+composer require livewire/livewire:^4.0
+php artisan vendor:publish --tag=security-auditor-config
+```
+
+Set `web_enabled` to true in config/security-auditor.php. The dashboard is disabled by default.
+
+Define a gate in the host application's AppServiceProvider boot method using your actual administrator authorization policy:
+
+```php
+\Illuminate\Support\Facades\Gate::define('run-security-audit', function ($user) {
+    return false; // Replace with your verified administrator permission check.
+});
+```
+
+The example intentionally denies access until you implement your policy. Authentication alone is insufficient. The route and Livewire lifecycle/actions enforce the gate.
+
+```bash
+php artisan optimize:clear
+php artisan route:list --name=security-auditor
+```
+
+Visit /security-auditor relative to your application URL while signed in as an authorized administrator.
+
+To embed the dashboard in your own protected Blade layout (with Livewire assets loaded):
+
+```blade
+<x-security-auditor::dashboard />
+```
+
+Or use the Livewire component directly:
+
+```blade
+<livewire:security-auditor.dashboard />
+```
+
+The interface executes read-only scans synchronously under the web server account. Composer and npm must be available on its PATH, with appropriate read access and network connectivity. Use a shared cache driver supporting atomic locks to prevent overlapping scans across workers. Long scans may exceed HTTP/PHP timeouts; queued execution is planned. Do not grant the web server write access to application source or sudo privileges. Audit results are transient and are not persisted. No remediation is exposed. Keep the dashboard disabled on production until authorization, runtime limits and integration tests have been verified.
