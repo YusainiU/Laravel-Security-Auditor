@@ -47,6 +47,19 @@
                 @endif
             </section>
         @endforeach
+        <h2>Remediation</h2>
+        <section class="lsa-card">
+            <p>Run these commands in the application terminal. Preview first; applying changes requires interactive confirmation. No updates run from the browser.</p>
+            @if (collect($rows)->contains('scanner', 'composer'))
+                <h3>Composer remediation</h3>
+                <pre>php artisan security:fix --composer</pre>
+                <pre>php artisan security:fix --composer --apply</pre>
+            @endif
+            @if (collect($rows)->contains('scanner', 'npm'))
+                <h3>NPM remediation preview</h3>
+                <pre>php artisan security:fix --npm</pre>
+            @endif
+        </section>
         <h2>Vulnerability details</h2>
         <p>Composer counts individual advisories; NPM counts vulnerability records by package. Versions shown are from lock files, not verified installed files.</p>
         <div class="lsa-actions">
