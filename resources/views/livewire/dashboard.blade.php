@@ -1,4 +1,21 @@
 <div class="lsa-dashboard">
+    <style>
+        .lsa-dashboard { color: #172033; background: #fff; padding: 1.5rem; border-radius: 12px; }
+        .lsa-dashboard .lsa-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1rem; margin:1rem 0; }
+        .lsa-dashboard .lsa-card { border:1px solid #94a3b8; border-radius:8px; padding:1rem; margin-bottom: .75rem; overflow-wrap:anywhere; }
+        .lsa-dashboard .lsa-actions { display:flex; flex-wrap:wrap; gap:.75rem; margin:1rem 0; }
+        .lsa-dashboard button { background:#1e40af; color:white; padding:.7rem 1rem; border:0; border-radius:6px; cursor:pointer; }
+        .lsa-dashboard button:disabled { opacity:.5; }
+        .lsa-dashboard input,.lsa-dashboard select { background:inherit; color:inherit; border:1px solid #94a3b8; padding:.6rem; border-radius:6px; max-width:100%; }
+        .lsa-dashboard pre { white-space:pre-wrap; overflow-wrap:anywhere; background:transparent; }
+        .lsa-dashboard a { color:#2563eb; text-decoration:underline; }
+        .lsa-dashboard summary { cursor:pointer; }
+        @media (prefers-color-scheme:dark) {
+            .lsa-dashboard { background:#172033; color:#e2e8f0; }
+            .lsa-dashboard a { color:#93c5fd; }
+            .lsa-dashboard select option { background:#172033; }
+        }
+    </style>
     <h1>Security Auditor</h1>
     <p>Read-only dependency audits. PHP runtime CVE verification is not yet available.</p>
     <div class="lsa-actions">
@@ -8,17 +25,61 @@
     </div>
     <p wire:loading role="status">Audit running. Please wait…</p>
     @error('audit') <p role="alert">{{ $message }}</p> @enderror
-    @foreach ($results as $name => $result)
-        <section class="lsa-result">
-            <h2>{{ strtoupper($name) }} — {{ $result['status'] }}</h2>
-            @forelse ($result['findings'] as $package => $finding)
-                <details>
-                    <summary>{{ is_string($package) ? $package : 'Details' }}</summary>
-                    <pre>{{ is_string($finding) ? $finding : json_encode($finding, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE) }}</pre>
-                </details>
-            @empty
-                <p>No findings returned.</p>
-            @endforelse
-        </section>
-    @endforeach
+    @if ($results)
+        <div class="lsa-grid">
+            <div class="lsa-card">Vulnerability records <h2>{{ count($rows) }}</h2></div>
+            <div class="lsa-card">Affected packages <h2>{{ count(array_unique(array_map(fn ($r) => $r['scanner'].':'.$r['package'], $rows))) }}</h2></div>
+            @foreach (['critical','high','medium','low','unknown'] as $level)
+                <div class="lsa-card">{{ ucfirst($level) }} <h2>{{ count(array_filter($rows, fn ($r) => $r['severity'] === $level)) }}</h2></div>
+            @endforeach
+        </div>
+        @foreach ($results as $name => $result)
+            <section class="lsa-card">
+                <h2>{{ strtoupper($name) }} — {{ $result['status'] }}</h2>
+                @if ($result['status'] !== 'issues found')
+                    @foreach ($result['findings'] as $finding)
+                        <p>{{ is_string($finding) ? $finding : json_encode($finding) }}</p>
+                    @endforeach
+                @endif
+                @if ($name === 'composer' && !empty($result['findings']['abandoned']))
+                    <h3>Abandoned packages</h3>
+                    <pre>{{ json_encode($result['findings']['abandoned'], JSON_PRETTY_PRINT) }}</pre>
+                @endif
+            </section>
+        @endforeach
+        <h2>Vulnerability details</h2>
+        <p>Composer counts individual advisories; NPM counts vulnerability records by package. Versions shown are from lock files, not verified installed files.</p>
+        <div class="lsa-actions">
+            <label>Search <input type="search" wire:model.live.debounce.300ms="search" placeholder="Package, title or CVE"></label>
+            <label>Severity <select wire:model.live="severity">
+                @foreach (['all','critical','high','medium','low','info','unknown'] as $level)
+                    <option value="{{ $level }}">{{ ucfirst($level) }}</option>
+                @endforeach
+            </select></label>
+        </div>
+        @forelse ($filtered as $row)
+            <article class="lsa-card">
+                <h3>{{ $row['package'] }} — {{ ucfirst($row['severity']) }}</h3>
+                <p>{{ $row['title'] }}</p>
+                <p>{{ $row['id'] }} · {{ strtoupper($row['scanner']) }}</p>
+                <p>Locked version: {{ $row['installed'] }}</p>
+                @if ($row['date']) <p>Reported: {{ $row['date'] }}</p> @endif
+                @if ($row['url']) <p><a href="{{ $row['url'] }}" target="_blank" rel="noopener noreferrer">Security advisory</a></p> @endif
+                <details><summary>Affected versions</summary><p>{{ $row['range'] }}</p></details>
+                @if ($row['scanner'] === 'composer' && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $row['package']))
+                    <details><summary>Preview remediation (terminal only)</summary>
+                        <p>Review proposed updates and test before applying. Patched version not independently verified.</p>
+                        <pre>composer update {{ $row['package'] }} --with-all-dependencies --dry-run</pre>
+                    </details>
+                @elseif ($row['scanner'] === 'npm')
+                    <details><summary>Remediation information</summary><pre>{{ json_encode($row['fix'], JSON_PRETTY_PRINT) }}</pre><p>Review with npm audit fix --dry-run in development.</p></details>
+                @endif
+                <details><summary>Raw advisory JSON</summary><pre>{{ json_encode($row['raw'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) }}</pre></details>
+            </article>
+        @empty
+            <p>No vulnerability records match the current filters. Review scanner status above before concluding that the application is secure.</p>
+        @endforelse
+    @else
+        <p>Select an audit to begin.</p>
+    @endif
 </div>
