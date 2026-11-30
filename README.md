@@ -284,3 +284,90 @@ php artisan queue:work database --queue=security-remediation --timeout=1800 --tr
 Keep the worker terminal open. Run Composer audit, preview, then Apply Composer remediation and confirm. Status is polled on the current page and retained in cache for 24 hours. The job rechecks manifests, audits and previews, backs up manifests, updates with scripts/plugins disabled, audits again and checks platform requirements. On caught update or verification failures it restores manifests and runs Composer install. This is best-effort recovery, not atomic deployment or full vendor backup. Worker termination or timeout can interrupt recovery; do not retry blindly. Restart the worker after dependency changes.
 
 Manual recovery: stop the worker and application traffic, locate storage/app/security-auditor/backups/JOB-ID, restore composer.json and composer.lock from that directory, then run composer install in a controlled environment and test. Preserve the backup until verified. Run application tests after success or recovery; the job does not run them. Preview is not a pinned solver transaction. No NPM apply or persistent job history yet.
+
+### Preparing Laravel queue and cache infrastructure
+
+Run all commands below from the host Laravel application root, not the package checkout. Back up the database and review pending migrations before running them.
+
+#### Missing config/queue.php
+
+Laravel 12 and 13 may use framework defaults without a published queue configuration. If the file is absent, run:
+
+```bash
+php artisan config:publish queue
+```
+
+In config/queue.php, ensure the database connection includes:
+
+```php
+'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+```
+
+Keep other existing connection settings unchanged. The remediation worker timeout is 1800 seconds; configure retry_after to 2100 seconds, longer than the worker timeout and remediation lock lifetime.
+
+#### Missing cache table or SQLSTATE[42S02] during optimize:clear
+
+If CACHE_STORE=database was enabled before the cache tables existed, optimize:clear can fail with a missing cache table error. Temporarily set CACHE_STORE=file in .env, then run:
+
+```bash
+php artisan config:clear
+php artisan optimize:clear
+php artisan migrate:status
+ls database/migrations | grep cache
+```
+
+Check whether cache and cache_locks already exist, including migrations supplied by other packages:
+
+```bash
+php artisan tinker --execute="dump(\Illuminate\Support\Facades\Schema::hasTable('cache'), \Illuminate\Support\Facades\Schema::hasTable('cache_locks'));"
+```
+
+If an existing migration is pending, review it and run php artisan migrate. If neither table nor its migration exists, generate the migration:
+
+```bash
+php artisan make:cache-table
+php artisan migrate
+```
+
+This creates cache and cache_locks. If only one table exists, or migration history disagrees with the schema, investigate and reconcile before generating a new migration. Do not use migrate:fresh or migrate:reset on an existing application.
+
+#### Check queue tables
+
+```bash
+php artisan tinker --execute="dump(\Illuminate\Support\Facades\Schema::hasTable('jobs'), \Illuminate\Support\Facades\Schema::hasTable('failed_jobs'));"
+```
+
+If jobs is missing and no migration already creates it, run php artisan make:queue-table. If failed_jobs is missing and no migration creates it, run php artisan make:queue-failed-table. Inspect generated migrations first because some Laravel migrations create multiple queue tables. Then run php artisan migrate after reviewing all pending migrations.
+
+Commit newly generated host application migrations to the host repository so future installations can create the infrastructure.
+
+#### Enable and verify shared database cache and queue
+
+Once tables exist, set in .env:
+
+```ini
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+DB_QUEUE_RETRY_AFTER=2100
+```
+
+```bash
+php artisan optimize:clear
+php artisan config:show queue
+php artisan tinker --execute="dump(config('queue.connections.database.retry_after'));"
+php artisan tinker --execute="cache()->put('security-auditor-test', 'working', 60); dump(cache()->get('security-auditor-test'));"
+```
+
+Expected retry_after: 2100. Expected cache value: working. Verify cache_locks exists as well. Web and worker must use the same cache and queue database and cache prefix. Do not clear the shared cache while remediation is running, as this can remove active locks and job status.
+
+If Tinker is not installed, use the application's database client to verify the tables and config:show to verify configuration.
+
+#### Start and test the worker
+
+After enabling remediation and configuring the authorization gates described above, start the dedicated worker as a non-root development user:
+
+```bash
+php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1
+```
+
+Keep the terminal open. Run Composer audit, preview remediation, review proposed changes, then confirm Apply Composer remediation. Wait for the worker status before running another audit. Run php artisan test and composer check-platform-reqs after completion. Restart the worker after dependency changes. Use only a backed-up development copy; automatic recovery is best-effort.
