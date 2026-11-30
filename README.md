@@ -88,15 +88,68 @@ echo $?
 
 An incomplete audit takes precedence over findings. The PHP scanner currently reports the CLI version only and returns code 2 because it cannot verify runtime CVEs. Consequently the default full audit currently returns 2. PHP-FPM and Apache runtime versions may differ from CLI PHP.
 
-## Updating
+## Updating the package in your Laravel application
 
-From the Laravel application root, for a GitHub installation:
+Run Composer and Artisan commands from the **host Laravel application root** (the directory containing artisan), not the package repository.
+
+### Option A: GitHub / VCS installation
+
+If the application uses the GitHub VCS repository:
+
+```bash
+composer update simplydigital/laravel-security-auditor
+php artisan optimize:clear
+composer show simplydigital/laravel-security-auditor
+php artisan list security
+```
+
+This updates the package within the existing version constraint (currently dev-feature/security-audit-foundation). If Composer reports a dependency conflict, review it before considering --with-all-dependencies, which may update additional packages. Review composer.lock changes and test before deploying.
+
+### Option B: Local path installation
+
+First update the package checkout. The following example assumes sibling directories and the development branch:
+
+```bash
+cd ../Laravel-Security-Auditor
+git switch feature/security-audit-foundation
+git pull --ff-only origin feature/security-audit-foundation
+cd ../Legal-Desk-Assistance
+```
+
+If Composer installed the package as a symbolic link, source changes are immediately available. If it mirrored the package, or package metadata/dependencies changed, run:
 
 ```bash
 composer update simplydigital/laravel-security-auditor
 ```
 
-For a symlinked local checkout, pull the latest changes in the package repository; run Composer update in the application if package metadata or dependencies change.
+Check whether the package is symlinked:
+
+```bash
+ls -ld vendor/simplydigital/laravel-security-auditor
+```
+
+For a mirrored path package that remains stale after updating, use `composer reinstall simplydigital/laravel-security-auditor` after confirming the local checkout is current.
+
+### Configuration and verification (both methods)
+
+Published configuration files are not automatically overwritten during updates. Compare config/security-auditor.php with vendor/simplydigital/laravel-security-auditor/config/security-auditor.php and merge any new settings manually. Preserve web_enabled, executable paths and environment settings. Do not force-publish over custom configuration without a backup.
+
+```bash
+php artisan optimize:clear
+php artisan list security
+php artisan security:audit --composer
+php artisan test
+```
+
+If the web dashboard is enabled, also run:
+
+```bash
+php artisan route:list --name=security-auditor
+```
+
+Open the dashboard as an authorized administrator and test each scanner. Audit exit code 1 means findings were detected, not that the update failed; exit code 2 means the audit was incomplete.
+
+No database migrations are required by the current foundation version. Check release notes for future versions. In production, deploy tested lock files using composer install rather than resolving updates on the server. The package is installed as a development dependency in these examples and will not be available with composer install --no-dev; keep the dashboard disabled unless deliberately installed and secured for that environment.
 
 ## Uninstalling
 
