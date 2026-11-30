@@ -371,3 +371,75 @@ php artisan queue:work database --queue=security-remediation --timeout=1800 --tr
 ```
 
 Keep the terminal open. Run Composer audit, preview remediation, review proposed changes, then confirm Apply Composer remediation. Wait for the worker status before running another audit. Run php artisan test and composer check-platform-reqs after completion. Restart the worker after dependency changes. Use only a backed-up development copy; automatic recovery is best-effort.
+
+
+### Running the remediation worker automatically (Ubuntu / systemd)
+
+A manually started Artisan worker is useful for testing but stops when its terminal closes. Supervisor or systemd can keep a worker running and restart it after failures. The following systemd example is for a backed-up development or testing installation only: background remediation remains experimental and is blocked in production.
+
+First complete the queue/cache setup above, including the database queue, shared cache, authorization gates and retry_after of 2100 seconds. Stop any manually started dedicated remediation worker before enabling the service. Confirm the PHP CLI has pcntl support for worker timeouts (php -m), and locate PHP with command -v php. On WSL, systemd must be enabled and running; the service runs when the WSL distribution is running, not necessarily when Windows boots.
+
+Create the service:
+
+```bash
+sudo nano /etc/systemd/system/security-auditor-worker.service
+```
+
+Example unit (replace the username, group, application path and PHP executable with your actual values):
+
+```ini
+[Unit]
+Description=Laravel Security Auditor Queue Worker
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=yusdeploy
+Group=www-data
+WorkingDirectory=/var/www/legal-desk-assistance
+ExecStart=/usr/bin/php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1 --sleep=3
+Restart=always
+RestartSec=5
+TimeoutStopSec=1900
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Adjust the database service dependency if using a remote database or another database service. The worker must run as a non-root account with access to the application, Composer executable and its home/cache, and permission to update Composer manifests and vendor files and write backups. Do not grant the web server write access to application source code. Ensure the worker and web process can access their required audit directories and share the same cache and queue configuration. Do not weaken permissions globally to solve access errors.
+
+Enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now security-auditor-worker
+sudo systemctl status security-auditor-worker
+sudo journalctl -u security-auditor-worker -f
+```
+
+The service should be active (running). It waits for jobs on the dedicated security-remediation queue and returns to waiting after each job. An active service alone does not prove that it can successfully process jobs; verify using the dashboard and worker logs.
+
+| Action | Command |
+| --- | --- |
+| Start | `sudo systemctl start security-auditor-worker` |
+| Stop | `sudo systemctl stop security-auditor-worker` |
+| Restart | `sudo systemctl restart security-auditor-worker` |
+| Status | `sudo systemctl status security-auditor-worker` |
+| Disable automatic startup | `sudo systemctl disable security-auditor-worker` |
+| Recent logs | `sudo journalctl -u security-auditor-worker -n 100` |
+| Live logs | `sudo journalctl -u security-auditor-worker -f` |
+
+After changing the unit, run systemctl daemon-reload. Restart the worker after application or dependency changes, once active remediation has finished. Avoid forcibly terminating a running remediation or clearing the shared cache while it is active. The longer stop timeout allows time for graceful shutdown but does not guarantee recovery from interruptions.
+
+To remove the service, wait for active jobs to finish, then run:
+
+```bash
+sudo systemctl disable --now security-auditor-worker
+sudo rm /etc/systemd/system/security-auditor-worker.service
+sudo systemctl daemon-reload
+```
+
+This removes only the service, not the application, queue records or backups. Use a distinct service name for each application if hosting multiple installations.
+
+Planned enhancements (not yet implemented): guided install-worker.sh and uninstall-worker.sh scripts, a reusable systemd unit template, dashboard worker health monitoring and offline warnings.
