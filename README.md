@@ -263,3 +263,24 @@ After applying, review git diff, run composer check-platform-reqs, php artisan t
 ### Web remediation preview
 
 After auditing, use the Composer or NPM remediation preview button. It re-audits, runs the solver with --dry-run, and displays status and recognized Composer package operations. Full solver diagnostics and npm change details remain terminal-only. The action requires the existing audit gate, shares the audit lock, and never applies updates. Long previews can exceed web request timeouts; use the CLI in that case.
+
+## Experimental background Composer remediation
+
+This opt-in feature is for disposable development/staging copies only, not production. Back up the entire project and database first. Do not run other Composer commands or deployments concurrently. The worker must be a non-root CLI account with project write access; the web account should not have that access. Queue and cache storage must be trusted and shared between web and CLI. Never expose queue write access to untrusted users.
+
+Merge into the published security-auditor configuration:
+
+```php
+'remediation' => ['enabled' => true, 'connection' => 'database'],
+```
+
+Define the separate run-security-remediation gate using your application's actual administrator policy, in addition to run-security-audit. The worker rechecks both gates against the requesting user. Configure the database queue retry_after to 2100 seconds in config/queue.php (or DB_QUEUE_RETRY_AFTER=2100 if supported by your application). Ensure jobs and cache tables exist and use a shared database or Redis cache, not array cache. Clear configuration cache.
+
+```bash
+php artisan optimize:clear
+php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1
+```
+
+Keep the worker terminal open. Run Composer audit, preview, then Apply Composer remediation and confirm. Status is polled on the current page and retained in cache for 24 hours. The job rechecks manifests, audits and previews, backs up manifests, updates with scripts/plugins disabled, audits again and checks platform requirements. On caught update or verification failures it restores manifests and runs Composer install. This is best-effort recovery, not atomic deployment or full vendor backup. Worker termination or timeout can interrupt recovery; do not retry blindly. Restart the worker after dependency changes.
+
+Manual recovery: stop the worker and application traffic, locate storage/app/security-auditor/backups/JOB-ID, restore composer.json and composer.lock from that directory, then run composer install in a controlled environment and test. Preserve the backup until verified. Run application tests after success or recovery; the job does not run them. Preview is not a pinned solver transaction. No NPM apply or persistent job history yet.
