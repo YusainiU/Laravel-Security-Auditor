@@ -259,3 +259,7 @@ php artisan security:fix --npm
 The default is preview only. Composer apply requires interactive confirmation, creates a private manifest/lock backup under storage/app/security-auditor/backups, runs a targeted update with plugins and scripts disabled, then re-audits. The solver can change additional dependencies. The preview is not a pinned transaction. NPM apply, automated rollback, and browser-based execution are not implemented. Do not run apply on a live production deployment. Private registries may require credentials in the CLI environment; audit and update environments can differ.
 
 After applying, review git diff, run composer check-platform-reqs, php artisan test and any necessary build/deployment steps. If an update fails or tests regress, restore composer.json and composer.lock from the printed backup directory and run composer install in a controlled environment. This is manual recovery, not a full application backup. The command does not automatically execute application tests or restore vendor files.
+
+### Web remediation preview
+
+After auditing, use the Composer or NPM remediation preview button. It re-audits, runs the solver with --dry-run, and displays status and recognized Composer package operations. Full solver diagnostics and npm change details remain terminal-only. The action requires the existing audit gate, shares the audit lock, and never applies updates. Long previews can exceed web request timeouts; use the CLI in that case.
