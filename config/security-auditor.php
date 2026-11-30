@@ -1,6 +1,7 @@
 <?php
 return [
     'web_enabled' => false,
+    'remediation' => ['enabled' => false, 'connection' => 'database'],
     'executables' => [
         'composer' => null,
         'npm' => null,
