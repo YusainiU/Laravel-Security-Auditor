@@ -29,7 +29,25 @@ final class DependencyScanner
         }
         $args[0] = $binary;
         try {
-            $process = new Process($args, $directory, null, null, 180);
+            $defaults = $name === 'composer'
+                ? ['COMPOSER_HOME' => storage_path('app/security-auditor/composer'),
+                   'COMPOSER_CACHE_DIR' => storage_path('app/security-auditor/composer-cache')]
+                : ['npm_config_cache' => storage_path('app/security-auditor/npm-cache')];
+            $environment = [];
+            foreach ($defaults as $key => $default) {
+                $value = config('security-auditor.environment.'.$key) ?: $default;
+                if (!is_string($value) || !str_starts_with($value, DIRECTORY_SEPARATOR)) {
+                    return $error('Invalid absolute directory for '.$key);
+                }
+                if (!is_dir($value) && !@mkdir($value, 0700, true) && !is_dir($value)) {
+                    return $error('Cannot create audit directory for '.$key);
+                }
+                if (!is_writable($value)) {
+                    return $error('Audit directory is not writable for '.$key);
+                }
+                $environment[$key] = $value;
+            }
+            $process = new Process($args, $directory, $environment, null, 180);
             $process->run();
         } catch (\Throwable $e) {
             return $error('Audit process failed: '.get_class($e));
