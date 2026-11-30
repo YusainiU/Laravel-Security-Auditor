@@ -23,7 +23,7 @@
             <button type="button" wire:click="audit('{{ $key }}')" wire:loading.attr="disabled">{{ $label }}</button>
         @endforeach
     </div>
-    <p wire:loading role="status">Audit running. Please wait…</p>
+    <p wire:loading role="status">Audit or remediation preview running. Please wait…</p>
     @error('audit') <p role="alert">{{ $message }}</p> @enderror
     @if ($results)
         <div class="lsa-grid">
@@ -52,14 +52,24 @@
             <p>Run these commands in the application terminal. Preview first; applying changes requires interactive confirmation. No updates run from the browser.</p>
             @if (collect($rows)->contains('scanner', 'composer'))
                 <h3>Composer remediation</h3>
+                <button type="button" wire:click="previewRemediation('composer')" wire:loading.attr="disabled">Remediate Composer vulnerabilities — preview</button>
                 <pre>php artisan security:fix --composer</pre>
                 <pre>php artisan security:fix --composer --apply</pre>
             @endif
             @if (collect($rows)->contains('scanner', 'npm'))
                 <h3>NPM remediation preview</h3>
+                <button type="button" wire:click="previewRemediation('npm')" wire:loading.attr="disabled">Remediate NPM vulnerabilities — preview</button>
                 <pre>php artisan security:fix --npm</pre>
             @endif
         </section>
+        @if ($preview)
+            <section class="lsa-card" role="status">
+                <h3>Remediation preview</h3>
+                <p>{{ $preview['status'] }}</p>
+                <pre>{{ $preview['output'] }}</pre>
+                <p>No dependency updates were requested by this preview. Apply changes using the terminal command after review.</p>
+            </section>
+        @endif
         <h2>Vulnerability details</h2>
         <p>Composer counts individual advisories; NPM counts vulnerability records by package. Versions shown are from lock files, not verified installed files.</p>
         <div class="lsa-actions">
