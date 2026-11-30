@@ -16,7 +16,7 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([Commands\AuditCommand::class]);
+            $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class]);
             $this->publishes([
                 __DIR__.'/../config/security-auditor.php' => config_path('security-auditor.php'),
             ], 'security-auditor-config');
