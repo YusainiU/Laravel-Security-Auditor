@@ -245,3 +245,17 @@ Run the standalone report regression check from the package root:
 ```bash
 php tests/report-smoke.php
 ```
+
+## Remediation (development environments)
+
+Run from the host application root. Commit or back up your project first; stop concurrent deployments and dependency operations. Use a Composer version supporting --minimal-changes.
+
+```bash
+php artisan security:fix --composer
+php artisan security:fix --composer --apply
+php artisan security:fix --npm
+```
+
+The default is preview only. Composer apply requires interactive confirmation, creates a private manifest/lock backup under storage/app/security-auditor/backups, runs a targeted update with plugins and scripts disabled, then re-audits. The solver can change additional dependencies. The preview is not a pinned transaction. NPM apply, automated rollback, and browser-based execution are not implemented. Do not run apply on a live production deployment. Private registries may require credentials in the CLI environment; audit and update environments can differ.
+
+After applying, review git diff, run composer check-platform-reqs, php artisan test and any necessary build/deployment steps. If an update fails or tests regress, restore composer.json and composer.lock from the printed backup directory and run composer install in a controlled environment. This is manual recovery, not a full application backup. The command does not automatically execute application tests or restore vendor files.
