@@ -3,13 +3,32 @@
 namespace Simplydigital\SecurityAuditor;
 
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Blade;
 
 final class SecurityAuditorServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/security-auditor.php', 'security-auditor');
+    }
+
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
             $this->commands([Commands\AuditCommand::class]);
+            $this->publishes([
+                __DIR__.'/../config/security-auditor.php' => config_path('security-auditor.php'),
+            ], 'security-auditor-config');
         }
+        if (!config('security-auditor.web_enabled') || !class_exists(\Livewire\Livewire::class)) {
+            return;
+        }
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'security-auditor');
+        Blade::anonymousComponentPath(__DIR__.'/../resources/views/components', 'security-auditor');
+        \Livewire\Livewire::component('security-auditor.dashboard', Livewire\SecurityDashboard::class);
+        Route::middleware(['web', 'auth', 'can:run-security-audit'])
+            ->get('/security-auditor', static fn () => view('security-auditor::dashboard'))
+            ->name('security-auditor.dashboard');
     }
 }
