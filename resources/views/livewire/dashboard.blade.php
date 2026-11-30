@@ -67,7 +67,20 @@
                 <h3>Remediation preview</h3>
                 <p>{{ $preview['status'] }}</p>
                 <pre>{{ $preview['output'] }}</pre>
-                <p>No dependency updates were requested by this preview. Apply changes using the terminal command after review.</p>
+                @if ($previewFingerprint && config('security-auditor.remediation.enabled') && !app()->environment('production'))
+                    @can('run-security-remediation')
+                        <button type="button" wire:click="applyRemediation" wire:confirm="Apply Composer updates to this development application? A dependency backup will be created." wire:loading.attr="disabled">Apply Composer remediation</button>
+                    @endcan
+                @endif
+                <p>Preview does not apply updates. Review changes before applying.</p>
+            </section>
+        @endif
+        @if ($remediationId)
+            <section class="lsa-card" wire:poll.5s>
+                <h3>Background remediation</h3>
+                <p>{{ \Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$remediationId, 'Status unavailable; check worker and backup.') }}</p>
+                <p>Job ID: {{ $remediationId }}</p>
+                <p>Run a new audit after the job finishes.</p>
             </section>
         @endif
         <h2>Vulnerability details</h2>
