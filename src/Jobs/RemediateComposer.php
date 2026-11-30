@@ -10,6 +10,8 @@ use Symfony\Component\Process\ExecutableFinder;
 
 final class RemediateComposer implements ShouldQueue
 {
+    use \Illuminate\Bus\Queueable;
+
     public int $tries = 1;
     public int $timeout = 1800;
     public bool $failOnTimeout = true;
