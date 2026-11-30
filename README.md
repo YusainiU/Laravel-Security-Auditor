@@ -180,3 +180,15 @@ Or use the Livewire component directly:
 ```
 
 The interface executes read-only scans synchronously under the web server account. Composer and npm must be available on its PATH, with appropriate read access and network connectivity. Use a shared cache driver supporting atomic locks to prevent overlapping scans across workers. Long scans may exceed HTTP/PHP timeouts; queued execution is planned. Do not grant the web server write access to application source or sudo privileges. Audit results are transient and are not persisted. No remediation is exposed. Keep the dashboard disabled on production until authorization, runtime limits and integration tests have been verified.
+
+### Dashboard reporting
+
+The dashboard displays summary counts, severity filters, search, locked package versions, advisory links, affected ranges, raw JSON and terminal-only remediation previews. Composer counts individual advisories; npm counts package vulnerability records. Unknown severity is not a risk assessment. Patched Composer versions are not automatically resolved. NPM lockfile version lookup is best effort.
+
+If Composer reports a missing home directory, the scanner now defaults to isolated directories under storage/app/security-auditor. Configure absolute paths using the executables and environment keys in config/security-auditor.php; null selects automatic defaults. Private repository credentials are not automatically copied. Ensure the executing account can write the audit directories.
+
+Run the standalone report regression check from the package root:
+
+```bash
+php tests/report-smoke.php
+```
