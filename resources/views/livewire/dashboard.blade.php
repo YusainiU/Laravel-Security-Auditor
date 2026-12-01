@@ -18,7 +18,7 @@
     </style>
     <h1>Security Auditor</h1>
     @can('run-security-remediation')
-        <p><a href="{{ route('security-auditor.history') }}">Remediation History</a></p>
+        <p><a href="{{ route('security-auditor.history') }}">Remediation History</a> · <a href="{{ route('security-auditor.backups') }}">Backup Management</a></p>
     @endcan
     <p>Read-only dependency audits. PHP runtime CVE verification is not yet available.</p>
     <div class="lsa-actions">
