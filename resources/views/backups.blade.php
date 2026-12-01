@@ -1,0 +1,1 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Backup Management</title>@livewireStyles</head><body style="font-family:system-ui,sans-serif"><main style="max-width:1200px;margin:2rem auto;padding:1rem"><livewire:security-auditor.backups /></main>@livewireScripts</body></html>

@@ -1,0 +1,79 @@
+<?php
+namespace Simplydigital\SecurityAuditor\Livewire;
+
+use Livewire\Component;
+use Illuminate\Support\Facades\Gate;
+use Simplydigital\SecurityAuditor\Reporting\BackupInventory;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+
+final class BackupManagement extends Component
+{
+    public string $search = '';
+    public int $page = 1;
+    private function authorizeAccess(): void {
+        abort_unless(config('security-auditor.web_enabled') && auth()->check(),403);
+        Gate::authorize('run-security-audit');
+        Gate::authorize('run-security-remediation');
+    }
+    public function boot(): void { $this->authorizeAccess(); }
+    public function updatedSearch(): void { $this->page = 1; }
+    #[\Livewire\Attributes\Locked]
+    public array $preview = [];
+    #[\Livewire\Attributes\Locked]
+    public ?string $rollbackId = null;
+
+    private function authorizeRollback(): void {
+        $this->authorizeAccess();
+        Gate::authorize('run-security-rollback');
+        abort_unless(config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production'),403);
+    }
+
+    public function previewRollback(string $id): void {
+        $this->authorizeRollback();
+        $this->preview = [];
+        $root = storage_path('app/security-auditor/backups');
+        $row = app(BackupInventory::class)->inspect($root,$id);
+        abort_unless(($row['status'] ?? null) === 'verified',422);
+        $fingerprint = \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint();
+        $changes = \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::changes(
+            \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::versions(base_path('composer.lock')),
+            \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::versions($root.'/'.$id.'/composer.lock')
+        );
+        $this->preview = ['id'=>$id,'fingerprint'=>$fingerprint,'digests'=>array_column($row['files'],'sha256'),'changes'=>$changes];
+    }
+
+    public function applyRollback(): void {
+        $this->authorizeRollback();
+        abort_unless($this->preview,422);
+        $connection = config('security-auditor.remediation.connection','database');
+        abort_unless(in_array(config('queue.connections.'.$connection.'.driver'),['database','redis'],true) && (int)config('queue.connections.'.$connection.'.retry_after') > 1900,422);
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $user = (string) auth()->id();
+        $p = $this->preview;
+        Remediation::enqueue($id,$user,'composer-rollback',$p['id']);
+        $this->preview = [];
+        $this->rollbackId = $id;
+        try {
+            $job = new \Simplydigital\SecurityAuditor\Jobs\RollbackComposer($id,$user,$p['id'],$p['fingerprint'],$p['digests']);
+            \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
+        } catch (\Throwable $e) {
+            Remediation::finish($id,'dispatch_failed','Rollback dispatch failed.');
+        }
+    }
+
+    public function render() {
+        $this->authorizeAccess();
+        $inventory = app(BackupInventory::class);
+        $root = storage_path('app/security-auditor/backups');
+        $ids = array_values(array_filter($inventory->ids($root),fn($id)=>str_contains($id,substr(trim($this->search),0,96))));
+        $pages = max(1,(int)ceil(count($ids)/15));
+        $page = max(1,min($pages,$this->page));
+        $rows = [];
+        foreach (array_slice($ids,($page-1)*15,15) as $id) {
+            $row = $inventory->inspect($root,$id);
+            if ($row) $rows[] = $row;
+        }
+        $history = Remediation::query()->whereIn('backup_id',array_column($rows,'id'))->get()->keyBy('backup_id');
+        return view('security-auditor::livewire.backups',['rows'=>$rows,'history'=>$history,'page'=>$page,'pages'=>$pages,'rollback'=>$this->rollbackId ? Remediation::query()->find($this->rollbackId) : null]);
+    }
+}

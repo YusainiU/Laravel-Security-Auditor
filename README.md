@@ -1,2 +1,569 @@
-# Laravel-Security-Auditor
-Laravel package for automated vulnerability detection, security auditing, dependency remediation and reporting.
+# Laravel Security Auditor
+
+A reusable Laravel package for security auditing of Composer and NPM dependencies and PHP runtime inspection.
+
+**Development status:** Read-only audit foundation. Automated remediation, rollback, severity summaries and PHP CVE matching are planned, not yet available.
+
+## Requirements
+
+- PHP 8.3 or later, subject to the host Laravel framework's requirements
+- Laravel 12 or 13
+- Composer with support for `audit --locked --format=json`
+- Node.js and npm for frontend auditing
+- Internet access to configured advisory services
+- A Composer lock file and, for NPM auditing, a package-lock.json
+
+## Installation
+
+The package is not yet published on Packagist. Install the development branch using either method below in a **separate Laravel application**, not inside the security auditor package itself.
+
+### Option A: Install from GitHub
+
+From the root of your Laravel application (the directory containing artisan):
+
+```bash
+composer config repositories.security-auditor vcs https://github.com/YusainiU/Laravel-Security-Auditor.git
+composer require simplydigital/laravel-security-auditor:dev-feature/security-audit-foundation --dev
+```
+
+The repository is currently private; GitHub authentication may be required. Do not commit credentials.
+
+### Option B: Install from a local checkout (recommended for package development)
+
+Clone the package alongside your Laravel application:
+
+```bash
+git clone -b feature/security-audit-foundation https://github.com/YusainiU/Laravel-Security-Auditor.git
+```
+
+Example directory layout:
+
+```text
+Development/
+├── Laravel-Security-Auditor/
+└── Legal-Desk-Assistance/
+```
+
+From your Laravel application directory:
+
+```bash
+cd Legal-Desk-Assistance
+composer config repositories.security-auditor path ../Laravel-Security-Auditor
+composer require simplydigital/laravel-security-auditor:dev-feature/security-audit-foundation --dev
+```
+
+Composer normally symlinks a local path repository when supported. Check the installation output; if mirrored instead, reinstall or update the dependency after editing the package. Keep local path repository configuration out of shared or production deployments unless that path is available there.
+
+## Running the package
+
+Laravel auto-discovery registers the Artisan command. Verify it from the application root:
+
+```bash
+php artisan list security
+```
+
+| Command | Purpose |
+| --- | --- |
+| `php artisan security:audit` | Run all scanners |
+| `php artisan security:audit --composer` | Audit locked PHP and Laravel dependencies |
+| `php artisan security:audit --npm` | Audit frontend dependencies |
+| `php artisan security:audit --php` | Inspect PHP CLI version |
+| `php artisan security:audit --composer --npm` | Run both dependency scanners |
+| `php artisan security:audit --help` | Show command options |
+
+Example:
+
+```bash
+php artisan security:audit --composer
+echo $?
+```
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Selected audits passed or are not applicable |
+| 1 | Dependency issues detected |
+| 2 | Audit incomplete or failed |
+
+An incomplete audit takes precedence over findings. The PHP scanner currently reports the CLI version only and returns code 2 because it cannot verify runtime CVEs. Consequently the default full audit currently returns 2. PHP-FPM and Apache runtime versions may differ from CLI PHP.
+
+## Updating the package in your Laravel application
+
+Run Composer and Artisan commands from the **host Laravel application root** (the directory containing artisan), not the package repository.
+
+### Option A: GitHub / VCS installation
+
+If the application uses the GitHub VCS repository:
+
+```bash
+composer update simplydigital/laravel-security-auditor
+php artisan optimize:clear
+composer show simplydigital/laravel-security-auditor
+php artisan list security
+```
+
+This updates the package within the existing version constraint (currently dev-feature/security-audit-foundation). If Composer reports a dependency conflict, review it before considering --with-all-dependencies, which may update additional packages. Review composer.lock changes and test before deploying.
+
+### Option B: Local path installation
+
+First update the package checkout. The following example assumes sibling directories and the development branch:
+
+```bash
+cd ../Laravel-Security-Auditor
+git switch feature/security-audit-foundation
+git pull --ff-only origin feature/security-audit-foundation
+cd ../Legal-Desk-Assistance
+```
+
+If Composer installed the package as a symbolic link, source changes are immediately available. If it mirrored the package, or package metadata/dependencies changed, run:
+
+```bash
+composer update simplydigital/laravel-security-auditor
+```
+
+Check whether the package is symlinked:
+
+```bash
+ls -ld vendor/simplydigital/laravel-security-auditor
+```
+
+For a mirrored path package that remains stale after updating, use `composer reinstall simplydigital/laravel-security-auditor` after confirming the local checkout is current.
+
+### Configuration and verification (both methods)
+
+Published configuration files are not automatically overwritten during updates. Compare config/security-auditor.php with vendor/simplydigital/laravel-security-auditor/config/security-auditor.php and merge any new settings manually. Preserve web_enabled, executable paths and environment settings. Do not force-publish over custom configuration without a backup.
+
+```bash
+php artisan optimize:clear
+php artisan list security
+php artisan security:audit --composer
+php artisan test
+```
+
+If the web dashboard is enabled, also run:
+
+```bash
+php artisan route:list --name=security-auditor
+```
+
+Open the dashboard as an authorized administrator and test each scanner. Audit exit code 1 means findings were detected, not that the update failed; exit code 2 means the audit was incomplete.
+
+No database migrations are required by the current foundation version. Check release notes for future versions. In production, deploy tested lock files using composer install rather than resolving updates on the server. The package is installed as a development dependency in these examples and will not be available with composer install --no-dev; keep the dashboard disabled unless deliberately installed and secured for that environment.
+
+## Uninstalling
+
+From the Laravel application root:
+
+```bash
+composer remove simplydigital/laravel-security-auditor --dev
+composer config --unset repositories.security-auditor
+```
+
+## Package development
+
+From the security auditor repository itself:
+
+```bash
+composer validate --strict
+composer install
+find src -name '*.php' -exec php -l {} \;
+```
+
+Do not run composer require for this package inside its own directory. Composer will report that the root package cannot require itself. Install it in a separate Laravel application to exercise Artisan commands.
+
+## Troubleshooting
+
+- **Root package cannot require itself:** change to the Laravel application's directory.
+- **Package not found:** check the configured repository, branch name, authentication and local path.
+- **Command not found:** run `composer dump-autoload` and `php artisan package:discover` in the application.
+- **Audit incomplete:** verify Composer/npm availability, lock files and network access. PHP runtime verification is not implemented yet.
+- **Dependency conflict:** inspect Composer's error and use `composer why-not` with the desired package version. Do not bypass platform or security requirements.
+
+## Security and limitations
+
+Audits retrieve current advisories through Composer and npm. They are read-only with respect to project dependencies; npm may write its own cache/logs and sends dependency metadata to its configured registry. Composer plugins and scripts are disabled during auditing, which may affect private repositories that depend on plugins.
+
+A passing dependency audit does not prove that the application or operating system is secure. Check PHP and OS vendor advisories separately. No dependency updates, system upgrades or database migrations are performed by this version.
+
+See [foundation documentation](docs/foundation.md) for additional details.
+
+## Licence
+
+GPL-3.0-or-later.
+
+## Optional web dashboard
+
+Install Livewire in the host Laravel application if it is not already installed (the initial interface targets Livewire 4; integration testing is pending):
+
+```bash
+composer require livewire/livewire:^4.0
+php artisan vendor:publish --tag=security-auditor-config
+```
+
+Set `web_enabled` to true in config/security-auditor.php. The dashboard is disabled by default.
+
+Define a gate in the host application's AppServiceProvider boot method using your actual administrator authorization policy:
+
+```php
+\Illuminate\Support\Facades\Gate::define('run-security-audit', function ($user) {
+    return false; // Replace with your verified administrator permission check.
+});
+```
+
+The example intentionally denies access until you implement your policy. Authentication alone is insufficient. The route and Livewire lifecycle/actions enforce the gate.
+
+```bash
+php artisan optimize:clear
+php artisan route:list --name=security-auditor
+```
+
+Visit /security-auditor relative to your application URL while signed in as an authorized administrator.
+
+To embed the dashboard in your own protected Blade layout (with Livewire assets loaded):
+
+```blade
+<x-security-auditor::dashboard />
+```
+
+Or use the Livewire component directly:
+
+```blade
+<livewire:security-auditor.dashboard />
+```
+
+The interface executes read-only scans synchronously under the web server account. Composer and npm must be available on its PATH, with appropriate read access and network connectivity. Use a shared cache driver supporting atomic locks to prevent overlapping scans across workers. Long scans may exceed HTTP/PHP timeouts; queued execution is planned. Do not grant the web server write access to application source or sudo privileges. Audit results are transient and are not persisted. No remediation is exposed. Keep the dashboard disabled on production until authorization, runtime limits and integration tests have been verified.
+
+### Dashboard reporting
+
+The dashboard displays summary counts, severity filters, search, locked package versions, advisory links, affected ranges, raw JSON and terminal-only remediation previews. Composer counts individual advisories; npm counts package vulnerability records. Unknown severity is not a risk assessment. Patched Composer versions are not automatically resolved. NPM lockfile version lookup is best effort.
+
+If Composer reports a missing home directory, the scanner now defaults to isolated directories under storage/app/security-auditor. Configure absolute paths using the executables and environment keys in config/security-auditor.php; null selects automatic defaults. Private repository credentials are not automatically copied. Ensure the executing account can write the audit directories.
+
+Run the standalone report regression check from the package root:
+
+```bash
+php tests/report-smoke.php
+```
+
+## Remediation (development environments)
+
+Run from the host application root. Commit or back up your project first; stop concurrent deployments and dependency operations. Use a Composer version supporting --minimal-changes.
+
+```bash
+php artisan security:fix --composer
+php artisan security:fix --composer --apply
+php artisan security:fix --npm
+```
+
+The default is preview only. Composer apply requires interactive confirmation, creates a private manifest/lock backup under storage/app/security-auditor/backups, runs a targeted update with plugins and scripts disabled, then re-audits. The solver can change additional dependencies. The preview is not a pinned transaction. NPM apply, automated rollback, and browser-based execution are not implemented. Do not run apply on a live production deployment. Private registries may require credentials in the CLI environment; audit and update environments can differ.
+
+After applying, review git diff, run composer check-platform-reqs, php artisan test and any necessary build/deployment steps. If an update fails or tests regress, restore composer.json and composer.lock from the printed backup directory and run composer install in a controlled environment. This is manual recovery, not a full application backup. The command does not automatically execute application tests or restore vendor files.
+
+### Web remediation preview
+
+After auditing, use the Composer or NPM remediation preview button. It re-audits, runs the solver with --dry-run, and displays status and recognized Composer package operations. Full solver diagnostics and npm change details remain terminal-only. The action requires the existing audit gate, shares the audit lock, and never applies updates. Long previews can exceed web request timeouts; use the CLI in that case.
+
+## Experimental background Composer remediation
+
+This opt-in feature is for disposable development/staging copies only, not production. Back up the entire project and database first. Do not run other Composer commands or deployments concurrently. The worker must be a non-root CLI account with project write access; the web account should not have that access. Queue and cache storage must be trusted and shared between web and CLI. Never expose queue write access to untrusted users.
+
+Merge into the published security-auditor configuration:
+
+```php
+'remediation' => ['enabled' => true, 'connection' => 'database'],
+```
+
+Define the separate run-security-remediation gate using your application's actual administrator policy, in addition to run-security-audit. The worker rechecks both gates against the requesting user. Configure the database queue retry_after to 2100 seconds in config/queue.php (or DB_QUEUE_RETRY_AFTER=2100 if supported by your application). Ensure jobs and cache tables exist and use a shared database or Redis cache, not array cache. Clear configuration cache.
+
+```bash
+php artisan optimize:clear
+php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1
+```
+
+Keep the worker terminal open. Run Composer audit, preview, then Apply Composer remediation and confirm. Status is polled on the current page and retained in cache for 24 hours. The job rechecks manifests, audits and previews, backs up manifests, updates with scripts/plugins disabled, audits again and checks platform requirements. On caught update or verification failures it restores manifests and runs Composer install. This is best-effort recovery, not atomic deployment or full vendor backup. Worker termination or timeout can interrupt recovery; do not retry blindly. Restart the worker after dependency changes.
+
+Manual recovery: stop the worker and application traffic, locate storage/app/security-auditor/backups/JOB-ID, restore composer.json and composer.lock from that directory, then run composer install in a controlled environment and test. Preserve the backup until verified. Run application tests after success or recovery; the job does not run them. Preview is not a pinned solver transaction. No NPM apply or persistent job history yet.
+
+### Preparing Laravel queue and cache infrastructure
+
+Run all commands below from the host Laravel application root, not the package checkout. Back up the database and review pending migrations before running them.
+
+#### Missing config/queue.php
+
+Laravel 12 and 13 may use framework defaults without a published queue configuration. If the file is absent, run:
+
+```bash
+php artisan config:publish queue
+```
+
+In config/queue.php, ensure the database connection includes:
+
+```php
+'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+```
+
+Keep other existing connection settings unchanged. The remediation worker timeout is 1800 seconds; configure retry_after to 2100 seconds, longer than the worker timeout and remediation lock lifetime.
+
+#### Missing cache table or SQLSTATE[42S02] during optimize:clear
+
+If CACHE_STORE=database was enabled before the cache tables existed, optimize:clear can fail with a missing cache table error. Temporarily set CACHE_STORE=file in .env, then run:
+
+```bash
+php artisan config:clear
+php artisan optimize:clear
+php artisan migrate:status
+ls database/migrations | grep cache
+```
+
+Check whether cache and cache_locks already exist, including migrations supplied by other packages:
+
+```bash
+php artisan tinker --execute="dump(\Illuminate\Support\Facades\Schema::hasTable('cache'), \Illuminate\Support\Facades\Schema::hasTable('cache_locks'));"
+```
+
+If an existing migration is pending, review it and run php artisan migrate. If neither table nor its migration exists, generate the migration:
+
+```bash
+php artisan make:cache-table
+php artisan migrate
+```
+
+This creates cache and cache_locks. If only one table exists, or migration history disagrees with the schema, investigate and reconcile before generating a new migration. Do not use migrate:fresh or migrate:reset on an existing application.
+
+#### Check queue tables
+
+```bash
+php artisan tinker --execute="dump(\Illuminate\Support\Facades\Schema::hasTable('jobs'), \Illuminate\Support\Facades\Schema::hasTable('failed_jobs'));"
+```
+
+If jobs is missing and no migration already creates it, run php artisan make:queue-table. If failed_jobs is missing and no migration creates it, run php artisan make:queue-failed-table. Inspect generated migrations first because some Laravel migrations create multiple queue tables. Then run php artisan migrate after reviewing all pending migrations.
+
+Commit newly generated host application migrations to the host repository so future installations can create the infrastructure.
+
+#### Enable and verify shared database cache and queue
+
+Once tables exist, set in .env:
+
+```ini
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+DB_QUEUE_RETRY_AFTER=2100
+```
+
+```bash
+php artisan optimize:clear
+php artisan config:show queue
+php artisan tinker --execute="dump(config('queue.connections.database.retry_after'));"
+php artisan tinker --execute="cache()->put('security-auditor-test', 'working', 60); dump(cache()->get('security-auditor-test'));"
+```
+
+Expected retry_after: 2100. Expected cache value: working. Verify cache_locks exists as well. Web and worker must use the same cache and queue database and cache prefix. Do not clear the shared cache while remediation is running, as this can remove active locks and job status.
+
+If Tinker is not installed, use the application's database client to verify the tables and config:show to verify configuration.
+
+#### Start and test the worker
+
+After enabling remediation and configuring the authorization gates described above, start the dedicated worker as a non-root development user:
+
+```bash
+php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1
+```
+
+Keep the terminal open. Run Composer audit, preview remediation, review proposed changes, then confirm Apply Composer remediation. Wait for the worker status before running another audit. Run php artisan test and composer check-platform-reqs after completion. Restart the worker after dependency changes. Use only a backed-up development copy; automatic recovery is best-effort.
+
+
+### Running the remediation worker automatically (Ubuntu / systemd)
+
+A manually started Artisan worker is useful for testing but stops when its terminal closes. Supervisor or systemd can keep a worker running and restart it after failures. The following systemd example is for a backed-up development or testing installation only: background remediation remains experimental and is blocked in production.
+
+First complete the queue/cache setup above, including the database queue, shared cache, authorization gates and retry_after of 2100 seconds. Stop any manually started dedicated remediation worker before enabling the service. Confirm the PHP CLI has pcntl support for worker timeouts (php -m), and locate PHP with command -v php. On WSL, systemd must be enabled and running; the service runs when the WSL distribution is running, not necessarily when Windows boots.
+
+Create the service:
+
+```bash
+sudo nano /etc/systemd/system/security-auditor-worker.service
+```
+
+Example unit (replace the username, group, application path and PHP executable with your actual values):
+
+```ini
+[Unit]
+Description=Laravel Security Auditor Queue Worker
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=yusdeploy
+Group=www-data
+WorkingDirectory=/var/www/legal-desk-assistance
+ExecStart=/usr/bin/php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1 --sleep=3
+Restart=always
+RestartSec=5
+TimeoutStopSec=1900
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Adjust the database service dependency if using a remote database or another database service. The worker must run as a non-root account with access to the application, Composer executable and its home/cache, and permission to update Composer manifests and vendor files and write backups. Do not grant the web server write access to application source code. Ensure the worker and web process can access their required audit directories and share the same cache and queue configuration. Do not weaken permissions globally to solve access errors.
+
+Enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now security-auditor-worker
+sudo systemctl status security-auditor-worker
+sudo journalctl -u security-auditor-worker -f
+```
+
+The service should be active (running). It waits for jobs on the dedicated security-remediation queue and returns to waiting after each job. An active service alone does not prove that it can successfully process jobs; verify using the dashboard and worker logs.
+
+| Action | Command |
+| --- | --- |
+| Start | `sudo systemctl start security-auditor-worker` |
+| Stop | `sudo systemctl stop security-auditor-worker` |
+| Restart | `sudo systemctl restart security-auditor-worker` |
+| Status | `sudo systemctl status security-auditor-worker` |
+| Disable automatic startup | `sudo systemctl disable security-auditor-worker` |
+| Recent logs | `sudo journalctl -u security-auditor-worker -n 100` |
+| Live logs | `sudo journalctl -u security-auditor-worker -f` |
+
+After changing the unit, run systemctl daemon-reload. Restart the worker after application or dependency changes, once active remediation has finished. Avoid forcibly terminating a running remediation or clearing the shared cache while it is active. The longer stop timeout allows time for graceful shutdown but does not guarantee recovery from interruptions.
+
+To remove the service, wait for active jobs to finish, then run:
+
+```bash
+sudo systemctl disable --now security-auditor-worker
+sudo rm /etc/systemd/system/security-auditor-worker.service
+sudo systemctl daemon-reload
+```
+
+This removes only the service, not the application, queue records or backups. Use a distinct service name for each application if hosting multiple installations.
+
+Planned enhancements (not yet implemented): guided install-worker.sh and uninstall-worker.sh scripts, a reusable systemd unit template, dashboard worker health monitoring and offline warnings.
+
+## Troubleshooting npm exit 127 (Node.js / NVM)
+
+If the dashboard reports `npm returned empty JSON (exit 127; stdout 0 bytes; stderr 48 bytes)`, a required executable may be missing from the PHP process environment. With NVM, npm often starts with `#!/usr/bin/env node`, so locating npm alone does not guarantee that Node.js is available.
+
+From the host application directory, diagnose:
+
+```bash
+node -v
+npm -v
+command -v node
+command -v npm
+head -n 1 "$(command -v npm)"
+npm audit --json --ignore-scripts
+php artisan security:audit --npm
+```
+
+A successful terminal audit with zero vulnerabilities does not establish that the web audit ran successfully. PHP-FPM, Apache, WSL development servers and systemd workers may have different PATH values and filesystem permissions.
+
+The current package supports an absolute npm executable in the published config/security-auditor.php:
+
+```php
+'executables' => [
+    'composer' => null,
+    'npm' => '/home/your-user/.nvm/versions/node/v22.21.0/bin/npm',
+],
+```
+
+Replace the example with your actual path. The runtime resolver now discovers Node beside npm or on the process PATH and prepends its directory to a controlled subprocess PATH. For local development, start the Laravel development server from a shell where NVM is loaded and restart it after changing PATH. For a managed service, configure its execution environment with the trusted Node bin directory and normal system paths, then restart the relevant service. Prefer a system-wide or dedicated service-accessible Node installation for Apache/PHP-FPM rather than granting web accounts broad access to personal home directories. Never make executable directories writable by untrusted accounts. Clear Laravel configuration with php artisan config:clear after editing configuration; do not clear shared cache during active remediation.
+
+### Native NVM support (SA-29A)
+
+Set the following in the host application's .env (replace example paths):
+```ini
+SECURITY_AUDITOR_NODE=/home/your-user/.nvm/versions/node/v22.21.0/bin/node
+SECURITY_AUDITOR_NPM=/home/your-user/.nvm/versions/node/v22.21.0/bin/npm
+```
+For an existing published config, merge the executable settings from the package config: composer => env('SECURITY_AUDITOR_COMPOSER'), node => env('SECURITY_AUDITOR_NODE'), npm => env('SECURITY_AUDITOR_NPM'). Existing hardcoded settings override these defaults. Run php artisan config:clear and restart the web process if necessary. The resolver uses trusted absolute executable paths, checks Node and npm versions, and shares its PATH with CLI and web npm previews. It does not search arbitrary NVM home directories. npm apply remains unsupported. Run php tests/npm-runtime-smoke.php from the package checkout after composer install. Verify both CLI and dashboard audits in the host application. NVM upgrades can change paths; update them when necessary.
+
+## Persistent remediation history (SA-29 backend)
+
+Before upgrading, finish all queued and running remediation jobs and stop the dedicated worker. Back up the application and database. Update the package, then run:
+
+```bash
+php artisan migrate:status
+php artisan migrate
+php artisan migrate:status
+```
+
+The package automatically loads its migration for security_auditor_remediations. Do not publish a duplicate migration. Review all pending host migrations before running migrate. Restart the dedicated worker after the migration and code update. Old queued jobs without a history row are not executed by the new worker.
+
+New background Composer requests create a database record before dispatch. The worker claims a queued record once, checks authorization, records advisory counts (excluding abandoned packages), attempted locked version changes including transitive dependencies, backup ID, start/end timestamps and terminal status. Duration is derived from timestamps. Null counts mean unavailable, not zero. After count and package changes describe the attempted update, even if subsequently rolled back. Recovery count is reserved for future verification; rollback currently restores manifests and runs Composer install, not a new advisory audit. Run independent audits and tests after recovery.
+
+Cache remains the live progress channel. History is not backfilled from older cache entries. Database failures or hard worker termination may leave queued/running records; inspect worker logs and backups before retrying. Do not manually reset a running record. Retention, reconciliation and full integration tests are future work. CLI remediation and npm previews are not recorded by this backend. No raw subprocess output or credentials are stored in history. The user identifier is retained as a string without a foreign key to support host-specific user models.
+
+Inspect recent rows locally using Tinker:
+
+```bash
+php artisan tinker --execute="dump(\\Simplydigital\\SecurityAuditor\\Models\\Remediation::query()->latest()->limit(5)->get()->toArray());"
+```
+
+Background remediation remains development/testing only.
+
+### Remediation History dashboard (SA-29)
+
+After running the package migration, open Security Auditor and select Remediation History, or visit the application's /security-auditor/history route. Both run-security-audit and run-security-remediation gates are required, including on Livewire requests. History remains readable when remediation is disabled. Authorized users can see all records in the host database; this is not tenant-scoped. Do not grant these gates to tenant-only administrators in a shared database.
+
+The page shows global status totals, 15 records per page, exact job/user/backup ID search, status filtering, and a read-only detail panel with attempted locked package changes. Null counts are unknown. Refresh to see newly completed jobs. No deletion, retry or restore action is provided. Existing jobs from before the history migration are not imported.
+
+Verify in a development host: route:list --name=security-auditor, empty history, authorized access, denial for guests and users lacking either gate, filters, pagination and record details. Run php tests/remediation-snapshot-smoke.php from the package checkout. Full Laravel authorization and database integration tests remain outstanding.
+
+## Backup Management (SA-30)
+
+Open Backup Management from Security Auditor or Remediation History, or visit /security-auditor/backups. Both audit and remediation gates are required. Run the SA-29 migration first. The page lists backup directories under storage/app/security-auditor/backups, with ID search, pagination, directory modification time, manifest sizes, SHA-256 digests and associated remediation status. Refresh to recompute checksums. New background Composer backups contain checksums.json, written before updates begin. Legacy backups without checksums are unverified, not verified retroactively. Verified means the two readable JSON manifests match their local recorded digests, not that they are authentic or restorable. Mismatch indicates a digest discrepancy; incomplete indicates missing, unreadable, oversized or structurally invalid manifests. No raw manifest contents, download, deletion or restore action is exposed.
+
+Backup files remain private (0600, directory 0700). The web account must have authorized read access to inspect them; separate worker accounts may prevent inspection. Do not chmod 777 or expose the backup directory through the web server. Missing/unreadable roots may appear empty. Symlink backup directories and manifest files are rejected. Directory modification time is not a guaranteed creation timestamp. This is not a full application or database backup. Verification is not cryptographically authenticated and is not a substitute for recovery testing. Do not modify backups while inspecting or remediating. Run php tests/backup-inventory-smoke.php in the package checkout. Full host authorization and filesystem integration tests remain outstanding.
+
+## Backup management and manual rollback
+
+See [Backup and recovery guide](docs/backup-and-recovery.md) for SA-30 inventory, integrity checks, permissions, SA-31 opt-in rollback, migration, worker setup, recovery and testing limitations. The earlier read-only inventory description applies when rollback is disabled (the default). Rollback is experimental and development/testing only.
+
+## Environment variables and application verification
+
+See [complete environment reference](docs/environment.md) and [commented .env example](.env.example). Merge updated published configuration before using environment settings. SA-32 adds optional application verification, disabled by default. Run the new verification migration before restarting workers. Enable only on an isolated disposable host with no live credentials or service access; SQLite environment overrides alone do not guarantee isolation.
+
+```dotenv
+# Optional features; disabled by default.
+SECURITY_AUDITOR_WEB_ENABLED=false
+SECURITY_AUDITOR_REMEDIATION_ENABLED=false
+SECURITY_AUDITOR_ROLLBACK_ENABLED=false
+# Conditional: dedicated asynchronous queue connection (database or Redis).
+SECURITY_AUDITOR_QUEUE_CONNECTION=database
+
+# Optional absolute executable paths; omit to discover from PATH.
+# SECURITY_AUDITOR_COMPOSER=/usr/local/bin/composer
+# SECURITY_AUDITOR_NODE=/usr/bin/node
+# SECURITY_AUDITOR_NPM=/usr/bin/npm
+
+# Optional absolute writable audit cache directories; omit for storage defaults.
+# SECURITY_AUDITOR_COMPOSER_HOME=/absolute/private/composer
+# SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/absolute/private/composer-cache
+# SECURITY_AUDITOR_NPM_CACHE=/absolute/private/npm-cache
+
+# Experimental application tests; isolated disposable host only.
+SECURITY_AUDITOR_TEST_ENABLED=false
+# Required true when tests enabled: operator confirms external isolation.
+SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
+# Optional seconds, 1–120 inclusive.
+SECURITY_AUDITOR_TEST_TIMEOUT=120
+
+# Host Laravel settings (conditional, not package-specific).
+# APP_ENV=local
+# QUEUE_CONNECTION=database
+# DB_QUEUE_RETRY_AFTER=2100
+# CACHE_STORE=database
+```
+
+## Commented PHP configuration reference
+
+The package's [config/security-auditor.php](config/security-auditor.php) documents every configuration key, environment mapping, default, prerequisite and relevant safety restriction inline. Publish it for a new installation using `php artisan vendor:publish --tag=security-auditor-config`. For existing installations, compare and merge the updated file rather than overwriting local customizations. Environment values are read through the config file; literal overrides in an older published file take precedence. Clear configuration cache and restart workers after changes.
+
+## SA-32B verification policy
+
+SA-32B: when verification is enabled, background remediation requires a passing baseline before updating, then tests again after update. Manual rollback deliberately does not require a passing baseline, because it may repair a broken application. Each test uses a separate temporary SQLite file. The child process disables auditor features through environment overrides; published literal config and application code can override them. No new environment variables. Isolation remains an operator responsibility. Run php tests/application-verification-smoke.php; this checks policy and environment construction, not actual Laravel execution. Full integration and failure recovery tests remain outstanding. Composer remediation subprocess timeout is now 240 seconds to reserve time for baseline verification; the overall 1800-second worker timeout remains and hard interruption is not guaranteed recoverable.

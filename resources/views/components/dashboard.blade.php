@@ -1,0 +1,1 @@
+<livewire:security-auditor.dashboard />

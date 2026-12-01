@@ -1,0 +1,29 @@
+{
+    "name": "simplydigital/laravel-security-auditor",
+    "description": "Read-only security auditing for Laravel applications",
+    "type": "library",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": "^8.3",
+        "illuminate/console": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "symfony/process": "^7.2 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Simplydigital\\SecurityAuditor\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Simplydigital\\SecurityAuditor\\SecurityAuditorServiceProvider"
+            ]
+        }
+    },
+    "repositories": [{
+        "name": "security-auditor",
+        "type": "vcs",
+        "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git"
+    }]
+}

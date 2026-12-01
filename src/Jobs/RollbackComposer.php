@@ -1,0 +1,92 @@
+<?php
+namespace Simplydigital\SecurityAuditor\Jobs;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+use Simplydigital\SecurityAuditor\Reporting\BackupInventory;
+use Simplydigital\SecurityAuditor\Reporting\ManifestRestore;
+use Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot;
+use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
+use Symfony\Component\Process\Process;
+use Symfony\Component\Process\ExecutableFinder;
+
+final class RollbackComposer implements ShouldQueue
+{
+    use \Illuminate\Bus\Queueable;
+    public int $tries = 1;
+    public int $timeout = 1800;
+    public bool $failOnTimeout = true;
+    public function __construct(public string $id, public string $userId, public string $source, public string $fingerprint, public array $digests) {}
+
+    public function handle(BackupInventory $inventory, DependencyScanner $scanner): void
+    {
+        if (!Remediation::claim($this->id,$this->userId)) return;
+        $finish = fn($state,$message) => Remediation::finish($this->id,$state,$message);
+        if (!config('security-auditor.remediation.enabled') || !config('security-auditor.rollback.enabled') || !app()->runningInConsole() || app()->environment('production')) {
+            $finish('refused','Rollback disabled or production environment.'); return;
+        }
+        $user = auth()->guard()->getProvider()->retrieveById($this->userId);
+        foreach (['run-security-audit','run-security-remediation','run-security-rollback'] as $gate) {
+            if (!$user || !Gate::forUser($user)->allows($gate)) { $finish('refused','Rollback authorization revoked.'); return; }
+        }
+        $lock = Cache::lock('security-auditor:web-audit',1900);
+        if (!$lock->get()) { $finish('busy','Another operation is running.'); return; }
+        $root = storage_path('app/security-auditor/backups');
+        $safety = $root.'/'.$this->id;
+        $changed = false;
+        try {
+            $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
+            $verification->preflight();
+            $row = $inventory->inspect($root,$this->source);
+            if (($row['status'] ?? null) !== 'verified' || array_column($row['files'],'sha256') !== $this->digests || RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale preview');
+            $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
+            if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
+            $run = function(array $args) use ($binary): void {
+                $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),null,null,300);
+                $p->disableOutput(); $p->mustRun();
+            };
+            $before = RemediationSnapshot::versions(base_path('composer.lock'));
+            $audit = $scanner->scan('composer',base_path());
+            Remediation::record($this->id,['before_count'=>RemediationSnapshot::count($audit)]);
+            if ($audit['code'] === 2 || is_link($root) || !mkdir($safety,0700)) throw new \RuntimeException('Safety backup unavailable');
+            $hashes = []; $target = ManifestRestore::readVerified($root,$this->source,$this->digests);
+            foreach (['composer.json','composer.lock'] as $i=>$name) {
+                if (is_link(base_path($name)) || is_link($root.'/'.$this->source.'/'.$name)) throw new \RuntimeException('Unsafe manifest');
+                if (!copy(base_path($name),$safety.'/'.$name) || !chmod($safety.'/'.$name,0600)) throw new \RuntimeException('Safety copy failed');
+                $hashes[$name] = hash_file('sha256',$safety.'/'.$name);
+                if (!$hashes[$name] || $hashes[$name] !== hash_file('sha256',base_path($name))) throw new \RuntimeException('Safety checksum failed');
+            }
+            $json = json_encode($hashes,JSON_THROW_ON_ERROR);
+            if (file_put_contents($safety.'/checksums.json',$json,LOCK_EX) !== strlen($json) || !chmod($safety.'/checksums.json',0600)) throw new \RuntimeException('Safety manifest failed');
+            Remediation::record($this->id,['backup_id'=>$this->id]);
+            if (RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Current manifests changed');
+            $changed = true;
+            ManifestRestore::write(base_path(),$target);
+            $run(['install','--no-interaction']);
+            $run(['check-platform-reqs']);
+            $after = $scanner->scan('composer',base_path());
+            Remediation::record($this->id,['after_count'=>RemediationSnapshot::count($after),'package_changes'=>RemediationSnapshot::changes($before,RemediationSnapshot::versions(base_path('composer.lock')))]);
+            if ($after['code'] === 2) throw new \RuntimeException('Audit incomplete');
+            $test = $verification->run();
+            Remediation::record($this->id,['verification'=>['after'=>$test]]);
+            if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
+        } catch (\Throwable $e) {
+            if (!$changed) { $finish('stopped','Rollback stopped before modifying manifests.'); return; }
+            try {
+                if (($inventory->inspect($root,$this->id)['status'] ?? null) !== 'verified') throw new \RuntimeException('Safety backup invalid');
+                ManifestRestore::write(base_path(),ManifestRestore::readVerified($root,$this->id,array_values($hashes)));
+                $run(['install','--no-interaction']);
+                $run(['check-platform-reqs']);
+                $finish('rolled_back','Rollback failed; pre-rollback manifests reinstalled. Run audit and tests.');
+            } catch (\Throwable $recovery) {
+                $finish('recovery_failed','Recovery failed. Stop application and inspect safety backup.');
+            }
+        } finally { $lock->release(); }
+    }
+    public function failed(?\Throwable $e): void {
+        Remediation::finish($this->id,'interrupted','Rollback interrupted; inspect safety backup before retrying.');
+    }
+}

@@ -1,0 +1,133 @@
+<?php
+namespace Simplydigital\SecurityAuditor\Jobs;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
+use Symfony\Component\Process\Process;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+use Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot;
+use Symfony\Component\Process\ExecutableFinder;
+
+final class RemediateComposer implements ShouldQueue
+{
+    use \Illuminate\Bus\Queueable;
+
+    public int $tries = 1;
+    public int $timeout = 1800;
+    public bool $failOnTimeout = true;
+
+    public function __construct(public string $id, public string $userId, public string $fingerprint) {}
+
+    public static function fingerprint(): string
+    {
+        return hash('sha256', hash_file('sha256', base_path('composer.json')).hash_file('sha256', base_path('composer.lock')));
+    }
+
+    public function handle(DependencyScanner $scanner): void
+    {
+        $key = 'security-auditor:job:'.$this->id;
+        $status = function ($message) use ($key) {
+            try { Cache::put($key, $message, 86400); } catch (\Throwable $e) { report($e); }
+        };
+        if (!Remediation::claim($this->id, $this->userId)) return;
+        $finish = function (string $state, string $message) use ($status): void {
+            try { Remediation::finish($this->id, $state, $message); }
+            catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
+            $status($message);
+        };
+        if (!config('security-auditor.remediation.enabled') || !app()->runningInConsole() || app()->environment('production')) {
+            $finish('refused', 'Refused: remediation disabled or production environment.');
+            return;
+        }
+        $provider = auth()->guard()->getProvider();
+        $user = $provider->retrieveById($this->userId);
+        if (!$user || !Gate::forUser($user)->allows('run-security-remediation') || !Gate::forUser($user)->allows('run-security-audit')) {
+            $finish('refused', 'Refused: authorization revoked.');
+            return;
+        }
+        $lock = Cache::lock('security-auditor:web-audit', 1900);
+        if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
+        $backup = null;
+        $changed = false;
+        try {
+            $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
+            $verification->preflight();
+            $status('Checking dependencies');
+            if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
+            $result = $scanner->scan('composer', base_path());
+            Remediation::record($this->id, ['before_count'=>RemediationSnapshot::count($result)]);
+            if ($result['code'] === 2) throw new \RuntimeException('Audit incomplete');
+            $before = RemediationSnapshot::versions(base_path('composer.lock'));
+            $packages = array_values(array_filter(array_keys($result['findings']), fn ($p) => is_string($p) && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $p)));
+            if (!$packages) { $finish('no_action', 'No actionable advisories.'); return; }
+            $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
+            if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
+            $args = [$binary, '--no-plugins', '--no-scripts'];
+            $run = function (array $command, int $timeout = 240): void {
+                $p = new Process($command, base_path(), null, null, $timeout);
+                $p->disableOutput();
+                $p->mustRun();
+            };
+            $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
+            $run([...$update, '--dry-run']);
+            $status('Running baseline application verification');
+            $baseline = $verification->run();
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline]]);
+            if (!$verification::acceptable($baseline)) {
+                $finish('stopped','Baseline application verification failed; no dependency changes applied.');
+                return;
+            }
+            if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
+            $backup = storage_path('app/security-auditor/backups/'.$this->id);
+            if (!mkdir($backup, 0700, true)) throw new \RuntimeException('Backup directory unavailable');
+            foreach (['composer.json','composer.lock'] as $file) {
+                if (!copy(base_path($file), $backup.'/'.$file) || !chmod($backup.'/'.$file, 0600)) throw new \RuntimeException('Backup failed');
+            }
+            $checksums = [];
+            foreach (['composer.json','composer.lock'] as $file) {
+                $checksums[$file] = hash_file('sha256', $backup.'/'.$file);
+                if ($checksums[$file] === false || $checksums[$file] !== hash_file('sha256', base_path($file))) throw new \RuntimeException('Backup verification failed');
+            }
+            $manifest = json_encode($checksums, JSON_THROW_ON_ERROR);
+            if (file_put_contents($backup.'/checksums.json', $manifest, LOCK_EX) !== strlen($manifest) || !chmod($backup.'/checksums.json',0600)) throw new \RuntimeException('Checksum manifest failed');
+            Remediation::record($this->id, ['backup_id'=>$this->id]);
+            $status('Applying updates; backup ID '.$this->id);
+            $changed = true;
+            $run($update);
+            $status('Verifying updated dependencies');
+            $after = $scanner->scan('composer', base_path());
+            Remediation::record($this->id, [
+                'after_count'=>RemediationSnapshot::count($after),
+                'package_changes'=>RemediationSnapshot::changes($before, RemediationSnapshot::versions(base_path('composer.lock'))),
+            ]);
+            if ($after['code'] !== 0) throw new \RuntimeException('Post-update audit not clean');
+            $run([...$args, 'check-platform-reqs']);
+            $test = $verification->run();
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
+            if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
+        } catch (\Throwable $e) {
+            if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
+            try {
+                foreach (['composer.json','composer.lock'] as $file) {
+                    if (!copy($backup.'/'.$file, base_path($file))) throw new \RuntimeException('Restore failed');
+                }
+                $run([...$args, 'install', '--no-interaction']);
+                $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests.');
+            } catch (\Throwable $restore) {
+                $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        try { Remediation::finish($this->id, 'interrupted', 'Worker interrupted; inspect backup before retrying.'); }
+        catch (\Throwable $error) { report($error); }
+        Cache::put('security-auditor:job:'.$this->id, 'Worker interrupted. Check backup '.$this->id.' and recover manually before retrying.', 86400);
+    }
+}
