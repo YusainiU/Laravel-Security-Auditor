@@ -7,3 +7,7 @@ Run `php artisan security:audit --composer` or `--npm` for live dependency advis
 ## Node.js and npm execution environments
 
 NVM installations may work in an interactive shell but fail in PHP or Livewire with npm exit 127 because npm uses /usr/bin/env node. Configure a trusted Node/npm installation accessible to the executing account and ensure its bin directory is on that process's PATH. See [npm exit 127 troubleshooting in the README](../README.md#troubleshooting-npm-exit-127-nodejs--nvm) for diagnostic commands, current configuration and native NVM support.
+
+## Backup management and manual rollback
+
+See [Backup and recovery guide](backup-and-recovery.md) for SA-30 inventory, integrity checks, permissions, SA-31 opt-in rollback, migration, worker setup, recovery and testing limitations. The earlier read-only inventory description applies when rollback is disabled (the default). Rollback is experimental and development/testing only.
