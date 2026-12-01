@@ -38,6 +38,11 @@ final class WorkerCheckCommand extends Command
                         Cache::put($key, $record, WorkerReadiness::TTL);
                         Cache::forget($key.':'.$nonce);
                         $this->info('Worker acknowledged the diagnostic job. Evidence valid for up to 300 seconds.');
+                        if (!is_array($record['permissions'] ?? null) || count($record['permissions']) !== 9
+                            || in_array(false, $record['permissions'], true)) {
+                            $this->warn('Worker responded but permission checks are incomplete or failed. Run security:doctor.');
+                            return 1;
+                        }
                         return 0;
                     }
                     usleep(250000);
