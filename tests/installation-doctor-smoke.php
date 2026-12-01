@@ -1,0 +1,13 @@
+<?php
+require __DIR__.'/../src/Reporting/InstallationDoctor.php';
+
+use Simplydigital\SecurityAuditor\Reporting\InstallationDoctor;
+
+$duplicates = InstallationDoctor::duplicateKeys(['APP_ENV=local', '# APP_ENV=testing', 'export APP_ENV=production', 'APP_DEBUG=false', 'APP_ENV=testing']);
+if ($duplicates !== ['APP_ENV']) {
+    throw new RuntimeException('Duplicate key detection failed');
+}
+if (InstallationDoctor::directoryAccessible('relative/path') || InstallationDoctor::directoryAccessible(null) || !InstallationDoctor::directoryAccessible(sys_get_temp_dir())) {
+    throw new RuntimeException('Directory checks failed');
+}
+echo "Installation doctor smoke checks passed\n";
