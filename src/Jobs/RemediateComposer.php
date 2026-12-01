@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 use Symfony\Component\Process\Process;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+use Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot;
 use Symfony\Component\Process\ExecutableFinder;
 
 final class RemediateComposer implements ShouldQueue
@@ -26,9 +28,16 @@ final class RemediateComposer implements ShouldQueue
     public function handle(DependencyScanner $scanner): void
     {
         $key = 'security-auditor:job:'.$this->id;
-        $status = fn ($message) => Cache::put($key, $message, 86400);
+        $status = function ($message) use ($key) {
+            try { Cache::put($key, $message, 86400); } catch (\Throwable $e) { report($e); }
+        };
+        if (!Remediation::claim($this->id, $this->userId)) return;
+        $finish = function (string $state, string $message) use ($status): void {
+            Remediation::finish($this->id, $state, $message);
+            $status($message);
+        };
         if (!config('security-auditor.remediation.enabled') || !app()->runningInConsole() || app()->environment('production')) {
-            $status('Refused: remediation disabled or production environment.');
+            $finish('refused', 'Refused: remediation disabled or production environment.');
             return;
         }
         $provider = auth()->guard()->getProvider();
@@ -38,16 +47,18 @@ final class RemediateComposer implements ShouldQueue
             return;
         }
         $lock = Cache::lock('security-auditor:web-audit', 1900);
-        if (!$lock->get()) { $status('Busy; submit again.'); return; }
+        if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
         $backup = null;
         $changed = false;
         try {
             $status('Checking dependencies');
             if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
             $result = $scanner->scan('composer', base_path());
+            Remediation::record($this->id, ['before_count'=>RemediationSnapshot::count($result)]);
             if ($result['code'] === 2) throw new \RuntimeException('Audit incomplete');
+            $before = RemediationSnapshot::versions(base_path('composer.lock'));
             $packages = array_values(array_filter(array_keys($result['findings']), fn ($p) => is_string($p) && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $p)));
-            if (!$packages) { $status('No actionable advisories.'); return; }
+            if (!$packages) { $finish('no_action', 'No actionable advisories.'); return; }
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
             $args = [$binary, '--no-plugins', '--no-scripts'];
@@ -64,24 +75,31 @@ final class RemediateComposer implements ShouldQueue
             foreach (['composer.json','composer.lock'] as $file) {
                 if (!copy(base_path($file), $backup.'/'.$file) || !chmod($backup.'/'.$file, 0600)) throw new \RuntimeException('Backup failed');
             }
+            Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
             $changed = true;
             $run($update);
             $status('Verifying updated dependencies');
             $after = $scanner->scan('composer', base_path());
+            Remediation::record($this->id, [
+                'after_count'=>RemediationSnapshot::count($after),
+                'package_changes'=>RemediationSnapshot::changes($before, RemediationSnapshot::versions(base_path('composer.lock'))),
+            ]);
             if ($after['code'] !== 0) throw new \RuntimeException('Post-update audit not clean');
             $run([...$args, 'check-platform-reqs']);
-            $status('Completed: audit clean and platform requirements passed. Run application tests before deployment.');
+            $finish('completed', 'Completed: audit clean and platform requirements passed. Run application tests before deployment.');
         } catch (\Throwable $e) {
-            if (!$changed) { $status('Stopped before update. Review CLI configuration and audit.'); return; }
+            if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
             try {
                 foreach (['composer.json','composer.lock'] as $file) {
                     if (!copy($backup.'/'.$file, base_path($file))) throw new \RuntimeException('Restore failed');
                 }
                 $run([...$args, 'install', '--no-interaction']);
-                $status('Update failed verification; manifests restored and Composer install completed. Run application tests.');
+                $recovered = $scanner->scan('composer', base_path());
+                Remediation::record($this->id, ['recovery_count'=>RemediationSnapshot::count($recovered)]);
+                $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests.');
             } catch (\Throwable $restore) {
-                $status('Recovery failed. Stop using application; manually restore backup '.$this->id);
+                $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
             }
         } finally {
             $lock->release();
@@ -90,6 +108,7 @@ final class RemediateComposer implements ShouldQueue
 
     public function failed(?\Throwable $e): void
     {
+        Remediation::finish($this->id, 'interrupted', 'Worker interrupted; inspect backup before retrying.');
         Cache::put('security-auditor:job:'.$this->id, 'Worker interrupted. Check backup '.$this->id.' and recover manually before retrying.', 86400);
     }
 }
