@@ -496,7 +496,7 @@ The package automatically loads its migration for security_auditor_remediations.
 
 New background Composer requests create a database record before dispatch. The worker claims a queued record once, checks authorization, records advisory counts (excluding abandoned packages), attempted locked version changes including transitive dependencies, backup ID, start/end timestamps and terminal status. Duration is derived from timestamps. Null counts mean unavailable, not zero. After count and package changes describe the attempted update, even if subsequently rolled back. Recovery count is reserved for future verification; rollback currently restores manifests and runs Composer install, not a new advisory audit. Run independent audits and tests after recovery.
 
-Cache remains the live progress channel. History is not backfilled from older cache entries. Database failures or hard worker termination may leave queued/running records; inspect worker logs and backups before retrying. Do not manually reset a running record. History UI, retention, reconciliation and full integration tests are future work. CLI remediation and npm previews are not recorded by this backend. No raw subprocess output or credentials are stored in history. The user identifier is retained as a string without a foreign key to support host-specific user models.
+Cache remains the live progress channel. History is not backfilled from older cache entries. Database failures or hard worker termination may leave queued/running records; inspect worker logs and backups before retrying. Do not manually reset a running record. Retention, reconciliation and full integration tests are future work. CLI remediation and npm previews are not recorded by this backend. No raw subprocess output or credentials are stored in history. The user identifier is retained as a string without a foreign key to support host-specific user models.
 
 Inspect recent rows locally using Tinker:
 
@@ -505,3 +505,11 @@ php artisan tinker --execute="dump(\\Simplydigital\\SecurityAuditor\\Models\\Rem
 ```
 
 Background remediation remains development/testing only.
+
+### Remediation History dashboard (SA-29)
+
+After running the package migration, open Security Auditor and select Remediation History, or visit the application's /security-auditor/history route. Both run-security-audit and run-security-remediation gates are required, including on Livewire requests. History remains readable when remediation is disabled. Authorized users can see all records in the host database; this is not tenant-scoped. Do not grant these gates to tenant-only administrators in a shared database.
+
+The page shows global status totals, 15 records per page, exact job/user/backup ID search, status filtering, and a read-only detail panel with attempted locked package changes. Null counts are unknown. Refresh to see newly completed jobs. No deletion, retry or restore action is provided. Existing jobs from before the history migration are not imported.
+
+Verify in a development host: route:list --name=security-auditor, empty history, authorized access, denial for guests and users lacking either gate, filters, pagination and record details. Run php tests/remediation-snapshot-smoke.php from the package checkout. Full Laravel authorization and database integration tests remain outstanding.
