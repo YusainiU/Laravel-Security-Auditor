@@ -116,6 +116,15 @@ final class InstallationDoctor
         } else {
             $add('Worker permission evidence', false, 'Run a fresh security:worker-check with the updated worker.', false);
         }
+        $deployment = new DeploymentLock();
+        try {
+            $available = $deployment->acquire(DeploymentLock::path());
+            $add('Deployment lock', $available, 'Lock occupied; wait for the active operation.', false);
+        } catch (\Throwable) {
+            $add('Deployment lock', false, 'Provision a stable regular lock file accessible to the executing account.', $enabled);
+        } finally {
+            $deployment->release();
+        }
         return $rows;
     }
 
