@@ -116,7 +116,72 @@ command -v npm
 
 Set optional SECURITY_AUDITOR_COMPOSER, SECURITY_AUDITOR_NODE and SECURITY_AUDITOR_NPM in the host .env to the actual trusted absolute paths if automatic discovery fails. Node/npm and package-lock.json are needed only for npm auditing. Ensure the executing account can read the application lock files, access advisory services and write its private audit cache directories. Default directories are storage/app/security-auditor/composer, composer-cache and npm-cache. CLI and web accounts may require separate private cache directories or an explicitly managed access policy. Do not grant the web account write access to source/vendor, use chmod 777, or expose private storage publicly.
 
+#### 4A. Ubuntu / Apache / PHP-FPM: prepare private web audit directories
+
+Required when the dashboard runs under a different OS account from the deployment user. A successful CLI audit does not prove that PHP-FPM can access its audit directories. The error "Cannot create audit directory for COMPOSER_HOME" commonly means missing write or parent traversal permission. Default audit directories are private (0700); a CLI audit may create them before the web account can use them.
+
+From the host application root, identify the actual PHP worker account and inspect permissions:
+
+```bash
+ps -eo user,group,comm | grep php-fpm
+ls -ld storage storage/app storage/app/security-auditor
+namei -l storage/app/security-auditor
+```
+
+The following example assumes Ubuntu, deployment user yusdeploy, PHP workers www-data, and parent directories owned by yusdeploy:www-data. Adapt these to your host; do not blindly change unrelated directory ownership. If the auditor parent does not exist, create it as the deployment user first.
+
+```bash
+mkdir -p storage/app/security-auditor
+sudo chgrp www-data storage/app storage/app/security-auditor
+sudo chmod g+x storage/app storage/app/security-auditor
+sudo install -d -o www-data -g www-data -m 0700 storage/app/security-auditor/web
+sudo install -d -o www-data -g www-data -m 0700 \
+    storage/app/security-auditor/web/composer \
+    storage/app/security-auditor/web/composer-cache \
+    storage/app/security-auditor/web/npm-cache
+```
+
+Group execute allows traversal, not directory listing or writing. An uppercase S in drwx--S--- means setgid is present but group execute is missing. Preserve existing necessary host permissions. Verify all ancestor directories are traversable by the worker; do not expose private storage or use chmod 777.
+
+Set the following in the host .env, replacing the example absolute application path:
+
+```dotenv
+SECURITY_AUDITOR_COMPOSER_HOME=/var/www/legal-desk-assistance/storage/app/security-auditor/web/composer
+SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/var/www/legal-desk-assistance/storage/app/security-auditor/web/composer-cache
+SECURITY_AUDITOR_NPM_CACHE=/var/www/legal-desk-assistance/storage/app/security-auditor/web/npm-cache
+```
+
+Verify actual access as the web account:
+
+```bash
+for dir in composer composer-cache npm-cache; do
+    sudo -u www-data test -x "storage/app/security-auditor/web/$dir" &&
+    sudo -u www-data test -w "storage/app/security-auditor/web/$dir" &&
+    echo "$dir: OK" || echo "$dir: FAILED"
+done
+php artisan config:clear
+```
+
+All three must report OK. Check the published config maps these environment variables, and rebuild configuration cache if used by the deployment. Test the dashboard as an authorized administrator. Do not give the web account write access to application source or vendor.
+
+**CLI versus web:** these .env settings apply to both execution contexts. For CLI audits as the deployment user, create separate private directories and use process-local overrides while configuration is uncached:
+
+```bash
+mkdir -p storage/app/security-auditor/cli
+chmod 700 storage/app/security-auditor/cli
+SECURITY_AUDITOR_COMPOSER_HOME="$PWD/storage/app/security-auditor/cli/composer" \
+SECURITY_AUDITOR_COMPOSER_CACHE_DIR="$PWD/storage/app/security-auditor/cli/composer-cache" \
+SECURITY_AUDITOR_NPM_CACHE="$PWD/storage/app/security-auditor/cli/npm-cache" \
+php artisan security:audit --composer
+```
+
+With cached configuration these overrides are not read by Laravel. On a cached production deployment, use the authorized web dashboard or arrange a separate CLI configuration cache path (APP_CONFIG_CACHE pointing to a private, nonexistent file) for the CLI invocation, rather than clearing live configuration solely to run an audit. Ensure the CLI account can read the application and use its configured cache/database. Do not share private Composer credentials between accounts.
+
+**Deployment persistence:** if your host has restore-permissions.sh, deployment hooks or recursive ownership/permission resets, preserve the web audit subtree's owner and 0700 permissions and the necessary parent traversal permissions. Re-run the access checks after each deployment. The package does not change host OS ownership automatically. These steps apply to read-only production auditing; no remediation worker is required.
+
 ### 5. Verify CLI installation
+
+If you configured dedicated web audit directories in step 4A, use its separate CLI environment instructions for the audit commands below.
 
 ```bash
 php artisan config:clear
