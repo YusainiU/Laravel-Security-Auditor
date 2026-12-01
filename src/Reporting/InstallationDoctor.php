@@ -3,6 +3,7 @@
 namespace Simplydigital\SecurityAuditor\Reporting;
 
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\ExecutableFinder;
 use Simplydigital\SecurityAuditor\Scanners\NpmRuntime;
 
@@ -52,16 +53,36 @@ final class InstallationDoctor
             $add('Table '.$table, $ok, 'Check database connectivity and reviewed migrations.');
         }
         $connection = config('security-auditor.remediation.connection', 'database');
-        $queue = config('queue.connections.'.$connection, []);
-        $add('Remediation queue driver', in_array($queue['driver'] ?? null, ['database','redis'], true), 'Configure a database or Redis queue.', $enabled);
-        $add('Queue retry_after', (int) ($queue['retry_after'] ?? 0) > 1900, 'Configure retry_after above 1900 seconds.', $enabled);
-        if (($queue['driver'] ?? null) === 'database') {
-            try {
-                $ok = Schema::connection($queue['connection'] ?? config('database.default'))->hasTable($queue['table'] ?? 'jobs');
-            } catch (\Throwable) {
-                $ok = false;
+        $queue = is_string($connection) && trim($connection) !== '' ? config('queue.connections.'.$connection) : null;
+        $add('Remediation queue connection', is_array($queue), 'Select an existing named queue connection in SECURITY_AUDITOR_QUEUE_CONNECTION.', $enabled);
+        if (is_array($queue)) {
+            $add('Remediation queue driver', in_array($queue['driver'] ?? null, ['database','redis'], true), 'Configure a database or Redis queue.', $enabled);
+            $add('Queue retry_after', (int) ($queue['retry_after'] ?? 0) > 1900, 'Configure retry_after above 1900 seconds.', $enabled);
+            $add('Default queue name', self::nonBlank($queue['queue'] ?? null), 'Set a non-empty default queue name in config/queue.php (DB_QUEUE for database).', $enabled);
+            if (($queue['driver'] ?? null) === 'database') {
+                $database = $queue['connection'] ?? config('database.default');
+                $table = $queue['table'] ?? null;
+                $valid = self::nonBlank($database) && is_array(config('database.connections.'.$database));
+                $add('Queue database connection', $valid, 'Set DB_QUEUE_CONNECTION to a configured database connection name, or omit it to use the default.', $enabled);
+                $add('Queue table name', self::nonBlank($table), 'Set DB_QUEUE_TABLE to the actual jobs table name.', $enabled);
+                if ($valid && self::nonBlank($table)) {
+                    $this->inspectDatabaseTable($add, 'Queue', $database, $table, $enabled);
+                }
             }
-            $add('Queue jobs table', $ok, 'Review and apply host queue migrations.', $enabled);
+        }
+        $failed = config('queue.failed', []);
+        $driver = $failed['driver'] ?? null;
+        $supported = in_array($driver, ['database', 'database-uuids'], true);
+        $add('Failed jobs storage', $supported, 'Database failed-job storage is recommended for this diagnostic; other drivers are not verified.', false);
+        if ($supported) {
+            $database = $failed['database'] ?? config('database.default');
+            $table = $failed['table'] ?? null;
+            $valid = self::nonBlank($database) && is_array(config('database.connections.'.$database));
+            $add('Failed jobs database connection', $valid, 'Check queue.failed.database in config/queue.php.', $enabled);
+            $add('Failed jobs table name', self::nonBlank($table), 'Check queue.failed.table in config/queue.php.', $enabled);
+            if ($valid && self::nonBlank($table)) {
+                $this->inspectDatabaseTable($add, 'Failed jobs', $database, $table, $enabled);
+            }
         }
         $env = app()->environmentFilePath();
         $lines = is_readable($env) ? @file($env, FILE_IGNORE_NEW_LINES) : false;
@@ -73,6 +94,28 @@ final class InstallationDoctor
         }
         $rows[] = ['check'=>'Worker readiness','status'=>'warning','hint'=>'Not verified. Check the dedicated worker separately; CLI checks do not prove web or worker permissions.'];
         return $rows;
+    }
+
+    private function inspectDatabaseTable(callable $add, string $label, string $database, string $table, bool $required): void
+    {
+        try {
+            DB::connection($database)->getPdo();
+            $add($label.' database connectivity', true, '', $required);
+        } catch (\Throwable) {
+            $add($label.' database connectivity', false, 'Check database service, credentials and connection permissions privately.', $required);
+            return;
+        }
+        try {
+            $exists = Schema::connection($database)->hasTable($table);
+            $add($label.' table existence', $exists, 'Check the configured database and review existing migrations before creating tables.', $required);
+        } catch (\Throwable) {
+            $add($label.' table inspection', false, 'Database connected but schema inspection failed. Check metadata permissions.', $required);
+        }
+    }
+
+    public static function nonBlank(mixed $value): bool
+    {
+        return is_string($value) && trim($value) !== '';
     }
 
     public static function directoryAccessible(mixed $path): bool
