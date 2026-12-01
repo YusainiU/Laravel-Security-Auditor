@@ -31,6 +31,40 @@ If replacing a local path repository, inspect `composer config repositories` and
 
 For CLI-only development use, --dev is optional; such installations are omitted by composer install --no-dev.
 
+### 1A. Mandatory installation verification — do not skip
+
+The repository configuration command only tells Composer where to find the package. It does not install it. The require command must finish successfully; Composer may revert composer.json and composer.lock if dependency resolution fails.
+
+Immediately after composer require, check its exit status in the same shell:
+
+```bash
+echo $?
+```
+
+Expected: 0. If nonzero, stop and inspect the original Composer error.
+
+Verify the installed package, locked version, files and Laravel discovery:
+
+```bash
+composer show simplydigital/laravel-security-auditor
+composer show --locked simplydigital/laravel-security-auditor
+ls -ld vendor/simplydigital/laravel-security-auditor
+php artisan list security
+```
+
+Expected: installed and locked version v0.1.0 (or 0.1.0), an existing vendor directory (assuming Composer's default vendor-dir), and the security:audit and security:fix commands. **Do not proceed to configuration, migrations or worker setup until these checks pass.**
+
+If the package is missing:
+
+- Inspect the original require output. Do not assume a repository configuration entry means installation succeeded.
+- Run composer config repositories and composer show --all simplydigital/laravel-security-auditor to check repository selection and available versions. Remove any obsolete local path entry for this package only; preserve unrelated repositories.
+- If the requested version is unavailable, verify the public release tag and repository URL. For dependency conflicts, use composer why-not simplydigital/laravel-security-auditor 0.1.0. Do not bypass platform or security checks.
+- Check whether the package is under require-dev rather than require. Production composer install --no-dev excludes development dependencies.
+- If the package is locked but not installed, check the deployment's Composer install output and install the tested lock file using composer install --no-dev --optimize-autoloader for production (composer install for development). Do not resolve new dependencies on production merely to repair an incomplete deployment.
+- If installed but commands are missing, check composer.json for extra.laravel.dont-discover exclusions, then run composer dump-autoload, php artisan package:discover and php artisan config:clear. Recheck php artisan list security. Investigate any discovery errors before continuing.
+
+A missing dashboard route alone may mean the web dashboard is disabled or Livewire is absent; missing security commands indicate a separate installation/discovery problem. A remediation worker is not an installation check and must not be started for production auditing.
+
 ### 2. Publish configuration
 
 ```bash
