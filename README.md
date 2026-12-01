@@ -916,3 +916,20 @@ For standard database-backed failed-job storage with a compatible failed_jobs sc
 ### SA-44.2: Production authorization foundation
 
 SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION=false is a reserved opt-in (default false). Keep it false. Even setting it true cannot enable production execution in this development milestone. Production remediation will require the existing run-security-audit and run-security-remediation gates plus an explicitly defined run-production-security-remediation gate. The host must define the latter using its own administrator authorization policy. Web submission and the queued Composer remediation worker independently use the centralized policy; the worker reloads the initiating user. Read-only audits and previews remain available under existing permissions. Production rollback remains prohibited by its existing checks. Review published configuration and merge the new remediation.allow_production key without overwriting local settings. No migration is needed. Production execution remains blocked pending implementation and testing of all critical safeguards.
+
+### SA-44.3: Worker readiness probe
+
+Start the dedicated worker in a separate terminal (replace database with the configured remediation connection):
+
+```bash
+php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1
+```
+
+In the application root, run:
+
+```bash
+php artisan security:worker-check
+php artisan security:doctor
+```
+
+The probe dispatches a harmless job and waits up to 30 seconds for a nonce-matched cache acknowledgement. Use a shared persistent cache accessible to both accounts; file cache requires the same filesystem and permissions. A successful round trip is recorded for five minutes; after expiry the doctor warns again. This is on-demand evidence, not a continuous heartbeat or proof of exclusive worker ownership, permissions, web access or current availability. A busy worker may time out; a late probe expires after 120 seconds and never changes dependencies. Restart idle workers after package/configuration updates. No new environment settings or migrations. Production remediation remains blocked.
