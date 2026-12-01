@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Simplydigital\SecurityAuditor\Models\Remediation;
 use Simplydigital\SecurityAuditor\Reporting\BackupInventory;
+use Simplydigital\SecurityAuditor\Reporting\ManifestRestore;
 use Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 use Symfony\Component\Process\Process;
@@ -48,11 +49,9 @@ final class RollbackComposer implements ShouldQueue
             $audit = $scanner->scan('composer',base_path());
             Remediation::record($this->id,['before_count'=>RemediationSnapshot::count($audit)]);
             if ($audit['code'] === 2 || is_link($root) || !mkdir($safety,0700)) throw new \RuntimeException('Safety backup unavailable');
-            $hashes = []; $target = [];
+            $hashes = []; $target = ManifestRestore::readVerified($root,$this->source,$this->digests);
             foreach (['composer.json','composer.lock'] as $i=>$name) {
                 if (is_link(base_path($name)) || is_link($root.'/'.$this->source.'/'.$name)) throw new \RuntimeException('Unsafe manifest');
-                $target[$name] = file_get_contents($root.'/'.$this->source.'/'.$name);
-                if ($target[$name] === false || hash('sha256',$target[$name]) !== $this->digests[$i]) throw new \RuntimeException('Source changed');
                 if (!copy(base_path($name),$safety.'/'.$name) || !chmod($safety.'/'.$name,0600)) throw new \RuntimeException('Safety copy failed');
                 $hashes[$name] = hash_file('sha256',$safety.'/'.$name);
                 if (!$hashes[$name] || $hashes[$name] !== hash_file('sha256',base_path($name))) throw new \RuntimeException('Safety checksum failed');
@@ -62,9 +61,7 @@ final class RollbackComposer implements ShouldQueue
             Remediation::record($this->id,['backup_id'=>$this->id]);
             if (RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Current manifests changed');
             $changed = true;
-            foreach ($target as $name=>$raw) {
-                if (file_put_contents(base_path($name),$raw,LOCK_EX) !== strlen($raw)) throw new \RuntimeException('Restore write failed');
-            }
+            ManifestRestore::write(base_path(),$target);
             $run(['install','--no-interaction']);
             $run(['check-platform-reqs']);
             $after = $scanner->scan('composer',base_path());
@@ -75,9 +72,7 @@ final class RollbackComposer implements ShouldQueue
             if (!$changed) { $finish('stopped','Rollback stopped before modifying manifests.'); return; }
             try {
                 if (($inventory->inspect($root,$this->id)['status'] ?? null) !== 'verified') throw new \RuntimeException('Safety backup invalid');
-                foreach (['composer.json','composer.lock'] as $name) {
-                    if (!copy($safety.'/'.$name,base_path($name))) throw new \RuntimeException('Recovery copy failed');
-                }
+                ManifestRestore::write(base_path(),ManifestRestore::readVerified($root,$this->id,array_values($hashes)));
                 $run(['install','--no-interaction']);
                 $run(['check-platform-reqs']);
                 $finish('rolled_back','Rollback failed; pre-rollback manifests reinstalled. Run audit and tests.');
