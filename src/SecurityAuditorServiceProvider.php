@@ -15,6 +15,7 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
             $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class]);
             $this->publishes([
