@@ -36,13 +36,19 @@ final class FixCommand extends Command
             $this->info('No actionable vulnerability records. Abandoned packages require manual review.');
             return $result['code'];
         }
-        $binary = config('security-auditor.executables.'.$name) ?: (new ExecutableFinder())->find($name);
+        try {
+            $runtime = $name === 'npm' ? app(\Simplydigital\SecurityAuditor\Scanners\NpmRuntime::class)->resolve() : null;
+        } catch (\Throwable $e) {
+            $this->error('Node/npm runtime unavailable. Check configured executable paths.');
+            return 2;
+        }
+        $binary = $runtime['binary'] ?? (config('security-auditor.executables.'.$name) ?: (new ExecutableFinder())->find($name));
         if (!is_string($binary) || !is_executable($binary)) return 2;
         $args = $name === 'composer'
             ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction']
             : [$binary, 'audit', 'fix', '--ignore-scripts'];
         $this->line('Previewing proposed changes:');
-        if (!$this->runProcess([...$args, '--dry-run'])) return 2;
+        if (!$this->runProcess([...$args, '--dry-run'], $runtime['environment'] ?? null)) return 2;
         if (!$this->option('apply')) return 0;
         if (!$this->input->isInteractive() || !$this->confirm('Apply these dependency updates in this environment?', false)) return 2;
         $dir = storage_path('app/security-auditor/backups/'.date('Ymd-His').'-'.bin2hex(random_bytes(6)));
@@ -64,10 +70,10 @@ final class FixCommand extends Command
         return $after['code'];
     }
 
-    private function runProcess(array $args): bool
+    private function runProcess(array $args, ?array $environment = null): bool
     {
         try {
-            $process = new Process($args, base_path(), null, null, 600);
+            $process = new Process($args, base_path(), $environment, null, 600);
             $process->run(fn ($type, $buffer) => $this->output->write($buffer, false, \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW));
             return $process->isSuccessful();
         } catch (\Throwable $e) {
