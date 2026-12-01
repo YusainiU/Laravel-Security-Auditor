@@ -559,3 +559,7 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 # DB_QUEUE_RETRY_AFTER=2100
 # CACHE_STORE=database
 ```
+
+## Commented PHP configuration reference
+
+The package's [config/security-auditor.php](config/security-auditor.php) documents every configuration key, environment mapping, default, prerequisite and relevant safety restriction inline. Publish it for a new installation using `php artisan vendor:publish --tag=security-auditor-config`. For existing installations, compare and merge the updated file rather than overwriting local customizations. Environment values are read through the config file; literal overrides in an older published file take precedence. Clear configuration cache and restart workers after changes.
