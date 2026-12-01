@@ -403,6 +403,103 @@ Do not run composer require for this package inside its own directory. Composer 
 - **Audit incomplete:** verify Composer/npm availability, lock files and network access. PHP runtime verification is not implemented yet.
 - **Dependency conflict:** inspect Composer's error and use `composer why-not` with the desired package version. Do not bypass platform or security requirements.
 
+
+### Installation troubleshooting — observed WSL and Ubuntu issues
+
+Run commands from the **host Laravel application root**, not the package checkout or a nested packages directory. Keep experimental integrations on a separate host Git branch. Back up the database and review migrations before applying them. Do not use migrate:fresh to repair an existing installation.
+
+#### Package not found or Artisan security namespace missing
+
+Symptoms: Composer reports that simplydigital/laravel-security-auditor could not be found, or Artisan reports no commands in the security namespace. A public GitHub repository is not automatically a Packagist package.
+
+```bash
+pwd
+ls -l composer.json artisan
+composer config repositories
+composer config repositories.security-auditor vcs https://github.com/YusainiU/Laravel-Security-Auditor.git
+composer clear-cache
+composer show simplydigital/laravel-security-auditor --all
+```
+
+Preserve unrelated repositories. Remove an obsolete Security Auditor path repository if it shadows the VCS repository. A cache directory does not exist message during clear-cache is harmless. Install the intended version from the host root (see installation guide); for local testing of this development branch only, use:
+
+```bash
+composer require simplydigital/laravel-security-auditor:dev-feature/production-remediation
+composer show simplydigital/laravel-security-auditor
+php artisan config:clear
+php artisan list security
+```
+
+The asterisk in Composer's version list denotes the installed version, not necessarily the desired branch. If the package is installed but commands are missing, check package discovery and autoloading as described in step 1A. Do not change global minimum-stability or bypass security checks merely to install an explicit development branch.
+
+If Git refuses to switch to an existing integration branch because composer.json has local changes, inspect git status and git diff first. Save the changes with git stash push -m "Security Auditor repository configuration" -- composer.json, then git switch to the existing branch. Reconfigure the repository there if needed; retain the stash until reviewed rather than blindly popping it onto conflicting changes.
+
+#### COMPOSER_HOME directory creation or audit permission errors
+
+Symptoms: the web dashboard reports Cannot create audit directory for COMPOSER_HOME or an incomplete audit. A CLI audit may work while PHP-FPM fails. Check the actual service account and directory traversal permissions; an uppercase S in a directory's group permission field means setgid is set but group execute is absent.
+
+Follow step 4A for private web audit directories, ancestor traversal and separate CLI paths. Do not grant the web account write access to application source or use chmod 777. Recheck effective configuration after clearing configuration cache.
+
+#### Queue submission failed or missing cache/jobs tables
+
+A generic Queue submission failed message or SQLSTATE[42S02] may indicate missing tables, invalid queue configuration or inaccessible database infrastructure. Check the host Laravel log privately; do not publish raw logs or secrets. In the development branch, run:
+
+```bash
+php artisan security:doctor
+php artisan migrate:status
+ls -l database/migrations/ | grep -E 'jobs|queue|batches|cache'
+```
+
+The doctor is not available in v0.1.0. If migrations exist and are pending, review and apply them using php artisan migrate (production deployments require reviewed migrations and --force). Generate only genuinely missing migrations; the queue migration generator may already include failed_jobs and job_batches. If cache tables are absent and prevent cache clearing, follow the missing cache table procedure below. Do not recreate tables merely because the doctor reports a failure.
+
+#### Queue jobs table FAIL even though migrations have run
+
+Observed on a local Laravel 13 installation: jobs, failed_jobs and job_batches existed and migrations were recorded as Ran, but the effective database queue connection, table and queue settings were empty strings. The doctor reported Queue jobs table FAIL. This was a configuration issue, not a missing migration.
+
+```bash
+php artisan tinker --execute="dump(config('queue.connections.database'));"
+php artisan tinker --execute="dump(['jobs'=>Schema::hasTable('jobs'),'failed_jobs'=>Schema::hasTable('failed_jobs'),'job_batches'=>Schema::hasTable('job_batches')]);"
+grep -nE '^(QUEUE_CONNECTION|DB_QUEUE_[A-Z_]+|CACHE_STORE)=' .env
+```
+
+For a host using the standard Laravel database queue configuration and a MySQL connection named mysql, set each variable once:
+
+```dotenv
+QUEUE_CONNECTION=database
+DB_QUEUE_CONNECTION=mysql
+DB_QUEUE_TABLE=jobs
+DB_QUEUE=default
+DB_QUEUE_RETRY_AFTER=2100
+CACHE_STORE=database
+```
+
+Use the actual configured database connection name (not the database name), table and default queue for your host. A null database connection may legitimately select the default connection; an empty table or queue name is not a suitable default. Verify config/queue.php maps these environment variables, and that the configured queue database actually contains the jobs table. The remediation worker listens on security-remediation, not the default queue.
+
+```bash
+php artisan config:clear
+php artisan tinker --execute="dump(config('queue.connections.database'));"
+php artisan security:doctor
+echo $?
+```
+
+In the observed installation, correcting these settings resolved the failed check without further migrations. Restart any existing workers after configuration changes, only when no remediation is active.
+
+#### Duplicate environment variables and unsafe production settings
+
+The doctor detected duplicate QUEUE_CONNECTION, CACHE_STORE and DB_QUEUE_RETRY_AFTER definitions on WSL; a remote installation also contained conflicting SECURITY_AUDITOR_REMEDIATION_ENABLED entries. List duplicate names without exposing values:
+
+```bash
+grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env | cut -d= -f1 | sort | uniq -d
+php artisan env
+```
+
+Edit .env privately, retaining one intended definition per key. On a live server use APP_ENV=production and APP_DEBUG=false. In v0.1.0 and this diagnostic milestone, production remediation, rollback and automated application tests remain disabled; do not mislabel production as local to bypass restrictions. Clear configuration cache, verify effective settings and rebuild the cache if appropriate for the deployment. See step 8.
+
+#### Interpreting a successful doctor result
+
+The observed local installation returned 16 PASS, zero FAIL, one WARNING and exit code 0 after correcting duplicate keys and queue settings. The exact count depends on configuration. Worker readiness is not yet automatically verified; this warning is expected in SA-44.1. A CLI pass does not prove PHP-FPM or worker permissions, actual queue consumption, registry connectivity or production recovery readiness. Follow the dedicated worker setup below for non-production remediation only.
+
+
 ## Security and limitations
 
 Audits retrieve current advisories through Composer and npm. They are read-only with respect to project dependencies; npm may write its own cache/logs and sends dependency metadata to its configured registry. Composer plugins and scripts are disabled during auditing, which may affect private repositories that depend on plugins.
@@ -566,11 +663,14 @@ Commit newly generated host application migrations to the host repository so fut
 
 #### Enable and verify shared database cache and queue
 
-Once tables exist, set in .env:
+Once tables exist, set in .env (example for a MySQL connection named mysql; adapt to your host and verify config/queue.php):
 
 ```ini
 CACHE_STORE=database
 QUEUE_CONNECTION=database
+DB_QUEUE_CONNECTION=mysql
+DB_QUEUE_TABLE=jobs
+DB_QUEUE=default
 DB_QUEUE_RETRY_AFTER=2100
 ```
 
