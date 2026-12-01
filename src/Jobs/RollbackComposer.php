@@ -37,6 +37,8 @@ final class RollbackComposer implements ShouldQueue
         $safety = $root.'/'.$this->id;
         $changed = false;
         try {
+            $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
+            $verification->preflight();
             $row = $inventory->inspect($root,$this->source);
             if (($row['status'] ?? null) !== 'verified' || array_column($row['files'],'sha256') !== $this->digests || RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale preview');
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
@@ -67,7 +69,10 @@ final class RollbackComposer implements ShouldQueue
             $after = $scanner->scan('composer',base_path());
             Remediation::record($this->id,['after_count'=>RemediationSnapshot::count($after),'package_changes'=>RemediationSnapshot::changes($before,RemediationSnapshot::versions(base_path('composer.lock')))]);
             if ($after['code'] === 2) throw new \RuntimeException('Audit incomplete');
-            $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Run application tests.' : 'Rollback installed; audit findings remain. Do not deploy. Run application tests.');
+            $test = $verification->run();
+            Remediation::record($this->id,['verification'=>$test]);
+            if (!in_array($test['status'],['disabled','passed'],true)) throw new \RuntimeException('Application verification failed');
+            $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped','Rollback stopped before modifying manifests.'); return; }
             try {
