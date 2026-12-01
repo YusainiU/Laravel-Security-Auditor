@@ -3,8 +3,9 @@ return [
     'web_enabled' => false,
     'remediation' => ['enabled' => false, 'connection' => 'database'],
     'executables' => [
-        'composer' => null,
-        'npm' => null,
+        'composer' => env('SECURITY_AUDITOR_COMPOSER'),
+        'node' => env('SECURITY_AUDITOR_NODE'),
+        'npm' => env('SECURITY_AUDITOR_NPM'),
     ],
     'environment' => [
         'COMPOSER_HOME' => null,
