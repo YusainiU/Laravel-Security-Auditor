@@ -17,6 +17,9 @@
         }
     </style>
     <h1>Security Auditor</h1>
+    @can('run-security-remediation')
+        <p><a href="{{ route('security-auditor.history') }}">Remediation History</a></p>
+    @endcan
     <p>Read-only dependency audits. PHP runtime CVE verification is not yet available.</p>
     <div class="lsa-actions">
         @foreach (['all' => 'Run all audits', 'composer' => 'Audit Composer', 'npm' => 'Audit NPM', 'php' => 'Inspect PHP'] as $key => $label)
