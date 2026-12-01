@@ -70,8 +70,8 @@ final class RollbackComposer implements ShouldQueue
             Remediation::record($this->id,['after_count'=>RemediationSnapshot::count($after),'package_changes'=>RemediationSnapshot::changes($before,RemediationSnapshot::versions(base_path('composer.lock')))]);
             if ($after['code'] === 2) throw new \RuntimeException('Audit incomplete');
             $test = $verification->run();
-            Remediation::record($this->id,['verification'=>$test]);
-            if (!in_array($test['status'],['disabled','passed'],true)) throw new \RuntimeException('Application verification failed');
+            Remediation::record($this->id,['verification'=>['after'=>$test]]);
+            if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped','Rollback stopped before modifying manifests.'); return; }
