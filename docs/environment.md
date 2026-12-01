@@ -1,0 +1,59 @@
+# Environment configuration
+
+No package-specific environment variable is mandatory for CLI audit with discoverable executables. Copy only relevant entries from the example into the host .env; never replace the host file. Existing published config must be merged manually, because literal settings override environment defaults. Clear config cache and restart workers after changes.
+
+```dotenv
+# Optional features; disabled by default.
+SECURITY_AUDITOR_WEB_ENABLED=false
+SECURITY_AUDITOR_REMEDIATION_ENABLED=false
+SECURITY_AUDITOR_ROLLBACK_ENABLED=false
+# Conditional: dedicated asynchronous queue connection (database or Redis).
+SECURITY_AUDITOR_QUEUE_CONNECTION=database
+
+# Optional absolute executable paths; omit to discover from PATH.
+# SECURITY_AUDITOR_COMPOSER=/usr/local/bin/composer
+# SECURITY_AUDITOR_NODE=/usr/bin/node
+# SECURITY_AUDITOR_NPM=/usr/bin/npm
+
+# Optional absolute writable audit cache directories; omit for storage defaults.
+# SECURITY_AUDITOR_COMPOSER_HOME=/absolute/private/composer
+# SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/absolute/private/composer-cache
+# SECURITY_AUDITOR_NPM_CACHE=/absolute/private/npm-cache
+
+# Experimental application tests; isolated disposable host only.
+SECURITY_AUDITOR_TEST_ENABLED=false
+# Required true when tests enabled: operator confirms external isolation.
+SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
+# Optional seconds, 1–120 inclusive.
+SECURITY_AUDITOR_TEST_TIMEOUT=120
+
+# Host Laravel settings (conditional, not package-specific).
+# APP_ENV=local
+# QUEUE_CONNECTION=database
+# DB_QUEUE_RETRY_AFTER=2100
+# CACHE_STORE=database
+```
+
+| Variable | Default | Explanation |
+|---|---|---|
+| SECURITY_AUDITOR_WEB_ENABLED | false | Enable Livewire routes; requires Livewire and host gates |
+| SECURITY_AUDITOR_REMEDIATION_ENABLED | false | Enable background Composer updates in non-production |
+| SECURITY_AUDITOR_ROLLBACK_ENABLED | false | Enable verified backup restoration; also requires remediation and rollback gate |
+| SECURITY_AUDITOR_QUEUE_CONNECTION | database | Named Laravel database or Redis queue connection |
+| SECURITY_AUDITOR_COMPOSER | auto | Absolute trusted Composer executable |
+| SECURITY_AUDITOR_NODE | auto | Absolute Node executable; sibling of npm preferred when omitted |
+| SECURITY_AUDITOR_NPM | auto | Absolute npm executable |
+| SECURITY_AUDITOR_COMPOSER_HOME | storage/app/security-auditor/composer | Private audit Composer home |
+| SECURITY_AUDITOR_COMPOSER_CACHE_DIR | storage/app/security-auditor/composer-cache | Private audit Composer cache |
+| SECURITY_AUDITOR_NPM_CACHE | storage/app/security-auditor/npm-cache | Private audit npm cache |
+| SECURITY_AUDITOR_TEST_ENABLED | false | Opt in to application verification |
+| SECURITY_AUDITOR_TEST_ISOLATED_HOST | false | Required true for tests; operator attestation, not a sandbox |
+| SECURITY_AUDITOR_TEST_TIMEOUT | 120 | Test timeout in seconds, 1–120 |
+
+Host prerequisites: APP_ENV local/testing for automated tests; non-production for remediation/rollback. QUEUE_CONNECTION is the host default; package queue connection is separately configured. DB_QUEUE_RETRY_AFTER=2100 works if host queue config reads it; Redis requires its own retry_after >1900. CACHE_STORE=database is one option; shared atomic locks are required. Run cache/jobs/failed-job and package migrations as applicable. Host DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD and APP_KEY are normal Laravel settings, not package credentials. Never copy real secrets into this example. Audit cache settings do not automatically configure Composer update worker environment.
+
+## Automated application verification (SA-32 initial)
+
+Run package migrations before upgrading workers. The optional fixed command is PHP artisan test --stop-on-failure, using the host's PHPUnit/Pest setup. Requires pdo_sqlite and uncached host config. A temporary SQLite file, testing environment, array cache/session/mail and sync queue are supplied to the subprocess. Results (status, exit code, duration) are stored in history. Failure/timeout invokes existing recovery. Disabled means not tested.
+
+IMPORTANT: environment overrides are not a security sandbox. PHPUnit configuration, .env.testing, application code, named DB connections, external APIs, filesystem and subprocesses can bypass these defaults. Only enable on a disposable isolated host/container with no live credentials, no access to live databases or services, and a reviewed SQLite-compatible suite. The isolation flag is an operator attestation. Never enable on a normal working host with live access. Tests may have side effects and recovery only restores Composer manifests/dependencies, not application data. No npm build automation, baseline test, full fault-injection test or hard timeout recovery guarantee yet. Existing 1800-second worker budget remains; test timeout capped at 120 seconds. 
