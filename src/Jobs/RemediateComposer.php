@@ -52,6 +52,8 @@ final class RemediateComposer implements ShouldQueue
         $backup = null;
         $changed = false;
         try {
+            $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
+            $verification->preflight();
             $status('Checking dependencies');
             if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
             $result = $scanner->scan('composer', base_path());
@@ -95,7 +97,10 @@ final class RemediateComposer implements ShouldQueue
             ]);
             if ($after['code'] !== 0) throw new \RuntimeException('Post-update audit not clean');
             $run([...$args, 'check-platform-reqs']);
-            $finish('completed', 'Completed: audit clean and platform requirements passed. Run application tests before deployment.');
+            $test = $verification->run();
+            Remediation::record($this->id,['verification'=>$test]);
+            if (!in_array($test['status'],['disabled','passed'],true)) throw new \RuntimeException('Application verification failed');
+            $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
             try {
