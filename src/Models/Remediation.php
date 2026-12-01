@@ -11,10 +11,10 @@ final class Remediation extends Model
     protected $guarded = ['*'];
     protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array'];
 
-    public static function enqueue(string $id, string $userId): void
+    public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null): void
     {
         $record = new self();
-        $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>'composer', 'status'=>'queued'])->saveOrFail();
+        $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>$scanner, 'status'=>'queued', 'source_backup_id'=>$source])->saveOrFail();
     }
 
     public static function claim(string $id, string $userId): bool
