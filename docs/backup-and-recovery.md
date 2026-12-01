@@ -1,0 +1,20 @@
+# Backup management and manual rollback (SA-30 / SA-31)
+
+Development/testing only. Back up the entire application and database separately. Composer manifest backups do not include source, database, vendor or npm assets.
+
+## Backup inventory
+Open Security Auditor > Backup Management. Both audit and remediation gates are required. Search by backup ID, inspect file sizes and SHA-256 digests, and refresh to verify. Verified means matching local checksums, not authenticity. Legacy backups without checksums are unverified; incomplete or mismatched backups are not eligible for rollback. Private directories (0700) and files (0600) must be readable by the authorized web and worker accounts. Never make them publicly accessible or world writable. Directory modification time is not creation time.
+
+## Enable rollback
+Finish active jobs, stop the worker, update the package, review pending migrations and run php artisan migrate. Merge the published config with the package defaults, adding:
+
+```php
+'rollback' => ['enabled' => env('SECURITY_AUDITOR_ROLLBACK_ENABLED', false)],
+```
+
+Set SECURITY_AUDITOR_ROLLBACK_ENABLED=true in the development host .env. Existing remediation.enabled must also be true. Define run-security-rollback in the host AppServiceProvider using the actual trusted administrator policy; do not grant it to every authenticated user. Both existing gates remain required. Clear config/view caches and restart the dedicated security-remediation worker (database or Redis, retry_after >1900, timeout 1800, tries 1).
+
+## Restore
+Select Preview rollback on a verified backup. Review the locked version comparison; this is not a solver dry-run. Confirm Queue rollback. The worker rechecks gates, source checksums and current manifest fingerprint, takes a checksummed safety backup, restores the selected manifests and runs Composer install with plugins/scripts disabled, platform verification and an advisory audit. A successful restore can reintroduce known vulnerabilities; findings are recorded and must not be deployed. If execution fails after writing manifests, the worker attempts to reinstall the safety backup. History records scanner composer-rollback, source_backup_id, safety backup ID and outcome. Refresh history for status. Run composer audit, composer check-platform-reqs and php artisan test independently.
+
+Do not run other Composer commands or modify backup files during rollback. Use a disposable host, not production. A hard interruption can leave partial state; stop the application and inspect the safety backup and worker logs before retrying. Do not retry failed jobs blindly. No automatic application tests, atomic multi-file restore, signed checksums, backup deletion or retention. Full rollback integration and fault-injection tests are outstanding. The existing backup inventory smoke test is a prerequisite, not proof of rollback safety.
