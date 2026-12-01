@@ -443,3 +443,36 @@ sudo systemctl daemon-reload
 This removes only the service, not the application, queue records or backups. Use a distinct service name for each application if hosting multiple installations.
 
 Planned enhancements (not yet implemented): guided install-worker.sh and uninstall-worker.sh scripts, a reusable systemd unit template, dashboard worker health monitoring and offline warnings.
+
+## Troubleshooting npm exit 127 (Node.js / NVM)
+
+If the dashboard reports `npm returned empty JSON (exit 127; stdout 0 bytes; stderr 48 bytes)`, a required executable may be missing from the PHP process environment. With NVM, npm often starts with `#!/usr/bin/env node`, so locating npm alone does not guarantee that Node.js is available.
+
+From the host application directory, diagnose:
+
+```bash
+node -v
+npm -v
+command -v node
+command -v npm
+head -n 1 "$(command -v npm)"
+npm audit --json --ignore-scripts
+php artisan security:audit --npm
+```
+
+A successful terminal audit with zero vulnerabilities does not establish that the web audit ran successfully. PHP-FPM, Apache, WSL development servers and systemd workers may have different PATH values and filesystem permissions.
+
+The current package supports an absolute npm executable in the published config/security-auditor.php:
+
+```php
+'executables' => [
+    'composer' => null,
+    'npm' => '/home/your-user/.nvm/versions/node/v22.21.0/bin/npm',
+],
+```
+
+Replace the example with your actual path. The current version does not automatically add the Node directory to PATH. For local development, start the Laravel development server from a shell where NVM is loaded and restart it after changing PATH. For a managed service, configure its execution environment with the trusted Node bin directory and normal system paths, then restart the relevant service. Prefer a system-wide or dedicated service-accessible Node installation for Apache/PHP-FPM rather than granting web accounts broad access to personal home directories. Never make executable directories writable by untrusted accounts. Clear Laravel configuration with php artisan config:clear after editing configuration; do not clear shared cache during active remediation.
+
+### Planned native NVM support (not implemented)
+
+Proposed configuration variables SECURITY_AUDITOR_NODE, SECURITY_AUDITOR_NPM and SECURITY_AUDITOR_COMPOSER are not supported by the current package defaults. The planned implementation will add explicit Node executable configuration, trusted executable discovery, controlled subprocess PATH, Node/npm preflight and version reporting, improved diagnostics and regression tests. Until implemented, use the existing npm configuration and service environment guidance above. NVM version upgrades can change absolute paths; verify them after upgrading.
