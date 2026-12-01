@@ -11,9 +11,26 @@ final class ApplicationVerification
         $timeout = (int) config('security-auditor.verification.timeout',120);
         if (!app()->environment(['local','testing']) || !config('security-auditor.verification.isolated_host') ||
             $timeout < 1 || $timeout > 120 || !extension_loaded('pdo_sqlite') ||
-            app()->configurationIsCached() || !is_file(base_path('artisan'))) {
+            app()->configurationIsCached() || !is_file(base_path('artisan')) || !is_file(base_path('vendor/bin/phpunit')) && !is_file(base_path('vendor/bin/pest'))) {
             throw new \RuntimeException('Application verification preflight failed');
         }
+    }
+
+    public static function acceptable(array $result): bool
+    {
+        return in_array($result['status'] ?? null,['disabled','passed'],true);
+    }
+
+    public static function testEnvironment(string $directory): array
+    {
+        return [
+            'APP_ENV'=>'testing','DB_CONNECTION'=>'sqlite','DB_DATABASE'=>$directory.'/test.sqlite',
+            'DB_URL'=>false,'DATABASE_URL'=>false,'CACHE_STORE'=>'array',
+            'SESSION_DRIVER'=>'array','QUEUE_CONNECTION'=>'sync','MAIL_MAILER'=>'array',
+            'APP_CONFIG_CACHE'=>$directory.'/config.php',
+            'SECURITY_AUDITOR_WEB_ENABLED'=>'false','SECURITY_AUDITOR_REMEDIATION_ENABLED'=>'false',
+            'SECURITY_AUDITOR_ROLLBACK_ENABLED'=>'false','SECURITY_AUDITOR_TEST_ENABLED'=>'false',
+        ];
     }
 
     public function run(): array
@@ -26,12 +43,7 @@ final class ApplicationVerification
         try {
             $db = $dir.'/test.sqlite';
             if (!touch($db) || !chmod($db,0600)) throw new \RuntimeException('Test database unavailable');
-            $env = [
-                'APP_ENV'=>'testing','DB_CONNECTION'=>'sqlite','DB_DATABASE'=>$db,
-                'DB_URL'=>false,'DATABASE_URL'=>false,'CACHE_STORE'=>'array',
-                'SESSION_DRIVER'=>'array','QUEUE_CONNECTION'=>'sync','MAIL_MAILER'=>'array',
-                'APP_CONFIG_CACHE'=>$dir.'/config.php',
-            ];
+            $env = self::testEnvironment($dir);
             $process = new Process([PHP_BINARY,base_path('artisan'),'test','--stop-on-failure'],base_path(),$env,null,(int)config('security-auditor.verification.timeout',120));
             $process->disableOutput();
             try {
@@ -39,6 +51,8 @@ final class ApplicationVerification
                 return ['status'=>$process->isSuccessful()?'passed':'failed','exit_code'=>$process->getExitCode(),'duration_ms'=>(int)((microtime(true)-$started)*1000)];
             } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $e) {
                 return ['status'=>'timeout','duration_ms'=>(int)((microtime(true)-$started)*1000)];
+            } catch (\Throwable $e) {
+                return ['status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
             }
         } finally {
             foreach (['test.sqlite','test.sqlite-wal','test.sqlite-shm','test.sqlite-journal','config.php'] as $name) {
