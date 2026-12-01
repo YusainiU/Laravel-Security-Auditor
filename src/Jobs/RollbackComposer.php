@@ -71,7 +71,19 @@ final class RollbackComposer implements ShouldQueue
             }
             $json = json_encode($hashes,JSON_THROW_ON_ERROR);
             if (file_put_contents($safety.'/checksums.json',$json,LOCK_EX) !== strlen($json) || !chmod($safety.'/checksums.json',0600)) throw new \RuntimeException('Safety manifest failed');
-            Remediation::record($this->id,['backup_id'=>$this->id]);
+            try {
+                (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->create(base_path('vendor'), $safety);
+                if ((new \Simplydigital\SecurityAuditor\Reporting\BackupInventory())->inspect(storage_path('app/security-auditor/backups'), $this->id)['status'] !== 'verified') {
+                    throw new \RuntimeException('Manifest verification failed');
+                }
+                if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
+                    throw new \RuntimeException('Manifests changed during backup');
+                }
+            } catch (\Throwable) {
+                $finish('stopped', 'Dependency snapshot failed verification; no dependency changes applied. Inspect backup and filesystem.');
+                return;
+            }
+            Remediation::record($this->id, ['backup_id'=>$this->id]);
             if (RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Current manifests changed');
             $changed = true;
             ManifestRestore::write(base_path(),$target);
