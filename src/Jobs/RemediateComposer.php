@@ -3,7 +3,6 @@ namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Gate;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 use Symfony\Component\Process\Process;
 use Simplydigital\SecurityAuditor\Models\Remediation;
@@ -37,14 +36,14 @@ final class RemediateComposer implements ShouldQueue
             catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
             $status($message);
         };
-        if (!config('security-auditor.remediation.enabled') || !app()->runningInConsole() || app()->environment('production')) {
-            $finish('refused', 'Refused: remediation disabled or production environment.');
+        if (!app()->runningInConsole()) {
+            $finish('refused', 'Refused: worker must run in console.');
             return;
         }
         $provider = auth()->guard()->getProvider();
         $user = $provider->retrieveById($this->userId);
-        if (!$user || !Gate::forUser($user)->allows('run-security-remediation') || !Gate::forUser($user)->allows('run-security-audit')) {
-            $finish('refused', 'Refused: authorization revoked.');
+        if (!app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows($user)) {
+            $finish('refused', 'Refused: remediation disabled, unauthorized or production restricted.');
             return;
         }
         $lock = Cache::lock('security-auditor:web-audit', 1900);
