@@ -31,5 +31,9 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
         Route::middleware(['web', 'auth', 'can:run-security-audit'])
             ->get('/security-auditor', static fn () => view('security-auditor::dashboard'))
             ->name('security-auditor.dashboard');
+        \Livewire\Livewire::component('security-auditor.history', Livewire\RemediationHistory::class);
+        Route::middleware(['web', 'auth', 'can:run-security-audit', 'can:run-security-remediation'])
+            ->get('/security-auditor/history', static fn () => view('security-auditor::history'))
+            ->name('security-auditor.history');
     }
 }
