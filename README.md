@@ -245,6 +245,7 @@ APP_ENV=local
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 DB_QUEUE_RETRY_AFTER=2100
+QUEUE_FAILED_DRIVER=database-uuids
 SECURITY_AUDITOR_QUEUE_CONNECTION=database
 SECURITY_AUDITOR_REMEDIATION_ENABLED=true
 SECURITY_AUDITOR_ROLLBACK_ENABLED=false
@@ -470,6 +471,7 @@ DB_QUEUE_CONNECTION=mysql
 DB_QUEUE_TABLE=jobs
 DB_QUEUE=default
 DB_QUEUE_RETRY_AFTER=2100
+QUEUE_FAILED_DRIVER=database-uuids
 CACHE_STORE=database
 ```
 
@@ -672,6 +674,7 @@ DB_QUEUE_CONNECTION=mysql
 DB_QUEUE_TABLE=jobs
 DB_QUEUE=default
 DB_QUEUE_RETRY_AFTER=2100
+QUEUE_FAILED_DRIVER=database-uuids
 ```
 
 ```bash
@@ -883,6 +886,7 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 # DB_QUEUE_TABLE=jobs
 # DB_QUEUE=default
 # DB_QUEUE_RETRY_AFTER=2100
+# QUEUE_FAILED_DRIVER=database-uuids
 # CACHE_STORE=database
 ```
 
@@ -896,4 +900,15 @@ SA-32B: when verification is enabled, background remediation requires a passing 
 
 ### SA-44.1B queue diagnostics
 
-The development-branch doctor separately checks the named remediation queue, driver, retry timeout, default queue name, database connection name, table name, database connectivity and schema inspection. Database-backed failed-job storage is also checked; other failed-job drivers produce a warning and are not verified. A null database connection uses the host default; an explicit empty string is invalid. Fix invalid names before checking migrations. Queue failures are warnings when remediation is disabled. Connectivity and table existence do not establish write access or worker readiness. No new package settings or migrations are required. The number of diagnostic rows varies by configuration.
+The development-branch doctor separately checks the named remediation queue, driver, retry timeout, default queue name, database connection name, table name, database connectivity and schema inspection. Database-backed failed-job storage is also checked. Known alternative drivers (file and dynamodb) produce a warning and are not verified. Empty, disabled or unrecognized drivers fail when remediation is enabled and warn otherwise. A null database connection uses the host default; an explicit empty string is invalid. Fix invalid names before checking migrations. Queue failures are warnings when remediation is disabled. Connectivity and table existence do not establish write access or worker readiness. No new package settings or migrations are required. The number of diagnostic rows varies by configuration.
+
+### SA-44.1C: Failed jobs storage warning or failure
+
+An existing failed_jobs table does not guarantee Laravel uses it. In an observed installation, QUEUE_FAILED_DRIVER= was explicitly empty, overriding the host default. Inspect effective configuration:
+
+```bash
+php artisan tinker --execute="dump(config('queue.failed'));"
+grep -nE '^QUEUE_FAILED_DRIVER=' .env
+```
+
+For standard database-backed failed-job storage with a compatible failed_jobs schema, set QUEUE_FAILED_DRIVER=database-uuids once in .env, verify config/queue.php maps it, then run php artisan config:clear and php artisan security:doctor. Do not generate another migration if the correct table already exists. Restart idle workers after configuration changes. Empty, disabled (null driver), or unrecognized driver settings fail when remediation is enabled and warn otherwise. Known alternative file and dynamodb drivers warn because their persistence is not verified; custom drivers require separate review. A passing database check does not prove that failed jobs can actually be written. The observed corrected installation returned 26 passes, one worker readiness warning and exit code 0.
