@@ -20,5 +20,10 @@
                 "Simplydigital\\SecurityAuditor\\SecurityAuditorServiceProvider"
             ]
         }
-    }
+    },
+    "repositories": [{
+        "name": "security-auditor",
+        "type": "vcs",
+        "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git"
+    }]
 }
