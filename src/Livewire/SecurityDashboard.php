@@ -81,7 +81,8 @@ final class SecurityDashboard extends Component
                 $this->preview = ['status' => 'No actionable vulnerabilities.', 'output' => ''];
                 return;
             }
-            $binary = config('security-auditor.executables.'.$scanner) ?: (new \Symfony\Component\Process\ExecutableFinder())->find($scanner);
+            $runtime = $scanner === 'npm' ? app(\Simplydigital\SecurityAuditor\Scanners\NpmRuntime::class)->resolve() : null;
+            $binary = $runtime['binary'] ?? (config('security-auditor.executables.'.$scanner) ?: (new \Symfony\Component\Process\ExecutableFinder())->find($scanner));
             if (!is_string($binary) || !is_executable($binary)) {
                 $this->preview = ['status' => 'Executable unavailable.', 'output' => 'Check configured executable paths.'];
                 return;
@@ -89,7 +90,7 @@ final class SecurityDashboard extends Component
             $defaults = $scanner === 'composer'
                 ? ['COMPOSER_HOME' => storage_path('app/security-auditor/composer'), 'COMPOSER_CACHE_DIR' => storage_path('app/security-auditor/composer-cache')]
                 : ['npm_config_cache' => storage_path('app/security-auditor/npm-cache')];
-            $env = [];
+            $env = $runtime['environment'] ?? [];
             foreach ($defaults as $key => $default) {
                 $env[$key] = config('security-auditor.environment.'.$key) ?: $default;
             }
