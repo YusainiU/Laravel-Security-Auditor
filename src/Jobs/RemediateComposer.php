@@ -33,7 +33,8 @@ final class RemediateComposer implements ShouldQueue
         };
         if (!Remediation::claim($this->id, $this->userId)) return;
         $finish = function (string $state, string $message) use ($status): void {
-            Remediation::finish($this->id, $state, $message);
+            try { Remediation::finish($this->id, $state, $message); }
+            catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
             $status($message);
         };
         if (!config('security-auditor.remediation.enabled') || !app()->runningInConsole() || app()->environment('production')) {
@@ -43,7 +44,7 @@ final class RemediateComposer implements ShouldQueue
         $provider = auth()->guard()->getProvider();
         $user = $provider->retrieveById($this->userId);
         if (!$user || !Gate::forUser($user)->allows('run-security-remediation') || !Gate::forUser($user)->allows('run-security-audit')) {
-            $status('Refused: authorization revoked.');
+            $finish('refused', 'Refused: authorization revoked.');
             return;
         }
         $lock = Cache::lock('security-auditor:web-audit', 1900);
@@ -95,8 +96,6 @@ final class RemediateComposer implements ShouldQueue
                     if (!copy($backup.'/'.$file, base_path($file))) throw new \RuntimeException('Restore failed');
                 }
                 $run([...$args, 'install', '--no-interaction']);
-                $recovered = $scanner->scan('composer', base_path());
-                Remediation::record($this->id, ['recovery_count'=>RemediationSnapshot::count($recovered)]);
                 $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests.');
             } catch (\Throwable $restore) {
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
@@ -108,7 +107,8 @@ final class RemediateComposer implements ShouldQueue
 
     public function failed(?\Throwable $e): void
     {
-        Remediation::finish($this->id, 'interrupted', 'Worker interrupted; inspect backup before retrying.');
+        try { Remediation::finish($this->id, 'interrupted', 'Worker interrupted; inspect backup before retrying.'); }
+        catch (\Throwable $error) { report($error); }
         Cache::put('security-auditor:job:'.$this->id, 'Worker interrupted. Check backup '.$this->id.' and recover manually before retrying.', 86400);
     }
 }
