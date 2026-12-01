@@ -26,6 +26,7 @@ final class WorkerProbe implements ShouldQueue
         }
         $record = ['connection'=>$this->expectedConnection, 'queue'=>WorkerReadiness::QUEUE,
             'at'=>time(), 'console'=>true, 'nonce'=>$this->nonce];
+        $record['permissions'] = (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect();
         Cache::put(WorkerReadiness::key($this->expectedConnection).':'.$this->nonce, $record, 120);
     }
 }
