@@ -12,6 +12,7 @@
 @media(prefers-color-scheme:dark){.lsa-history {background:#172033;color:#e2e8f0}.lsa-history a{color:#93c5fd}.lsa-history option{background:#172033}}
 </style>
 <a href="{{ route('security-auditor.dashboard') }}">Back to Security Auditor</a>
+<p><a href="{{ route('security-auditor.backups') }}">Backup Management</a></p>
 <h1>Remediation History</h1>
 <p>Read-only background Composer remediation records. Counts exclude abandoned packages.</p>
 <div class="cards">
