@@ -11,3 +11,7 @@ NVM installations may work in an interactive shell but fail in PHP or Livewire w
 ## Backup management and manual rollback
 
 See [Backup and recovery guide](backup-and-recovery.md) for SA-30 inventory, integrity checks, permissions, SA-31 opt-in rollback, migration, worker setup, recovery and testing limitations. The earlier read-only inventory description applies when rollback is disabled (the default). Rollback is experimental and development/testing only.
+
+## Environment variables and application verification
+
+See [complete environment reference](environment.md) and [commented .env example](../.env.example). Merge updated published configuration before using environment settings. SA-32 adds optional application verification, disabled by default. Run the new verification migration before restarting workers. Enable only on an isolated disposable host with no live credentials or service access; SQLite environment overrides alone do not guarantee isolation.
