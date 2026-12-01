@@ -471,8 +471,13 @@ The current package supports an absolute npm executable in the published config/
 ],
 ```
 
-Replace the example with your actual path. The current version does not automatically add the Node directory to PATH. For local development, start the Laravel development server from a shell where NVM is loaded and restart it after changing PATH. For a managed service, configure its execution environment with the trusted Node bin directory and normal system paths, then restart the relevant service. Prefer a system-wide or dedicated service-accessible Node installation for Apache/PHP-FPM rather than granting web accounts broad access to personal home directories. Never make executable directories writable by untrusted accounts. Clear Laravel configuration with php artisan config:clear after editing configuration; do not clear shared cache during active remediation.
+Replace the example with your actual path. The runtime resolver now discovers Node beside npm or on the process PATH and prepends its directory to a controlled subprocess PATH. For local development, start the Laravel development server from a shell where NVM is loaded and restart it after changing PATH. For a managed service, configure its execution environment with the trusted Node bin directory and normal system paths, then restart the relevant service. Prefer a system-wide or dedicated service-accessible Node installation for Apache/PHP-FPM rather than granting web accounts broad access to personal home directories. Never make executable directories writable by untrusted accounts. Clear Laravel configuration with php artisan config:clear after editing configuration; do not clear shared cache during active remediation.
 
-### Planned native NVM support (not implemented)
+### Native NVM support (SA-29A)
 
-Proposed configuration variables SECURITY_AUDITOR_NODE, SECURITY_AUDITOR_NPM and SECURITY_AUDITOR_COMPOSER are not supported by the current package defaults. The planned implementation will add explicit Node executable configuration, trusted executable discovery, controlled subprocess PATH, Node/npm preflight and version reporting, improved diagnostics and regression tests. Until implemented, use the existing npm configuration and service environment guidance above. NVM version upgrades can change absolute paths; verify them after upgrading.
+Set the following in the host application's .env (replace example paths):
+```ini
+SECURITY_AUDITOR_NODE=/home/your-user/.nvm/versions/node/v22.21.0/bin/node
+SECURITY_AUDITOR_NPM=/home/your-user/.nvm/versions/node/v22.21.0/bin/npm
+```
+For an existing published config, merge the executable settings from the package config: composer => env('SECURITY_AUDITOR_COMPOSER'), node => env('SECURITY_AUDITOR_NODE'), npm => env('SECURITY_AUDITOR_NPM'). Existing hardcoded settings override these defaults. Run php artisan config:clear and restart the web process if necessary. The resolver uses trusted absolute executable paths, checks Node and npm versions, and shares its PATH with CLI and web npm previews. It does not search arbitrary NVM home directories. npm apply remains unsupported. Run php tests/npm-runtime-smoke.php from the package checkout after composer install. Verify both CLI and dashboard audits in the host application. NVM upgrades can change paths; update them when necessary.
