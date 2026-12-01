@@ -94,10 +94,11 @@ final class InstallationDoctor
             $rows[] = ['check'=>'Duplicate environment keys','status'=>'warning','hint'=>'Environment file not readable; check manually.'];
         }
         $ready = false;
+        $record = null;
         try {
             if (self::nonBlank($connection)) {
                 $ready = WorkerReadiness::fresh(
-                    \Illuminate\Support\Facades\Cache::get(WorkerReadiness::key($connection)),
+                    $record = \Illuminate\Support\Facades\Cache::get(WorkerReadiness::key($connection)),
                     $connection, time()
                 );
             }
@@ -105,6 +106,16 @@ final class InstallationDoctor
             // Cache unavailable is not evidence of worker readiness.
         }
         $add('Worker readiness', $ready, 'No recent acknowledgement. Run security:worker-check with the dedicated worker active.', false);
+        if ($ready && is_array($record['permissions'] ?? null)) {
+            foreach (['Non-root worker identity','Worker Composer executable','Worker application directory',
+                'Worker composer.json','Worker composer.lock','Worker vendor directory','Worker backup directory',
+                'Worker Composer home','Worker Composer cache'] as $check) {
+                $add($check, ($record['permissions'][$check] ?? false) === true,
+                    'Review permissions as the dedicated worker account; see README.', $enabled);
+            }
+        } else {
+            $add('Worker permission evidence', false, 'Run a fresh security:worker-check with the updated worker.', false);
+        }
         return $rows;
     }
 
