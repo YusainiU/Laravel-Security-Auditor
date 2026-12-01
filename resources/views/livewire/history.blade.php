@@ -54,6 +54,8 @@ Page {{ $records->currentPage() }} of {{ $records->lastPage() }}
 <dt><strong>{{ $label }}</strong></dt><dd>{{ $value ?? 'Unavailable' }}</dd>
 @endforeach
 </dl>
+<h3>Application verification</h3>
+<p>Status: {{ $selected->verification['status'] ?? 'Not recorded' }} · Exit: {{ $selected->verification['exit_code'] ?? '—' }} · Duration: {{ $selected->verification['duration_ms'] ?? '—' }} ms</p>
 <h3>Attempted locked package changes</h3>
 <p>These changes may have been rolled back. They do not prove the currently installed versions.</p>
 <div class="scroll"><table><thead><tr><th>Package</th><th>Before</th><th>After</th></tr></thead><tbody>
