@@ -36,7 +36,18 @@ final class RollbackComposer implements ShouldQueue
         $root = storage_path('app/security-auditor/backups');
         $safety = $root.'/'.$this->id;
         $changed = false;
+        $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
         try {
+            try {
+                $acquired = $deployment->acquire($deployment::path());
+            } catch (\Throwable) {
+                $finish('stopped', 'Deployment lock unavailable; no dependency changes applied.');
+                return;
+            }
+            if (!$acquired) {
+                $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
+                return;
+            }
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $row = $inventory->inspect($root,$this->source);
@@ -84,7 +95,7 @@ final class RollbackComposer implements ShouldQueue
             } catch (\Throwable $recovery) {
                 $finish('recovery_failed','Recovery failed. Stop application and inspect safety backup.');
             }
-        } finally { $lock->release(); }
+        } finally { try { $deployment->release(); } finally { $lock->release(); } }
     }
     public function failed(?\Throwable $e): void {
         Remediation::finish($this->id,'interrupted','Rollback interrupted; inspect safety backup before retrying.');
