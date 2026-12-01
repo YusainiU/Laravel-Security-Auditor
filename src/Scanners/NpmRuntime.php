@@ -18,8 +18,11 @@ final class NpmRuntime
             $node = is_file($sibling) && is_executable($sibling) ? $sibling : $finder->find('node');
         }
         $this->validate($node, 'Node.js');
+        if (basename($node) !== 'node') {
+            throw new \RuntimeException('Configure the Node.js executable named node.');
+        }
         $path = implode(PATH_SEPARATOR, array_unique([dirname($node), dirname($npm), '/usr/bin', '/bin']));
-        return ['binary' => $npm, 'environment' => ['PATH' => $path, 'NODE_OPTIONS' => false, 'NODE_PATH' => false]];
+        return ['node' => $node, 'binary' => $npm, 'environment' => ['PATH' => $path, 'NODE_OPTIONS' => false, 'NODE_PATH' => false]];
     }
 
     private function validate(mixed $path, string $name): void
@@ -33,7 +36,7 @@ final class NpmRuntime
     public function versions(array $runtime, string $directory): array
     {
         $versions = [];
-        foreach (['node' => 'node', 'npm' => $runtime['binary']] as $name => $binary) {
+        foreach (['node' => $runtime['node'], 'npm' => $runtime['binary']] as $name => $binary) {
             $process = new Process([$binary, '--version'], $directory, $runtime['environment'], null, 10);
             $process->run();
             $version = trim($process->getOutput());
