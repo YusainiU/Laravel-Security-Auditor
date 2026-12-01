@@ -6,4 +6,4 @@ Run `php artisan security:audit --composer` or `--npm` for live dependency advis
 
 ## Node.js and npm execution environments
 
-NVM installations may work in an interactive shell but fail in PHP or Livewire with npm exit 127 because npm uses /usr/bin/env node. Configure a trusted Node/npm installation accessible to the executing account and ensure its bin directory is on that process's PATH. See [npm exit 127 troubleshooting in the README](../README.md#troubleshooting-npm-exit-127-nodejs--nvm) for diagnostic commands, current configuration and planned native NVM support.
+NVM installations may work in an interactive shell but fail in PHP or Livewire with npm exit 127 because npm uses /usr/bin/env node. Configure a trusted Node/npm installation accessible to the executing account and ensure its bin directory is on that process's PATH. See [npm exit 127 troubleshooting in the README](../README.md#troubleshooting-npm-exit-127-nodejs--nvm) for diagnostic commands, current configuration and native NVM support.
