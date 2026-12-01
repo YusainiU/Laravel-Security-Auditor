@@ -9,7 +9,7 @@ final class Remediation extends Model
     public $incrementing = false;
     protected $keyType = 'string';
     protected $guarded = ['*'];
-    protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array'];
+    protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array', 'verification'=>'array'];
 
     public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null): void
     {
