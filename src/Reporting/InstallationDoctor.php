@@ -72,8 +72,9 @@ final class InstallationDoctor
         }
         $failed = config('queue.failed', []);
         $driver = $failed['driver'] ?? null;
-        $supported = in_array($driver, ['database', 'database-uuids'], true);
-        $add('Failed jobs storage', $supported, 'Database failed-job storage is recommended for this diagnostic; other drivers are not verified.', false);
+        $storage = self::failedJobStorage($driver, $enabled);
+        $supported = $storage['status'] === 'pass';
+        $rows[] = $storage;
         if ($supported) {
             $database = $failed['database'] ?? config('database.default');
             $table = $failed['table'] ?? null;
@@ -111,6 +112,27 @@ final class InstallationDoctor
         } catch (\Throwable) {
             $add($label.' table inspection', false, 'Database connected but schema inspection failed. Check metadata permissions.', $required);
         }
+    }
+
+    public static function failedJobStorage(mixed $driver, bool $enabled): array
+    {
+        if (!self::nonBlank($driver)) {
+            return ['check' => 'Failed jobs storage', 'status' => $enabled ? 'fail' : 'warning',
+                'hint' => 'Set QUEUE_FAILED_DRIVER=database-uuids (or a valid host driver); check config/queue.php.'];
+        }
+        if (in_array($driver, ['database', 'database-uuids'], true)) {
+            return ['check' => 'Failed jobs storage', 'status' => 'pass', 'hint' => ''];
+        }
+        if ($driver === 'null') {
+            return ['check' => 'Failed jobs storage', 'status' => $enabled ? 'fail' : 'warning',
+                'hint' => 'Failed-job persistence is disabled. Configure persistent failed-job storage for remediation.'];
+        }
+        if (in_array($driver, ['file', 'dynamodb'], true)) {
+            return ['check' => 'Failed jobs storage', 'status' => 'warning',
+                'hint' => 'Alternative failed-job storage configured; verify persistence and access separately.'];
+        }
+        return ['check' => 'Failed jobs storage', 'status' => $enabled ? 'fail' : 'warning',
+            'hint' => 'Unrecognized failed-job driver; verify host configuration or custom provider.'];
     }
 
     public static function nonBlank(mixed $value): bool
