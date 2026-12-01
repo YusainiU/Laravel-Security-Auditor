@@ -65,13 +65,20 @@ final class RemediateComposer implements ShouldQueue
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
             $args = [$binary, '--no-plugins', '--no-scripts'];
-            $run = function (array $command, int $timeout = 300): void {
+            $run = function (array $command, int $timeout = 240): void {
                 $p = new Process($command, base_path(), null, null, $timeout);
                 $p->disableOutput();
                 $p->mustRun();
             };
             $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
             $run([...$update, '--dry-run']);
+            $status('Running baseline application verification');
+            $baseline = $verification->run();
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline]]);
+            if (!$verification::acceptable($baseline)) {
+                $finish('stopped','Baseline application verification failed; no dependency changes applied.');
+                return;
+            }
             if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
             $backup = storage_path('app/security-auditor/backups/'.$this->id);
             if (!mkdir($backup, 0700, true)) throw new \RuntimeException('Backup directory unavailable');
@@ -98,8 +105,8 @@ final class RemediateComposer implements ShouldQueue
             if ($after['code'] !== 0) throw new \RuntimeException('Post-update audit not clean');
             $run([...$args, 'check-platform-reqs']);
             $test = $verification->run();
-            Remediation::record($this->id,['verification'=>$test]);
-            if (!in_array($test['status'],['disabled','passed'],true)) throw new \RuntimeException('Application verification failed');
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
+            if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
             $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
