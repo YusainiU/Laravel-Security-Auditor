@@ -17,6 +17,24 @@ A reusable Laravel package for security auditing of Composer and NPM dependencie
 
 Run every command below from the **host Laravel application root** (where artisan and composer.json reside), not from the package checkout. Back up the application and database first. Use a development copy to prepare and test the dependency lock file before production deployment.
 
+### 0. Change to the host application root (required)
+
+Before running any Composer installation commands, change to the directory containing the host application's artisan and composer.json files. For example, on Ubuntu:
+
+```bash
+cd /var/www/legal-desk-assistance
+pwd
+ls -l composer.json artisan
+```
+
+Replace the example path with your own Laravel application root. Both files must exist in the current directory.
+
+**Do not run the installation from packages/Simplydigital, vendor, or the Security Auditor repository itself.** If Composer displays "No composer.json in current directory, do you want to use the one at ...?", answer n, change to the correct application root and rerun the command. Accepting the prompt can use the parent project, but explicitly selecting the root avoids ambiguity.
+
+This is an external Composer dependency. Composer automatically installs it into vendor/simplydigital/laravel-security-auditor (with the default vendor directory). Do not manually clone or copy it into packages/Simplydigital. The host application's composer.json and composer.lock track the dependency.
+
+After installation, complete the mandatory verification in step 1A before publishing configuration or running migrations.
+
 ### 1. Install the public release
 
 The GitHub repository is public. Packagist registration is not assumed; the following VCS method works without it.
