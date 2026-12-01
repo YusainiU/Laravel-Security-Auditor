@@ -21,3 +21,19 @@ foreach (['mysql', 'jobs', 'default'] as $valid) {
     }
 }
 echo "Installation doctor smoke checks passed\n";
+
+foreach ([true, false] as $enabled) {
+    foreach ([null, '', '  ', false, 'null', 'unknown-driver'] as $driver) {
+        $row = InstallationDoctor::failedJobStorage($driver, $enabled);
+        if ($row['status'] !== ($enabled ? 'fail' : 'warning') || $row['hint'] === '') {
+            throw new RuntimeException('Invalid or disabled failed-job driver classification failed');
+        }
+    }
+    foreach (['database', 'database-uuids', 'file', 'dynamodb'] as $driver) {
+        $expected = in_array($driver, ['database', 'database-uuids'], true) ? 'pass' : 'warning';
+        if (InstallationDoctor::failedJobStorage($driver, $enabled)['status'] !== $expected) {
+            throw new RuntimeException('Failed-job driver classification failed');
+        }
+    }
+}
+echo "Failed-job storage smoke checks passed\n";
