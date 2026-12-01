@@ -76,6 +76,13 @@ final class RemediateComposer implements ShouldQueue
             foreach (['composer.json','composer.lock'] as $file) {
                 if (!copy(base_path($file), $backup.'/'.$file) || !chmod($backup.'/'.$file, 0600)) throw new \RuntimeException('Backup failed');
             }
+            $checksums = [];
+            foreach (['composer.json','composer.lock'] as $file) {
+                $checksums[$file] = hash_file('sha256', $backup.'/'.$file);
+                if ($checksums[$file] === false || $checksums[$file] !== hash_file('sha256', base_path($file))) throw new \RuntimeException('Backup verification failed');
+            }
+            $manifest = json_encode($checksums, JSON_THROW_ON_ERROR);
+            if (file_put_contents($backup.'/checksums.json', $manifest, LOCK_EX) !== strlen($manifest) || !chmod($backup.'/checksums.json',0600)) throw new \RuntimeException('Checksum manifest failed');
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
             $changed = true;
