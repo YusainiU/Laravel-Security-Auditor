@@ -50,7 +50,18 @@ final class RemediateComposer implements ShouldQueue
         if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
         $backup = null;
         $changed = false;
+        $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
         try {
+            try {
+                $acquired = $deployment->acquire($deployment::path());
+            } catch (\Throwable) {
+                $finish('stopped', 'Deployment lock unavailable; no dependency changes applied.');
+                return;
+            }
+            if (!$acquired) {
+                $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
+                return;
+            }
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $status('Checking dependencies');
@@ -119,7 +130,7 @@ final class RemediateComposer implements ShouldQueue
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
             }
         } finally {
-            $lock->release();
+            try { $deployment->release(); } finally { $lock->release(); }
         }
     }
 
