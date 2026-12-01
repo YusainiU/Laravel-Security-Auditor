@@ -102,6 +102,18 @@ final class RemediateComposer implements ShouldQueue
             }
             $manifest = json_encode($checksums, JSON_THROW_ON_ERROR);
             if (file_put_contents($backup.'/checksums.json', $manifest, LOCK_EX) !== strlen($manifest) || !chmod($backup.'/checksums.json',0600)) throw new \RuntimeException('Checksum manifest failed');
+            try {
+                (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->create(base_path('vendor'), $backup);
+                if ((new \Simplydigital\SecurityAuditor\Reporting\BackupInventory())->inspect(storage_path('app/security-auditor/backups'), $this->id)['status'] !== 'verified') {
+                    throw new \RuntimeException('Manifest verification failed');
+                }
+                if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
+                    throw new \RuntimeException('Manifests changed during backup');
+                }
+            } catch (\Throwable) {
+                $finish('stopped', 'Dependency snapshot failed verification; no dependency changes applied. Inspect backup and filesystem.');
+                return;
+            }
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
             $changed = true;
