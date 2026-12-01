@@ -109,3 +109,17 @@ The probe dispatches a harmless job and waits up to 30 seconds for a nonce-match
 ### SA-44.4: Worker filesystem permission evidence
 
 Restart the idle worker after updating the package, then run security:worker-check and security:doctor. The probe checks the effective POSIX UID (non-root), resolved Composer executable, application directory, composer.json, composer.lock, vendor directory, and private backup/Composer home/cache directories. Private directories must exist, be owned by the worker, and have no group/other permission bits. For a disposable local installation, create missing directories as the worker account using install -d -m 0700 storage/app/security-auditor/backups (review existing permissions first). Do not run recursive chmod or chown on a production application. Symlinked application paths are conservatively rejected; the Composer executable target is resolved separately. The probe only inspects metadata and access checks; it does not write test files, inspect the entire vendor tree, prove ACL isolation, validate executable provenance, or verify web account denial. Existing shared web/worker directory settings may need redesign before production; these checks do not change the actual Composer subprocess environment. No new settings or migrations. Production remains blocked.
+
+### SA-44.5: Shared deployment lock
+
+Background Composer remediation and rollback now require an existing regular lock file at storage/app/security-auditor/deployment.lock. Provision once while all deployment and remediation processes are stopped. For local single-user development: `(umask 077; set -C; : > storage/app/security-auditor/deployment.lock)` (skip if already present). For production, provision a stable file and protected parent directory with access for both deployment and worker accounts, outside any replaced release tree; the current fixed storage path must resolve to that same inode without symlinks. Never delete, rename, replace or truncate the lock file during operations. Do not use a world-writable lock or directory.
+
+Run `php artisan security:deployment-lock` (0 available, 1 busy, 2 unavailable). The doctor also reports lock status. The status check is not a reservation.
+
+For external scripts, wrap the entire operation, including verification and recovery, using Linux util-linux flock, for example from the application root:
+
+```bash
+flock -n -E 75 storage/app/security-auditor/deployment.lock bash ./update.sh
+```
+
+Only use this example if update.sh exists and does not replace the lock inode or recursively acquire the same lock. Apply the same wrapper to deployment and restore scripts; never bypass it on contention. All processes must use the same local filesystem inode. Do not run deployment against a live remediation job. CLI security:fix --apply and manual Composer commands are not automatically coordinated; wrap them externally. Existing host scripts are not modified by this package. Kernel locks release on descriptor close, but interruption can leave partial changes or surviving subprocesses; inspect and recover before further operations. This is advisory single-host coordination, not distributed locking or crash recovery. Production remains blocked.
