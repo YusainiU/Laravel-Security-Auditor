@@ -124,8 +124,7 @@ final class SecurityDashboard extends Component
     public function applyRemediation(): void
     {
         $this->authorizeDashboard();
-        Gate::authorize('run-security-remediation');
-        abort_unless(config('security-auditor.remediation.enabled') && !app()->environment('production'), 403);
+        abort_unless(app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()), 403);
         $connection = config('security-auditor.remediation.connection', 'database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
