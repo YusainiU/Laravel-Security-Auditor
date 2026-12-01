@@ -131,6 +131,12 @@ final class SecurityDashboard extends Component
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
         abort_unless($this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
         $id = (string) \Illuminate\Support\Str::uuid();
+        try {
+            \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
+        } catch (\Throwable $e) {
+            $this->addError('audit', 'Cannot record remediation history. Run package migrations and check database connectivity.');
+            return;
+        }
         $this->remediationId = $id;
         Cache::put('security-auditor:job:'.$id, 'Queued; waiting for dedicated worker.', 86400);
         $job = new \Simplydigital\SecurityAuditor\Jobs\RemediateComposer($id, (string) auth()->id(), $this->previewFingerprint);
@@ -138,6 +144,7 @@ final class SecurityDashboard extends Component
         try {
             \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
         } catch (\Throwable $e) {
+            \Simplydigital\SecurityAuditor\Models\Remediation::finish($id, 'dispatch_failed', 'Queue submission failed.');
             Cache::put('security-auditor:job:'.$id, 'Queue submission failed.', 86400);
         }
     }
