@@ -22,7 +22,7 @@ final class BackupInventory
         }
         $manifest = $dir.'/checksums.json';
         $status = $complete ? 'unverified' : 'incomplete';
-        if ($complete && is_file($manifest) && !is_link($manifest) && filesize($manifest) <= 4096) {
+        if ($complete && is_file($manifest) && is_readable($manifest) && !is_link($manifest) && filesize($manifest) <= 4096) {
             $expected = json_decode(file_get_contents($manifest), true);
             $status = 'verified';
             foreach ($files as $name=>$file) {
@@ -34,7 +34,7 @@ final class BackupInventory
 
     public function ids(string $root): array
     {
-        if (!is_dir($root) || is_link($root)) return [];
+        if (!is_dir($root) || !is_readable($root) || is_link($root)) return [];
         $ids = [];
         foreach (new \FilesystemIterator($root, \FilesystemIterator::SKIP_DOTS) as $entry) {
             if (!$entry->isLink() && $entry->isDir() && preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$entry->getFilename())) $ids[] = $entry->getFilename();
