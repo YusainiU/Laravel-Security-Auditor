@@ -28,3 +28,7 @@ For end-to-end acceptance, use a disposable Laravel clone with its own database,
 ## Environment variables and application verification
 
 See [complete environment reference](environment.md) and [commented .env example](../.env.example). Merge updated published configuration before using environment settings. SA-32 adds optional application verification, disabled by default. Run the new verification migration before restarting workers. Enable only on an isolated disposable host with no live credentials or service access; SQLite environment overrides alone do not guarantee isolation.
+
+## SA-32B verification policy
+
+SA-32B: when verification is enabled, background remediation requires a passing baseline before updating, then tests again after update. Manual rollback deliberately does not require a passing baseline, because it may repair a broken application. Each test uses a separate temporary SQLite file. The child process disables auditor features through environment overrides; published literal config and application code can override them. No new environment variables. Isolation remains an operator responsibility. Run php tests/application-verification-smoke.php; this checks policy and environment construction, not actual Laravel execution. Full integration and failure recovery tests remain outstanding. Composer remediation subprocess timeout is now 240 seconds to reserve time for baseline verification; the overall 1800-second worker timeout remains and hard interruption is not guaranteed recoverable.
