@@ -36,6 +36,9 @@
         @foreach ($results as $name => $result)
             <section class="lsa-card">
                 <h2>{{ strtoupper($name) }} — {{ $result['status'] }}</h2>
+                @if (!empty($result['versions']))
+                    <p>Node.js: {{ $result['versions']['node'] }} · npm: {{ $result['versions']['npm'] }}</p>
+                @endif
                 @if ($result['status'] !== 'issues found')
                     @foreach ($result['findings'] as $finding)
                         <p>{{ is_string($finding) ? $finding : json_encode($finding) }}</p>
