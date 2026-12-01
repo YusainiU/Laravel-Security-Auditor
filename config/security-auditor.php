@@ -23,6 +23,8 @@ return [
         // Named Laravel queue connection using the database or Redis driver.
         // Requires retry_after > 1900 seconds and a dedicated worker listening
         // on security-remediation (timeout 1800 seconds, tries 1).
+        // Host database queues need a valid DB_QUEUE_CONNECTION (or null),
+        // DB_QUEUE_TABLE and DB_QUEUE; see security:doctor and README.
         'connection' => env('SECURITY_AUDITOR_QUEUE_CONNECTION', 'database'),
     ],
 
