@@ -179,6 +179,12 @@ With cached configuration these overrides are not read by Laravel. On a cached p
 
 **Deployment persistence:** if your host has restore-permissions.sh, deployment hooks or recursive ownership/permission resets, preserve the web audit subtree's owner and 0700 permissions and the necessary parent traversal permissions. Re-run the access checks after each deployment. The package does not change host OS ownership automatically. These steps apply to read-only production auditing; no remediation worker is required.
 
+#### 4B. Run installation diagnostics (development branch)
+
+From the host Laravel application root, run `php artisan security:doctor` after configuring the package and applying reviewed migrations. It checks executable availability, lock files, existing audit directory access, database tables, queue driver and retry timeout, production settings and duplicate environment key names. It does not create directories, run updates or start workers. Missing directories must be prepared before this check passes. Exit 1 indicates failed checks; exit 0 means no failed checks, but warnings may remain. Duplicate detection is a line-based heuristic, not a full dotenv parser. No environment values are printed.
+
+Run under the relevant execution account and configuration; a CLI pass does not establish PHP-FPM or worker readiness. Registry connectivity, actual worker availability, database write permissions and production recovery readiness are not verified. Production remediation remains prohibited in this milestone.
+
 ### 5. Verify CLI installation
 
 If you configured dedicated web audit directories in step 4A, use its separate CLI environment instructions for the audit commands below.
