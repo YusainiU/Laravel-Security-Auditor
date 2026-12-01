@@ -85,6 +85,7 @@ return [
     | Test environment overrides are NOT a security sandbox.
     */
     'verification' => [
+        // Remediation tests before and after updates; rollback tests after only.
         // Enable php artisan test --stop-on-failure. A failed test or timeout
         // triggers an attempt to recover the previous dependency state.
         'enabled' => env('SECURITY_AUDITOR_TEST_ENABLED', false),
