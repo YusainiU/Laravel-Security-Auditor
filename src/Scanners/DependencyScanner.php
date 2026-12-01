@@ -22,8 +22,21 @@ final class DependencyScanner
         $args = $name === 'composer'
             ? ['composer', '--no-plugins', '--no-scripts', 'audit', '--locked', '--format=json', '--no-interaction']
             : ['npm', 'audit', '--json', '--ignore-scripts'];
+        $runtime = null;
+        $versions = [];
+        if ($name === 'npm') {
+            try {
+                $resolver = new NpmRuntime();
+                $runtime = $resolver->resolve();
+                $versions = $resolver->versions($runtime, $directory);
+            } catch (\RuntimeException $e) {
+                return $error('Node/npm preflight failed. Check configured absolute paths, PATH and service permissions.');
+            } catch (\Throwable $e) {
+                return $error('Node/npm preflight execution failed: '.get_class($e));
+            }
+        }
         $configured = config('security-auditor.executables.'.$name);
-        $binary = $configured ?: (new ExecutableFinder())->find($name);
+        $binary = $runtime['binary'] ?? ($configured ?: (new ExecutableFinder())->find($name));
         if (!is_string($binary) || !is_file($binary) || !is_executable($binary)) {
             return $error($name.' executable unavailable. Check the web process PATH or configure an absolute executable path.');
         }
@@ -33,7 +46,7 @@ final class DependencyScanner
                 ? ['COMPOSER_HOME' => storage_path('app/security-auditor/composer'),
                    'COMPOSER_CACHE_DIR' => storage_path('app/security-auditor/composer-cache')]
                 : ['npm_config_cache' => storage_path('app/security-auditor/npm-cache')];
-            $environment = [];
+            $environment = $runtime['environment'] ?? [];
             foreach ($defaults as $key => $default) {
                 $value = config('security-auditor.environment.'.$key) ?: $default;
                 if (!is_string($value) || !str_starts_with($value, DIRECTORY_SEPARATOR)) {
@@ -96,6 +109,7 @@ final class DependencyScanner
             'status' => $findings ? 'issues found' : 'passed',
             'code' => $findings ? 1 : 0,
             'findings' => $findings,
+            'versions' => $versions,
         ];
     }
 }
