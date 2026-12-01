@@ -10,4 +10,14 @@ if ($duplicates !== ['APP_ENV']) {
 if (InstallationDoctor::directoryAccessible('relative/path') || InstallationDoctor::directoryAccessible(null) || !InstallationDoctor::directoryAccessible(sys_get_temp_dir())) {
     throw new RuntimeException('Directory checks failed');
 }
+foreach ([null, '', '  ', false, 0, []] as $invalid) {
+    if (InstallationDoctor::nonBlank($invalid)) {
+        throw new RuntimeException('Invalid queue configuration accepted');
+    }
+}
+foreach (['mysql', 'jobs', 'default'] as $valid) {
+    if (!InstallationDoctor::nonBlank($valid)) {
+        throw new RuntimeException('Valid queue configuration rejected');
+    }
+}
 echo "Installation doctor smoke checks passed\n";
