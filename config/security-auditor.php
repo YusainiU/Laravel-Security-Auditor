@@ -26,6 +26,7 @@ return [
         // Host database queues need a valid DB_QUEUE_CONNECTION (or null),
         // DB_QUEUE_TABLE and DB_QUEUE; see security:doctor and README.
         'connection' => env('SECURITY_AUDITOR_QUEUE_CONNECTION', 'database'),
+        // Host queue.failed must use a valid persistent driver; e.g. QUEUE_FAILED_DRIVER=database-uuids.
     ],
 
     /*
