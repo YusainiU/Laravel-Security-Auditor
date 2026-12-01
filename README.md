@@ -481,3 +481,27 @@ SECURITY_AUDITOR_NODE=/home/your-user/.nvm/versions/node/v22.21.0/bin/node
 SECURITY_AUDITOR_NPM=/home/your-user/.nvm/versions/node/v22.21.0/bin/npm
 ```
 For an existing published config, merge the executable settings from the package config: composer => env('SECURITY_AUDITOR_COMPOSER'), node => env('SECURITY_AUDITOR_NODE'), npm => env('SECURITY_AUDITOR_NPM'). Existing hardcoded settings override these defaults. Run php artisan config:clear and restart the web process if necessary. The resolver uses trusted absolute executable paths, checks Node and npm versions, and shares its PATH with CLI and web npm previews. It does not search arbitrary NVM home directories. npm apply remains unsupported. Run php tests/npm-runtime-smoke.php from the package checkout after composer install. Verify both CLI and dashboard audits in the host application. NVM upgrades can change paths; update them when necessary.
+
+## Persistent remediation history (SA-29 backend)
+
+Before upgrading, finish all queued and running remediation jobs and stop the dedicated worker. Back up the application and database. Update the package, then run:
+
+```bash
+php artisan migrate:status
+php artisan migrate
+php artisan migrate:status
+```
+
+The package automatically loads its migration for security_auditor_remediations. Do not publish a duplicate migration. Review all pending host migrations before running migrate. Restart the dedicated worker after the migration and code update. Old queued jobs without a history row are not executed by the new worker.
+
+New background Composer requests create a database record before dispatch. The worker claims a queued record once, checks authorization, records advisory counts (excluding abandoned packages), attempted locked version changes including transitive dependencies, backup ID, start/end timestamps and terminal status. Duration is derived from timestamps. Null counts mean unavailable, not zero. After count and package changes describe the attempted update, even if subsequently rolled back. Recovery count is reserved for future verification; rollback currently restores manifests and runs Composer install, not a new advisory audit. Run independent audits and tests after recovery.
+
+Cache remains the live progress channel. History is not backfilled from older cache entries. Database failures or hard worker termination may leave queued/running records; inspect worker logs and backups before retrying. Do not manually reset a running record. History UI, retention, reconciliation and full integration tests are future work. CLI remediation and npm previews are not recorded by this backend. No raw subprocess output or credentials are stored in history. The user identifier is retained as a string without a foreign key to support host-specific user models.
+
+Inspect recent rows locally using Tinker:
+
+```bash
+php artisan tinker --execute="dump(\\Simplydigital\\SecurityAuditor\\Models\\Remediation::query()->latest()->limit(5)->get()->toArray());"
+```
+
+Background remediation remains development/testing only.
