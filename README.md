@@ -879,6 +879,9 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 # Host Laravel settings (conditional, not package-specific).
 # APP_ENV=local
 # QUEUE_CONNECTION=database
+# DB_QUEUE_CONNECTION=mysql
+# DB_QUEUE_TABLE=jobs
+# DB_QUEUE=default
 # DB_QUEUE_RETRY_AFTER=2100
 # CACHE_STORE=database
 ```
@@ -890,3 +893,7 @@ The package's [config/security-auditor.php](config/security-auditor.php) documen
 ## SA-32B verification policy
 
 SA-32B: when verification is enabled, background remediation requires a passing baseline before updating, then tests again after update. Manual rollback deliberately does not require a passing baseline, because it may repair a broken application. Each test uses a separate temporary SQLite file. The child process disables auditor features through environment overrides; published literal config and application code can override them. No new environment variables. Isolation remains an operator responsibility. Run php tests/application-verification-smoke.php; this checks policy and environment construction, not actual Laravel execution. Full integration and failure recovery tests remain outstanding. Composer remediation subprocess timeout is now 240 seconds to reserve time for baseline verification; the overall 1800-second worker timeout remains and hard interruption is not guaranteed recoverable.
+
+### SA-44.1B queue diagnostics
+
+The development-branch doctor separately checks the named remediation queue, driver, retry timeout, default queue name, database connection name, table name, database connectivity and schema inspection. Database-backed failed-job storage is also checked; other failed-job drivers produce a warning and are not verified. A null database connection uses the host default; an explicit empty string is invalid. Fix invalid names before checking migrations. Queue failures are warnings when remediation is disabled. Connectivity and table existence do not establish write access or worker readiness. No new package settings or migrations are required. The number of diagnostic rows varies by configuration.
