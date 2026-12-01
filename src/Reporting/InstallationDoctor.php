@@ -93,7 +93,18 @@ final class InstallationDoctor
         } else {
             $rows[] = ['check'=>'Duplicate environment keys','status'=>'warning','hint'=>'Environment file not readable; check manually.'];
         }
-        $rows[] = ['check'=>'Worker readiness','status'=>'warning','hint'=>'Not verified. Check the dedicated worker separately; CLI checks do not prove web or worker permissions.'];
+        $ready = false;
+        try {
+            if (self::nonBlank($connection)) {
+                $ready = WorkerReadiness::fresh(
+                    \Illuminate\Support\Facades\Cache::get(WorkerReadiness::key($connection)),
+                    $connection, time()
+                );
+            }
+        } catch (\Throwable) {
+            // Cache unavailable is not evidence of worker readiness.
+        }
+        $add('Worker readiness', $ready, 'No recent acknowledgement. Run security:worker-check with the dedicated worker active.', false);
         return $rows;
     }
 
