@@ -523,3 +523,39 @@ Backup files remain private (0600, directory 0700). The web account must have au
 ## Backup management and manual rollback
 
 See [Backup and recovery guide](docs/backup-and-recovery.md) for SA-30 inventory, integrity checks, permissions, SA-31 opt-in rollback, migration, worker setup, recovery and testing limitations. The earlier read-only inventory description applies when rollback is disabled (the default). Rollback is experimental and development/testing only.
+
+## Environment variables and application verification
+
+See [complete environment reference](docs/environment.md) and [commented .env example](.env.example). Merge updated published configuration before using environment settings. SA-32 adds optional application verification, disabled by default. Run the new verification migration before restarting workers. Enable only on an isolated disposable host with no live credentials or service access; SQLite environment overrides alone do not guarantee isolation.
+
+```dotenv
+# Optional features; disabled by default.
+SECURITY_AUDITOR_WEB_ENABLED=false
+SECURITY_AUDITOR_REMEDIATION_ENABLED=false
+SECURITY_AUDITOR_ROLLBACK_ENABLED=false
+# Conditional: dedicated asynchronous queue connection (database or Redis).
+SECURITY_AUDITOR_QUEUE_CONNECTION=database
+
+# Optional absolute executable paths; omit to discover from PATH.
+# SECURITY_AUDITOR_COMPOSER=/usr/local/bin/composer
+# SECURITY_AUDITOR_NODE=/usr/bin/node
+# SECURITY_AUDITOR_NPM=/usr/bin/npm
+
+# Optional absolute writable audit cache directories; omit for storage defaults.
+# SECURITY_AUDITOR_COMPOSER_HOME=/absolute/private/composer
+# SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/absolute/private/composer-cache
+# SECURITY_AUDITOR_NPM_CACHE=/absolute/private/npm-cache
+
+# Experimental application tests; isolated disposable host only.
+SECURITY_AUDITOR_TEST_ENABLED=false
+# Required true when tests enabled: operator confirms external isolation.
+SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
+# Optional seconds, 1–120 inclusive.
+SECURITY_AUDITOR_TEST_TIMEOUT=120
+
+# Host Laravel settings (conditional, not package-specific).
+# APP_ENV=local
+# QUEUE_CONNECTION=database
+# DB_QUEUE_RETRY_AFTER=2100
+# CACHE_STORE=database
+```
