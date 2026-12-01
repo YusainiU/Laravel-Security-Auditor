@@ -50,7 +50,7 @@ Page {{ $records->currentPage() }} of {{ $records->lastPage() }}
 <section class="panel" aria-label="Remediation details">
 <h2>Remediation details</h2><button type="button" wire:click="closeRecord">Close</button>
 <dl>
-@foreach (['Job ID'=>$selected->id,'User ID'=>$selected->user_id,'Scanner'=>$selected->scanner,'Status'=>$selected->status,'Message'=>$selected->message,'Started'=>$selected->started_at,'Finished'=>$selected->finished_at,'Before'=>$selected->before_count,'After attempted update'=>$selected->after_count,'Backup ID'=>$selected->backup_id] as $label=>$value)
+@foreach (['Job ID'=>$selected->id,'User ID'=>$selected->user_id,'Scanner'=>$selected->scanner,'Status'=>$selected->status,'Message'=>$selected->message,'Started'=>$selected->started_at,'Finished'=>$selected->finished_at,'Before'=>$selected->before_count,'After attempted update'=>$selected->after_count,'Source backup ID'=>$selected->source_backup_id,'Backup ID'=>$selected->backup_id] as $label=>$value)
 <dt><strong>{{ $label }}</strong></dt><dd>{{ $value ?? 'Unavailable' }}</dd>
 @endforeach
 </dl>
