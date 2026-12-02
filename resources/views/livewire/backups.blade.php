@@ -24,6 +24,14 @@
 @empty<tr><td colspan="8">No matching readable backup directories.</td></tr>@endforelse
 </tbody></table></div>
 <button wire:click="$set('page', {{ max(1,$page-1) }})" @disabled($page<=1)>Previous</button> Page {{ $page }} of {{ $pages }} <button wire:click="$set('page', {{ min($pages,$page+1) }})" @disabled($page >= $pages)>Next</button>
+@if($protectedDeletionId)
+<div role="alert" style="border:2px solid #b91c1c;padding:1rem;margin:1rem 0">
+<strong>Warning: no verified recovery backup will remain</strong>
+<p>Deleting {{ $protectedDeletionId }} may leave you unable to recover dependencies after a failed remediation. This action cannot be undone.</p>
+<button wire:click="confirmProtectedDeletion" wire:loading.attr="disabled" wire:confirm="I understand that no verified recovery backup may remain. Permanently delete this backup?">Delete anyway</button>
+<button wire:click="cancelProtectedDeletion" wire:loading.attr="disabled">Cancel</button>
+</div>
+@endif
 @if($deletionMessage)<p role="status">{{ $deletionMessage }}</p>@endif
 @if($verification)
 <div role="status" style="padding:1rem;border:1px solid #94a3b8;margin:1rem 0">
