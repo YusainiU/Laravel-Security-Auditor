@@ -117,4 +117,88 @@ final class DependencySnapshot
         unset($row);
         if ($actual !== $expected) throw new \RuntimeException('Snapshot verification failed');
     }
+
+    // Build an isolated application-shaped tree; never replace live files.
+    public function stage(string $backup,string $destination): void
+    {
+        $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
+        if (!$uid || !WorkerPermissions::privateDirectory($backup,$uid)
+            || !WorkerPermissions::privateDirectory(dirname($destination),$uid)
+            || !preg_match('/^restore-[a-f0-9]{32}$/D',basename($destination))
+            || file_exists($destination) || is_link($destination)) throw new \RuntimeException('Unsafe staging destination');
+        $this->verify($backup);
+        $row = (new BackupInventory())->inspect(dirname($backup),basename($backup));
+        if (($row['status'] ?? null)!=='verified') throw new \RuntimeException('Manifest verification failed');
+        $data = json_decode(file_get_contents($backup.'/vendor-inventory.json'),true,512,JSON_THROW_ON_ERROR);
+        $entries = $data['entries'];
+        $linked = $data['linked'] ?? [];
+        $safeRelative = static function(string $path): bool {
+            return $path!=='' && !str_contains($path,"\0") && !str_contains($path,'\\') &&
+                !array_intersect(explode('/',$path),['','.','..']);
+        };
+        $bytes = 0;
+        foreach ([$entries,...array_values($linked)] as $tree) {
+            foreach ($tree as $name=>$entry) {
+                if (!is_string($name) || !$safeRelative($name)) throw new \RuntimeException('Unsafe inventory path');
+                if ($entry['type']==='link') continue;
+                if (!is_int($entry['mode'] ?? null) || $entry['mode']<0 || $entry['mode']>0777
+                    || !in_array($entry['type'],['file','directory'],true)) throw new \RuntimeException('Invalid inventory mode');
+                // Stage only modes that permit owner verification and cleanup.
+                if (($entry['mode'] & ($entry['type']==='directory' ? 0700 : 0400)) !== ($entry['type']==='directory' ? 0700 : 0400)) throw new \RuntimeException('Unsupported original permissions');
+                $bytes += $entry['bytes'] ?? 0;
+            }
+        }
+        foreach ($linked as $target=>$tree) {
+            if (!is_string($target) || !$safeRelative($target) || !str_starts_with($target,'packages/')) throw new \RuntimeException('Unsafe linked target');
+            foreach ($tree as $entry) if ($entry['type']==='link') throw new \RuntimeException('Nested links unsupported');
+            foreach (array_keys($linked) as $other) if ($other!==$target && str_starts_with($other,$target.'/')) throw new \RuntimeException('Overlapping linked targets');
+        }
+        foreach ($entries as $name=>$entry) {
+            if ($entry['type']!=='link') continue;
+            if (!preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D',$name) || !isset($linked[$entry['target']])) throw new \RuntimeException('Invalid package link');
+            // Accept only relative links resolving lexically to the declared package.
+            $raw=$entry['link'];
+            if ($raw==='' || str_starts_with($raw,'/') || str_contains($raw,"\0") || str_contains($raw,'\\')) throw new \RuntimeException('Unsafe link');
+            $parts=['vendor',dirname($name)];
+            foreach (explode('/',$raw) as $part) {
+                if ($part==='' || $part==='.') continue;
+                if ($part==='..') { if (!$parts) throw new \RuntimeException('Escaping link'); array_pop($parts); }
+                else $parts[]=$part;
+            }
+            if (implode('/',$parts)!==$entry['target']) throw new \RuntimeException('Link target mismatch');
+        }
+        $free=disk_free_space(dirname($destination));
+        if ($free===false || $free<$bytes*1.2+67108864) throw new \RuntimeException('Insufficient staging disk space');
+        if (!mkdir($destination,0700)) throw new \RuntimeException('Cannot create staging directory');
+        $copyTree = static function(string $source,string $target,array $tree): void {
+            if (!mkdir($target,0700,true)) throw new \RuntimeException('Cannot create staged tree');
+            foreach ($tree as $name=>$entry) {
+                if ($entry['type']==='link') continue;
+                $from=$source.'/'.$name; $to=$target.'/'.$name;
+                if (!WorkerPermissions::safePath($from) || file_exists($to) || is_link($to)) throw new \RuntimeException('Unsafe staged entry');
+                if ($entry['type']==='directory') {
+                    if (!mkdir($to,0700)) throw new \RuntimeException('Staged directory failed');
+                } elseif (!copy($from,$to) || !chmod($to,$entry['mode'])) throw new \RuntimeException('Staged copy failed');
+            }
+            foreach (array_reverse($tree,true) as $name=>$entry) if ($entry['type']==='directory' && !chmod($target.'/'.$name,$entry['mode'])) throw new \RuntimeException('Staged permissions failed');
+        };
+        foreach (['composer.json','composer.lock'] as $name) {
+            if (!copy($backup.'/'.$name,$destination.'/'.$name) || !chmod($destination.'/'.$name,0600)
+                || hash_file('sha256',$destination.'/'.$name)!==$row['files'][$name]['sha256']) throw new \RuntimeException('Staged manifest failed');
+        }
+        $copyTree($backup.'/vendor',$destination.'/vendor',$entries);
+        foreach ($linked as $target=>$tree) {
+            $copyTree($backup.'/linked-packages/'.hash('sha256',$target),$destination.'/'.$target,$tree);
+        }
+        foreach ($entries as $name=>$entry) {
+            if ($entry['type']!=='link') continue;
+            $path=$destination.'/vendor/'.$name;
+            if (!WorkerPermissions::safePath(dirname($path)) || file_exists($path) || is_link($path)
+                || !symlink($entry['link'],$path)) throw new \RuntimeException('Staged link failed');
+        }
+        clearstatcache(true);
+        if ($this->inventory($destination.'/vendor',true)!==$entries) throw new \RuntimeException('Staged vendor verification failed');
+        foreach ($linked as $target=>$tree) if ($this->inventory($destination.'/'.$target)!==$tree) throw new \RuntimeException('Staged linked verification failed');
+        $this->verify($backup);
+    }
 }
