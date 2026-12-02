@@ -143,3 +143,12 @@ php artisan security:backup-verify <backup-id>
 The existing deployment lock must be provisioned. No new environment settings or migrations are required. The command does not run Composer or modify dependencies. Failed attempts may leave private .partial-* directories; inspect them only after the lock is released. Successful backups use manual-* IDs. The web inventory still reports manifest verification only.
 
 Version 2 snapshots support relative vendor package links to canonical directories under packages/ when the exact path is declared in composer.json with options.symlink=true, matches a locked path distribution and the target package name. This supersedes the blanket link rejection for those approved links only. Linked contents are stored separately under linked-packages using a hash of the target path, not as live links. Other links, nested links, wildcard declarations and external targets are unsupported. Linked directories may contain sensitive local files; restrict access and review contents before copying. Stop concurrent edits and use the same deployment lock for external updates. Checksums are not authenticated. Offline restoration is not implemented; do not overwrite local source from a backup. Production remediation remains blocked pending recovery and regression testing.
+
+
+### Delete a dependency backup
+
+```bash
+php artisan security:backup-delete <backup-id>
+```
+
+Run as the non-root owner of private backup storage. Interactive confirmation is mandatory. The command deletes one entire backup set, not individual files, under the deployment lock. It refuses deletion when remediation history contains queued, running, interrupted or recovery_failed jobs, or when backup entries are unsafe. History records remain intact. Keep a verified recovery copy before deleting any backup; there is no automatic last-backup protection or retention policy. A filesystem failure can leave a partially deleted backup. Stop concurrent operations before deletion. Web deletion is not yet available. No new environment settings or migrations are required.
