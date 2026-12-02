@@ -132,6 +132,30 @@ try {
             } finally { if ($lock) $lock->release(); }
         } finally { removeTree($root); }
     }
+    foreach (['before_rename','after_rename','after_done'] as $phase) {
+        for ($index=0;$index<6;$index++) {
+            [$root,$backup]=fixture();
+            try {
+                $before=state($root.'/app');
+                $id=interrupt($root,$backup,6,'after_done');
+                $pid=pcntl_fork();
+                if ($pid===-1) throw new RuntimeException('Fork failed');
+                if ($pid===0) {
+                    $recovery->reverseFixture($root,$id,static function(int $i,string $at) use ($index,$phase) {
+                        if ($i===$index && $at===$phase) posix_kill(posix_getpid(),SIGKILL);
+                    });
+                    exit(2);
+                }
+                check(pcntl_waitpid($pid,$status)===$pid && pcntl_wifsignaled($status) && pcntl_wtermsig($status)===SIGKILL,"Reversal interrupted $phase $index");
+                $result=$recovery->inspectFixture($root,$id);
+                check($result['status']==='interrupted' && $result['identity_status']==='verified',"Reversal reconciled $phase $index");
+                $result=$recovery->reverseFixture($root,$id);
+                check($result['status']==='reversed' && state($root.'/app')===$before,"Reversal resumed $phase $index");
+                $result=$recovery->inspectFixture($root,$id);
+                check($result['status']==='reversed' && $result['identity_status']==='verified',"Terminal reversal verified $phase $index");
+            } finally { removeTree($root); }
+        }
+    }
     $external=getenv('SECURITY_AUDITOR_EXTERNAL_LAUNCHER');
     if ($external!==false && $external!=='') {
         if (!is_file($external) || !is_readable($external)) throw new RuntimeException('External launcher unavailable');
