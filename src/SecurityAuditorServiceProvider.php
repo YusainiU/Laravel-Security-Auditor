@@ -17,7 +17,10 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
-            $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class, Commands\DoctorCommand::class, Commands\WorkerCheckCommand::class, Commands\DeploymentLockCommand::class, Commands\BackupVerifyCommand::class, Commands\BackupCreateCommand::class, Commands\BackupDeleteCommand::class]);
+            $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class, Commands\DoctorCommand::class, Commands\WorkerCheckCommand::class, Commands\DeploymentLockCommand::class, Commands\BackupVerifyCommand::class, Commands\BackupCreateCommand::class, Commands\BackupDeleteCommand::class, Commands\BackupCleanupCommand::class]);
+            $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, function ($schedule) {
+                $schedule->command('security:backup-cleanup --apply')->dailyAt('03:00')->withoutOverlapping(1440)->skip(fn()=>app()->environment('production'));
+            });
             $this->publishes([
                 __DIR__.'/../config/security-auditor.php' => config_path('security-auditor.php'),
             ], 'security-auditor-config');
