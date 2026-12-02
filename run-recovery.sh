@@ -4,7 +4,7 @@ export LC_ALL=C
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "$root"
 [[ $EUID != 0 ]] || exit 1
-files=(bin/recovery.php src/Reporting/WorkerPermissions.php src/Reporting/DeploymentLock.php src/Reporting/RecoveryIdentity.php src/Reporting/InterruptedRecovery.php VERSION run-recovery.sh)
+files=(bin/recovery.php src/Reporting/WorkerPermissions.php src/Reporting/DeploymentLock.php src/Reporting/RecoveryIdentity.php src/Reporting/RecoveryComponents.php src/Reporting/LinkedRecoveryInventory.php src/Reporting/InterruptedRecovery.php VERSION run-recovery.sh)
 fail() { echo "Recovery bundle integrity check failed" >&2; exit 1; }
 for dir in . bin src src/Reporting; do
     [[ ! -L "$dir" && -d "$dir" && "$(stat -c '%u:%a' -- "$dir")" == "$EUID:700" ]] || fail
@@ -12,7 +12,7 @@ done
 for file in "${files[@]}" SHA256SUMS; do
     [[ ! -L "$file" && -f "$file" && "$(stat -c '%u:%a:%h' -- "$file")" == "$EUID:600:1" ]] || fail
 done
-[[ "$(find . -mindepth 1 | wc -l)" == 11 ]] || fail
+[[ "$(find . -mindepth 1 | wc -l)" == 13 ]] || fail
 [[ "$(wc -l < SHA256SUMS)" == "${#files[@]}" ]] || fail
 for file in "${files[@]}"; do
     digest="$(sha256sum -- "$file")"
