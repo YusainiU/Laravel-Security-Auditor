@@ -1,5 +1,7 @@
 # Environment configuration
 
+> **Historical / experimental reference:** For v0.2.0 installation, upgrades and supported audit-only operation, follow the [current README](../README.md). Milestone notes below may describe superseded behavior. Do not use mutation, retention or recovery examples on real applications; production remediation is prohibited.
+
 No package-specific environment variable is mandatory for CLI audit with discoverable executables. Copy only relevant entries from the example into the host .env; never replace the host file. Existing published config must be merged manually, because literal settings override environment defaults. Clear config cache and restart workers after changes.
 
 ```dotenv
