@@ -47,3 +47,11 @@ bash "$HOME/.local/share/security-auditor-recovery-v5/run-recovery.sh" live stag
 ```
 
 These commands verify the marker and backup and stage a private offline copy. They do not replace live dependencies, clear the marker, or start the application. Preserve evidence and arrange supervised recovery; do not delete pending.json to bypass the guard. No live transactional restoration or production authorization is provided. The workspace remains inside application storage and must survive deployment; external backup and host-level quiescence are required. No power-loss durability guarantee.
+
+## Experimental v6 restoration (isolated non-production testing only)
+
+Install into a fresh v6 directory. Stop all HTTP traffic, workers, schedulers and external deployment processes. Use file-based Laravel maintenance mode (storage/framework/down). As the non-root owner of the application and backup, run the external launcher with `live restore /canonical/application/path --confirm-quiesced`. This is explicit operator attestation, not automatic process detection. Never run against production.
+
+The restore preserves existing components under the private transaction directory and installs verified staged components on the same filesystem. Only existing ordinary components and matching Composer path link topology are supported; missing vendor, changed topology, unsafe ownership, hardlinks and ambiguous layouts are refused. Repeating restore reconciles complete rename boundaries using persisted identities. Incomplete preparation, altered evidence or power loss may require manual intervention. No automatic reversal of the live restore is provided.
+
+Keep maintenance mode active. Review restored content and run isolated application checks without changing the restored dependencies. Then explicitly invoke `live finalize /canonical/application/path --confirm-quiesced` to reverify the completed layout and clear the marker. This does not update database job history or start workers. Reconcile job history separately before resuming service. Preserve original files and transaction evidence. No automatic production authorization, process supervision, or directory fsync guarantee is provided.
