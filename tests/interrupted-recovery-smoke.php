@@ -27,7 +27,7 @@ function removeTree(string $path): void {
 function put(string $path,string $contents): void {
     if (file_put_contents($path,$contents)!==strlen($contents)) throw new RuntimeException('Fixture write failed');
 }
-function fixture(): array {
+function fixture(bool $linked=false): array {
     $root=realpath(sys_get_temp_dir()).'/security-auditor-fixture-'.bin2hex(random_bytes(16));
     if (!mkdir($root,0700)) throw new RuntimeException('Fixture creation failed');
     try {
@@ -40,6 +40,16 @@ function fixture(): array {
             put($root.'/'.$dir.'/composer.lock',json_encode(['packages'=>[],'fixture'=>$value],JSON_THROW_ON_ERROR));
             put($root.'/'.$dir.'/vendor/file.php',$value);
             chmod($root.'/'.$dir.'/vendor/file.php',0700);
+        }
+        if ($linked) foreach (['app'=>'original','source'=>'replacement'] as $dir=>$value) {
+            $base=$root.'/'.$dir;
+            mkdir($base.'/packages/demo',0700,true);
+            mkdir($base.'/vendor/acme',0700);
+            put($base.'/packages/demo/composer.json','{"name":"acme/demo"}');
+            put($base.'/packages/demo/value.php',$value);
+            put($base.'/composer.json',json_encode(['name'=>'test/'.$value,'repositories'=>[['type'=>'path','url'=>'packages/demo','options'=>['symlink'=>true]]]],JSON_THROW_ON_ERROR));
+            put($base.'/composer.lock',json_encode(['packages'=>[['name'=>'acme/demo','dist'=>['type'=>'path','url'=>'packages/demo']]]],JSON_THROW_ON_ERROR));
+            symlink('../../packages/demo/',$base.'/vendor/acme/demo');
         }
         $backup=$root.'/backups/test-backup';
         $hashes=[];
@@ -153,6 +163,25 @@ try {
                 check($result['status']==='reversed' && state($root.'/app')===$before,"Reversal resumed $phase $index");
                 $result=$recovery->inspectFixture($root,$id);
                 check($result['status']==='reversed' && $result['identity_status']==='verified',"Terminal reversal verified $phase $index");
+            } finally { removeTree($root); }
+        }
+    }
+    [$root,$backup]=fixture(true);
+    try {
+        $transaction=(new DependencyReplacement())->replaceFixture($root,$backup);
+        check(state($root.'/app')===state($root.'/source'),'Linked replacement content');
+        check($recovery->inspectFixture($root,basename($transaction))['status']==='completed','Linked completed journal');
+    } finally { removeTree($root); }
+    foreach (['before_rename','after_rename','after_done'] as $phase) {
+        for ($n=1;$n<=8;$n++) {
+            [$root,$backup]=fixture(true);
+            try {
+                $before=state($root.'/app');
+                $id=interrupt($root,$backup,$n,$phase);
+                $result=$recovery->inspectFixture($root,$id);
+                check($result['status']==='interrupted' && $result['identity_status']==='verified',"Linked inspect $phase $n");
+                $result=$recovery->reverseFixture($root,$id);
+                check($result['status']==='reversed' && state($root.'/app')===$before,"Linked reverse $phase $n");
             } finally { removeTree($root); }
         }
     }
