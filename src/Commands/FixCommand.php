@@ -23,6 +23,10 @@ final class FixCommand extends Command
             $this->error('NPM apply is not implemented. Use preview only.');
             return 2;
         }
+        if ($this->option('apply')) {
+            $this->error('Direct CLI mutation disabled during live recovery integration. Use the protected background workflow in non-production.');
+            return 2;
+        }
         $result = $scanner->scan($name, base_path());
         if ($result['code'] === 2) {
             $this->error('Audit incomplete; remediation refused.');
