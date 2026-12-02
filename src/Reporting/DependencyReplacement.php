@@ -4,7 +4,7 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 final class DependencyReplacement
 {
     // Experimental fixture engine only. No application or worker integration.
-    public function replaceFixture(string $root,string $backup,?\Closure $afterMove=null): string
+    public function replaceFixture(string $root,string $backup,?\Closure $afterMove=null,?\Closure $atBoundary=null): string
     {
         $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
         if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
@@ -45,11 +45,13 @@ final class DependencyReplacement
             }
             $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities]);
             $moves=[];
-            $move=function(string $from,string $to) use (&$moves,$journal,$afterMove,$root): void {
+            $move=function(string $from,string $to) use (&$moves,$journal,$afterMove,$atBoundary,$root): void {
                 $details=['from'=>substr($from,strlen($root)+1),'to'=>substr($to,strlen($root)+1)];
                 $journal->record('move_intent',$details);
+                if ($atBoundary) $atBoundary(count($moves)+1,'before_rename');
                 if (!WorkerPermissions::safePath($from) || !WorkerPermissions::safePath(dirname($to)) || file_exists($to) || is_link($to) || !rename($from,$to)) throw new \RuntimeException('Replacement move failed');
                 $moves[]=[$from,$to];
+                if ($atBoundary) $atBoundary(count($moves),'after_rename');
                 $journal->record('move_done',$details);
                 if ($afterMove) $afterMove(count($moves));
             };
