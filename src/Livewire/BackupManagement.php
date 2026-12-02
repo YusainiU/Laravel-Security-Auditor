@@ -157,35 +157,9 @@ final class BackupManagement extends Component
     {
         $this->authorizeAccess();
         abort_unless(preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id),422);
-        $root = storage_path('app/security-auditor/backups');
-        $lock = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
-        $status = 'Unavailable';
-        try {
-            if (!$lock->acquire(\Simplydigital\SecurityAuditor\Reporting\DeploymentLock::path())) {
-                $status = 'Busy — retry later';
-            } elseif (!\Simplydigital\SecurityAuditor\Reporting\WorkerPermissions::safePath($root.'/'.$id) || !is_readable($root.'/'.$id)) {
-                $status = 'Unavailable';
-            } else {
-                $inventory = app(BackupInventory::class);
-                $row = $inventory->inspect($root,$id);
-                $details = $inventory->storageDetails($root,$id);
-                if (($row['status'] ?? null) !== 'verified') {
-                    $status = 'Manifest verification failed or unavailable';
-                } elseif ($details['type'] === 'manifest only') {
-                    $status = 'Manifests verified — no dependency snapshot';
-                } elseif ($details['snapshot_status'] !== 'not checked') {
-                    $status = 'Snapshot incomplete or unavailable';
-                } else {
-                    (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->verify($root.'/'.$id);
-                    $status = 'Manifests and dependency snapshot verified';
-                }
-            }
-        } catch (\Throwable) {
-            $status = 'Verification failed or unavailable';
-        } finally {
-            $lock->release();
-        }
-        $this->verification = ['id'=>$id,'status'=>$status,'at'=>now()->toIso8601String()];
+        $result = (new \Simplydigital\SecurityAuditor\Reporting\BackupVerificationService())->run($id,'user:'.auth()->id());
+        $result['status'] = \Simplydigital\SecurityAuditor\Reporting\BackupVerificationService::label($result['status']);
+        $this->verification = $result;
     }
 
     private function authorizeRollback(): void {
@@ -245,6 +219,7 @@ final class BackupManagement extends Component
             if ($row) $rows[] = array_merge($row,$storage[$id]);
         }
         $history = Remediation::query()->whereIn('backup_id',array_column($rows,'id'))->get()->keyBy('backup_id');
-        return view('security-auditor::livewire.backups',['totalBackups'=>count($allIds),'totalBytes'=>$totalBytes,'unknownSizes'=>$unknownSizes,'rows'=>$rows,'history'=>$history,'page'=>$page,'pages'=>$pages,'rollback'=>$this->rollbackId ? Remediation::query()->find($this->rollbackId) : null]);
+        $verificationRecords = \Simplydigital\SecurityAuditor\Models\BackupVerification::query()->whereIn('backup_id',array_column($rows,'id'))->get()->keyBy('backup_id');
+        return view('security-auditor::livewire.backups',['verificationRecords'=>$verificationRecords,'totalBackups'=>count($allIds),'totalBytes'=>$totalBytes,'unknownSizes'=>$unknownSizes,'rows'=>$rows,'history'=>$history,'page'=>$page,'pages'=>$pages,'rollback'=>$this->rollbackId ? Remediation::query()->find($this->rollbackId) : null]);
     }
 }
