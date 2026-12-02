@@ -63,8 +63,40 @@ final class InterruptedRecovery
                 if ($layout===$locations) $matches[]=$count;
             }
             $observed=count($matches)===1 ? $matches[0] : null;
+            $identityStatus='not_checked';
+            if ($observed!==null) {
+                $identities=$first['details']['identities'] ?? null;
+                $identityStatus='verified';
+                foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                    foreach (['original','replacement'] as $kind) {
+                        $digest=$identities[$name][$kind]['digest'] ?? null;
+                        if (!is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D',$digest)) {
+                            $identityStatus='missing_or_invalid';
+                            break 2;
+                        }
+                    }
+                }
+                if ($identityStatus==='verified') {
+                    try {
+                        foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                            $original=$observed>=2*$index+1 ? $id.'/original' : 'app';
+                            $replacement=$observed>=2*$index+2 ? 'app' : $id.'/'.$stage;
+                            foreach (['original'=>$original,'replacement'=>$replacement] as $kind=>$dir) {
+                                $actual=RecoveryIdentity::capture($root.'/'.$dir.'/'.$name);
+                                if (!hash_equals($identities[$name][$kind]['digest'],$actual['digest'])) {
+                                    $identityStatus='mismatch';
+                                    break 2;
+                                }
+                            }
+                        }
+                    } catch (\Throwable) {
+                        $identityStatus='unavailable';
+                    }
+                }
+            }
             return [
-                'status'=>$observed===null ? 'manual_review' : $status,
+                'status'=>$observed===null || $identityStatus!=='verified' ? 'manual_review' : $status,
+                'identity_status'=>$identityStatus,
                 'confirmed_moves'=>$done,
                 'pending_intent'=>$pending,
                 'locations'=>$locations,
