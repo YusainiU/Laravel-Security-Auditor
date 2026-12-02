@@ -63,6 +63,10 @@ final class RemediateComposer implements ShouldQueue
                 $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
                 return;
             }
+            $workspace=storage_path('app/security-auditor/live-recovery');
+            if (!file_exists($workspace) && !is_link($workspace) && !mkdir($workspace,0700)) throw new \RuntimeException('Recovery workspace unavailable');
+            $recoveryState=new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,base_path());
+            $recoveryState->assertClear();
             $devMode = ComposerInstallMode::detect(base_path());
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
@@ -118,6 +122,7 @@ final class RemediateComposer implements ShouldQueue
             }
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
+            $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run($update);
             ComposerInstallMode::assertPreserved(base_path(),$devMode);
@@ -132,6 +137,8 @@ final class RemediateComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            $recoveryState->complete($this->id);
+            $changed = false;
             $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
@@ -141,7 +148,8 @@ final class RemediateComposer implements ShouldQueue
                 }
                 $run([...$args, 'install', '--no-interaction']);
                 ComposerInstallMode::assertPreserved(base_path(),$devMode);
-                $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests.');
+                // Retain marker after fallback Composer recovery: exact snapshot restoration is not proven.
+                $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests. Recovery marker retained for manual review.');
             } catch (\Throwable $restore) {
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
             }
