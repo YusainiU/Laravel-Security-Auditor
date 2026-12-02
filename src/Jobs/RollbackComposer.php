@@ -116,9 +116,10 @@ final class RollbackComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
-            $recoveryState->complete($this->id);
             $changed = false;
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
+            if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
+            $recoveryState->complete($this->id);
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped','Rollback stopped at '.$stage.'; no manifest changes applied.'); return; }
             try {
