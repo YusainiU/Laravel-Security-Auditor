@@ -219,11 +219,11 @@ try {
     $external=getenv('SECURITY_AUDITOR_EXTERNAL_LAUNCHER');
     if ($external!==false && $external!=='') {
         if (!is_file($external) || !is_readable($external)) throw new RuntimeException('External launcher unavailable');
-        foreach (['before_rename','after_rename','after_done'] as $phase) {
-            [$root,$backup]=fixture();
+        foreach ([false,true] as $linked) foreach (['before_rename','after_rename','after_done'] as $phase) {
+            [$root,$backup]=fixture($linked);
             try {
                 $before=state($root.'/app');
-                $id=interrupt($root,$backup,5,$phase);
+                $id=interrupt($root,$backup,$linked?8:5,$phase);
                 $run=static function(array $args) use ($external): array {
                     $process=proc_open(['bash',$external,...$args],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,sys_get_temp_dir());
                     if (!is_resource($process)) throw new RuntimeException('Cannot start external recovery');
