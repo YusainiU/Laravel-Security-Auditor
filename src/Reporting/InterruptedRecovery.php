@@ -3,8 +3,18 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 
 final class InterruptedRecovery
 {
-    // Read-only inspection. Never replay untrusted journal paths.
+    // Fixture-only inspection and guarded reversal.
     public function inspectFixture(string $root,string $id): array
+    {
+        return $this->run($root,$id,false);
+    }
+
+    public function reverseFixture(string $root,string $id): array
+    {
+        return $this->run($root,$id,true);
+    }
+
+    private function run(string $root,string $id,bool $reverse): array
     {
         $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
         if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
@@ -93,6 +103,53 @@ final class InterruptedRecovery
                         $identityStatus='unavailable';
                     }
                 }
+            }
+            if ($reverse) {
+                if ($status!=='interrupted' || $observed===null || $identityStatus!=='verified') {
+                    throw new \RuntimeException('Transaction not eligible for reversal');
+                }
+                // Append to the existing journal, never truncate or create it.
+                $handle=fopen($path,'r+');
+                if (!$handle) throw new \RuntimeException('Cannot open recovery journal');
+                try {
+                    $s=fstat($handle);
+                    clearstatcache(true,$path);
+                    $current=stat($path);
+                    if (!$s || !$current || $s['dev']!==$current['dev'] || $s['ino']!==$current['ino']
+                        || $s['uid']!==$uid || $s['nlink']!==1 || ($s['mode'] & 0170077)!==0100000
+                        || stream_get_contents($handle)!==$raw || fseek($handle,0,SEEK_END)!==0) {
+                        throw new \RuntimeException('Journal identity changed or unsafe');
+                    }
+                    $record=static function(string $event,array $details=[]) use ($handle): void {
+                        $line=json_encode(['event'=>$event,'at'=>gmdate('c'),'details'=>$details],JSON_THROW_ON_ERROR)."\n";
+                        if (fwrite($handle,$line)!==strlen($line) || !fflush($handle) || !fsync($handle)) throw new \RuntimeException('Recovery journal write failed');
+                    };
+                    // Reversal paths are generated locally, not taken from journal input.
+                    for ($i=$observed-1;$i>=0;--$i) {
+                        $from=$root.'/'.$expected[$i]['to'];
+                        $to=$root.'/'.$expected[$i]['from'];
+                        $name=['composer.json','composer.lock','vendor'][intdiv($i,2)];
+                        $kind=$i%2===0?'original':'replacement';
+                        clearstatcache(true);
+                        if (!WorkerPermissions::safePath($from) || !WorkerPermissions::safePath(dirname($to))
+                            || file_exists($to) || is_link($to)
+                            || stat($from)['dev']!==stat(dirname($to))['dev']
+                            || !hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($from)['digest'])) {
+                            throw new \RuntimeException('Unsafe reversal move');
+                        }
+                        $details=['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']];
+                        $record('reverse_intent',$details);
+                        if (!rename($from,$to)) throw new \RuntimeException('Reversal move failed');
+                        $record('reverse_done',$details);
+                    }
+                    foreach (['composer.json','composer.lock','vendor'] as $name) {
+                        foreach (['original'=>'app','replacement'=>$id.'/'.$stage] as $kind=>$dir) {
+                            if (!hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($root.'/'.$dir.'/'.$name)['digest'])) throw new \RuntimeException('Final recovery identity mismatch');
+                        }
+                    }
+                    $record('reversed');
+                    return ['status'=>'reversed','reversed_moves'=>$observed,'identity_status'=>'verified'];
+                } finally { fclose($handle); }
             }
             return [
                 'status'=>$observed===null || $identityStatus!=='verified' ? 'manual_review' : $status,
