@@ -39,8 +39,12 @@ final class InterruptedRecovery
                 $expected[]=['from'=>$id.'/'.$stage.'/'.$name,'to'=>'app/'.$name];
             }
             $done=0; $pending=false; $status='interrupted';
+            $reverseRows=[];
             foreach (array_slice($rows,1) as $row) {
                 $event=$row['event'] ?? '';
+                if ($reverseRows || in_array($event,['reverse_intent','reverse_done','reversed','recovery_failed'],true)) {
+                    $reverseRows[]=$row; continue;
+                }
                 if ($status!=='interrupted') throw new \RuntimeException('Unexpected record after terminal event');
                 if ($event==='move_intent' && !$pending && isset($expected[$done]) && ($row['details'] ?? null)===$expected[$done]) { $pending=true; continue; }
                 if ($event==='move_done' && $pending && ($row['details'] ?? null)===$expected[$done]) { ++$done; $pending=false; continue; }
@@ -63,6 +67,29 @@ final class InterruptedRecovery
             $candidates=[$done];
             if ($pending) $candidates[]=$done+1;
             $matches=[];
+            $reversalPending=false; $reversalDone=0; $reversalStart=null;
+            if ($reverseRows) {
+                // The first reversal intent identifies the last applied forward move.
+                $firstReverse=$reverseRows[0];
+                foreach ($candidates as $candidate) {
+                    if ($candidate===0 && ($firstReverse['event'] ?? '')==='reversed') $reversalStart=0;
+                    if ($candidate>0 && ($firstReverse['event'] ?? '')==='reverse_intent' && ($firstReverse['details'] ?? null)===['from'=>$expected[$candidate-1]['to'],'to'=>$expected[$candidate-1]['from']]) $reversalStart=$candidate;
+                }
+                if ($reversalStart===null || $status!=='interrupted') throw new \\RuntimeException('Invalid reversal start');
+                foreach ($reverseRows as $row) {
+                    $event=$row['event'] ?? '';
+                    if ($status!=='interrupted') throw new \\RuntimeException('Unexpected reversal record');
+                    $i=$reversalStart-$reversalDone-1;
+                    $details=$i>=0?['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']]:null;
+                    if ($event==='reverse_intent' && !$reversalPending && $details!==null && ($row['details'] ?? null)===$details) { $reversalPending=true; continue; }
+                    if ($event==='reverse_done' && $reversalPending && ($row['details'] ?? null)===$details) { ++$reversalDone; $reversalPending=false; continue; }
+                    if ($event==='reversed' && !$reversalPending && $i<0) { $status='reversed'; continue; }
+                    return ['status'=>'manual_review','confirmed_moves'=>$done,'pending_intent'=>$pending];
+                }
+                $remaining=$reversalStart-$reversalDone;
+                $candidates=[$remaining];
+                if ($reversalPending) $candidates[]=$remaining-1;
+            }
             foreach ($candidates as $count) {
                 $layout=[];
                 foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
@@ -124,6 +151,12 @@ final class InterruptedRecovery
                         $line=json_encode(['event'=>$event,'at'=>gmdate('c'),'details'=>$details],JSON_THROW_ON_ERROR)."\n";
                         if (fwrite($handle,$line)!==strlen($line) || !fflush($handle) || !fsync($handle)) throw new \RuntimeException('Recovery journal write failed');
                     };
+                    // Resolve an already recorded reversal intent before continuing.
+                    if ($reversalPending) {
+                        $i=$reversalStart-$reversalDone-1;
+                        $details=['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']];
+                        if ($observed===$i) $record('reverse_done',$details);
+                    }
                     // Reversal paths are generated locally, not taken from journal input.
                     for ($i=$observed-1;$i>=0;--$i) {
                         $from=$root.'/'.$expected[$i]['to'];
@@ -138,7 +171,7 @@ final class InterruptedRecovery
                             throw new \RuntimeException('Unsafe reversal move');
                         }
                         $details=['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']];
-                        $record('reverse_intent',$details);
+                        if (!($reversalPending && $i===$reversalStart-$reversalDone-1)) $record('reverse_intent',$details);
                         if (!rename($from,$to)) throw new \RuntimeException('Reversal move failed');
                         $record('reverse_done',$details);
                     }
@@ -158,7 +191,7 @@ final class InterruptedRecovery
                 'pending_intent'=>$pending,
                 'locations'=>$locations,
                 'observed_moves'=>$observed,
-                'reconciliation'=>$observed===null ? 'inconsistent' : (!$pending ? 'consistent' : ($observed===$done ? 'pending_not_applied' : 'pending_applied')),
+                'reconciliation'=>$observed===null ? 'inconsistent' : ($reverseRows ? 'reversal_reconciled' : (!$pending ? 'consistent' : ($observed===$done ? 'pending_not_applied' : 'pending_applied'))),
             ];
         } finally { $lock->release(); }
     }
