@@ -4,7 +4,7 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 /** Caller holds deployment lock; operator must quiesce all application processes. */
 final class LiveDependencyRestore
 {
-    public function restore(string $app,string $workspace,string $backup,array $marker): array
+    public function restore(string $app,string $workspace,string $backup,array $marker,bool $verifyOnly=false): array
     {
         $uid=posix_geteuid();
         if (!$uid || !WorkerPermissions::privateDirectory($workspace,$uid)
@@ -22,15 +22,16 @@ final class LiveDependencyRestore
         $names=$plan['names'];
         $capture=static fn(string $path,string $name)=>RecoveryIdentity::capture($path,$name==='vendor'?$plan['links']:[])['digest'];
         $device=stat($workspace)['dev'];
-        $safe=static function(string $path) use ($device,$uid): void {
+        $safe=static function(string $path,bool $recursive=true) use ($device,$uid): void {
             if (!WorkerPermissions::safePath($path) || stat($path)['dev']!==$device || fileowner($path)!==$uid) throw new \RuntimeException('Unsafe component or filesystem');
-            if (is_dir($path)) foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
+            if ($recursive && is_dir($path)) foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
                 $s=lstat($entry->getPathname());
                 if (!$s || $s['dev']!==$device || $s['uid']!==$uid || (!$entry->isLink() && !$entry->isDir() && (!$entry->isFile() || $s['nlink']!==1))) throw new \RuntimeException('Unsafe nested component');
             }
             if (is_file($path) && stat($path)['nlink']!==1) throw new \RuntimeException('Hardlinked component refused');
         };
         if (!file_exists($dir) && !is_link($dir)) {
+            if ($verifyOnly) throw new \RuntimeException('No restoration transaction');
             if (!mkdir($dir,0700) || !mkdir($dir.'/original',0700)) throw new \RuntimeException('Cannot create transaction');
             $snapshot->stage($backup,$stage);
             LinkedRecoveryInventory::validate($app,$stage,$inventory);
@@ -62,7 +63,7 @@ final class LiveDependencyRestore
             $actual=[];
             foreach ($paths as $label=>$path) {
                 clearstatcache(true);
-                $safe(dirname($path));
+                $safe(dirname($path),false);
                 if (is_link($path)) throw new \RuntimeException('Unsafe component link');
                 $actual[$label]=file_exists($path)?$capture($path,$name):null;
                 if ($actual[$label]!==null) $safe($path);
@@ -82,10 +83,11 @@ final class LiveDependencyRestore
         }
         $sorted=$states; rsort($sorted);
         if ($sorted!==$states || count(array_filter($states,fn($s)=>$s===1))>1) throw new \RuntimeException('Unexpected move order');
+        if ($verifyOnly && $moves) throw new \RuntimeException('Restoration incomplete');
         foreach ($moves as [$from,$to,$name,$digest]) {
             clearstatcache(true);
             $safe($from);
-            $safe(dirname($to));
+            $safe(dirname($to),false);
             if (file_exists($to)||is_link($to)||$capture($from,$name)!==$digest||!rename($from,$to)) throw new \RuntimeException('Restore move refused; retain marker and retry after review');
         }
         foreach ($names as $name) if ($capture($app.'/'.$name,$name)!==$data['identities'][$name]['replacement']) throw new \RuntimeException('Restored identity mismatch');
