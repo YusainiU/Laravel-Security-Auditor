@@ -50,7 +50,27 @@ final class InterruptedRecovery
                     $locations[$name][$label]=$exists;
                 }
             }
-            return ['status'=>$status,'confirmed_moves'=>$done,'pending_intent'=>$pending,'locations'=>$locations];
+            $candidates=[$done];
+            if ($pending) $candidates[]=$done+1;
+            $matches=[];
+            foreach ($candidates as $count) {
+                $layout=[];
+                foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                    $preserved=$count >= 2*$index+1;
+                    $installed=$count >= 2*$index+2;
+                    $layout[$name]=['app'=>!$preserved || $installed,'original'=>$preserved,'stage'=>!$installed];
+                }
+                if ($layout===$locations) $matches[]=$count;
+            }
+            $observed=count($matches)===1 ? $matches[0] : null;
+            return [
+                'status'=>$observed===null ? 'manual_review' : $status,
+                'confirmed_moves'=>$done,
+                'pending_intent'=>$pending,
+                'locations'=>$locations,
+                'observed_moves'=>$observed,
+                'reconciliation'=>$observed===null ? 'inconsistent' : (!$pending ? 'consistent' : ($observed===$done ? 'pending_not_applied' : 'pending_applied')),
+            ];
         } finally { $lock->release(); }
     }
 }
