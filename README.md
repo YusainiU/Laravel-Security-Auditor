@@ -1030,3 +1030,7 @@ Run `php artisan security:backup-restore BACKUP_ID --stage-only` as the non-root
 ### Experimental coordinated recovery
 
 The fixture-only external recovery utility v4 supports inspection, explicit reversal and confirmed coordination of a single verified interrupted transaction, including matching linked Composer packages. See [external recovery procedures](docs/external-recovery.md). Existing transaction evidence blocks further fixture replacement. Production remediation remains disabled.
+
+### Live recovery preparation (experimental)
+
+Protected background dependency mutations require operator maintenance mode. The external v5 bundle can independently inspect and stage a verified pending backup without Laravel or Composer. Live replacement and marker clearance after interruption are not implemented. See [recovery procedures](docs/external-recovery.md). Direct CLI apply is disabled during integration.
