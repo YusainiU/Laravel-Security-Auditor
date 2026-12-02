@@ -33,8 +33,9 @@ final class InterruptedRecovery
             $first=$rows[0] ?? [];
             $stage=$first['details']['stage'] ?? '';
             if (($first['event'] ?? '')!=='prepared' || !is_string($stage) || !preg_match('/^restore-[a-f0-9]{32}$/D',$stage)) throw new \RuntimeException('Invalid preparation record');
-            // Keep the legacy component allowlist until linked-path validation is implemented.
-            $names=['composer.json','composer.lock','vendor'];
+            $topology=$first['details']['topology'] ?? [];
+            $plan=$topology ? LinkedRecoveryInventory::journalPlan($topology) : ['names'=>['composer.json','composer.lock','vendor'],'links'=>[]];
+            $names=$plan['names'];
             if (array_key_exists('components',$first['details']) && $first['details']['components']!==$names) {
                 throw new \RuntimeException('Unsupported recovery component inventory');
             }
@@ -65,7 +66,7 @@ final class InterruptedRecovery
                     clearstatcache(true);
                     if (is_link($p) || !WorkerPermissions::safePath(dirname($p))) throw new \RuntimeException('Unsafe recovery path');
                     $exists=file_exists($p);
-                    if ($exists && !($name==='vendor'?is_dir($p):is_file($p))) throw new \RuntimeException('Unexpected recovery entry');
+                    if ($exists && !(($name==='vendor' || str_starts_with($name,'packages/'))?is_dir($p):is_file($p))) throw new \RuntimeException('Unexpected recovery entry');
                     $locations[$name][$label]=$exists;
                 }
             }
@@ -124,7 +125,7 @@ final class InterruptedRecovery
                             $original=$observed>=2*$index+1 ? $id.'/original' : 'app';
                             $replacement=$observed>=2*$index+2 ? 'app' : $id.'/'.$stage;
                             foreach (['original'=>$original,'replacement'=>$replacement] as $kind=>$dir) {
-                                $actual=RecoveryIdentity::capture($root.'/'.$dir.'/'.$name);
+                                $actual=RecoveryIdentity::capture($root.'/'.$dir.'/'.$name,$name==='vendor'?$plan['links']:[]);
                                 if (!hash_equals($identities[$name][$kind]['digest'],$actual['digest'])) {
                                     $identityStatus='mismatch';
                                     break 2;
@@ -172,7 +173,7 @@ final class InterruptedRecovery
                         if (!WorkerPermissions::safePath($from) || !WorkerPermissions::safePath(dirname($to))
                             || file_exists($to) || is_link($to)
                             || stat($from)['dev']!==stat(dirname($to))['dev']
-                            || !hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($from)['digest'])) {
+                            || !hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($from,$name==='vendor'?$plan['links']:[])['digest'])) {
                             throw new \RuntimeException('Unsafe reversal move');
                         }
                         $details=['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']];
@@ -185,7 +186,7 @@ final class InterruptedRecovery
                     }
                     foreach ($names as $name) {
                         foreach (['original'=>'app','replacement'=>$id.'/'.$stage] as $kind=>$dir) {
-                            if (!hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($root.'/'.$dir.'/'.$name)['digest'])) throw new \RuntimeException('Final recovery identity mismatch');
+                            if (!hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($root.'/'.$dir.'/'.$name,$name==='vendor'?$plan['links']:[])['digest'])) throw new \RuntimeException('Final recovery identity mismatch');
                         }
                     }
                     $record('reversed');
