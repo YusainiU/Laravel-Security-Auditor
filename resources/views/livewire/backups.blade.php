@@ -80,11 +80,20 @@
 <div class="lsa-toolbar"><label>Backup ID <input wire:model.live.debounce.350ms="search" maxlength="96" type="search"></label>
 <button wire:click="$refresh" wire:loading.attr="disabled">Refresh inventory</button></div>
 <p class="lsa-muted" wire:loading role="status">Processing backup request…</p>
-<div class="lsa-scroll"><table><thead><tr><th>Backup ID</th><th>Directory modified</th><th>Size</th><th>Backup type</th><th>Manifest integrity</th><th>Snapshot integrity</th><th>Remediation</th><th>Action</th></tr></thead><tbody>
+<div class="lsa-scroll"><table><thead><tr><th>Backup ID</th><th>Directory modified</th><th>Size</th><th>Backup type</th><th>Manifest integrity</th><th>Snapshot structure</th><th>Last recorded verification</th><th>Remediation</th><th>Action</th></tr></thead><tbody>
 @forelse($rows as $row)
 <tr wire:key="backup-{{ $row['id'] }}"><td><strong>{{ $row['id'] }}</strong><details><summary>File checksums</summary>@foreach($row['files'] as $name=>$file)<p>{{ $name }} ({{ $file['bytes'] }} bytes)<br>{{ $file['sha256'] }}</p>@endforeach</details></td>
-<td>{{ $row['modified'] ? date('Y-m-d H:i:s',$row['modified']) : 'Unknown' }}</td><td>{{ $row['total_bytes'] === null ? 'Unknown' : number_format($row['total_bytes']/1048576,2).' MiB' }}</td><td>{{ ucfirst($row['type']) }} @if($row['linked'])<br>Linked packages present @endif</td><td><span class="lsa-tag {{ $row['status']==='verified' ? 'lsa-good' : '' }}">{{ ucfirst($row['status']) }}</span></td><td><span class="lsa-tag">{{ ucfirst($row['snapshot_status']) }}</span></td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td><div class="lsa-actions"><button wire:click="verifyBackup('{{ $row['id'] }}')" wire:loading.attr="disabled">Verify backup</button> @can('run-security-rollback') @if($row['status']==='verified' && config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production')) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan @can('run-security-rollback') <button class="lsa-danger" wire:click="deleteBackup('{{ $row['id'] }}')" wire:loading.attr="disabled" wire:confirm="Permanently delete this backup? This cannot be undone." @disabled(app()->environment('production') || !config('security-auditor.remediation.enabled'))>Delete</button> @endcan</div></td></tr>
-@empty<tr><td colspan="8" class="lsa-empty">No matching readable backup directories.</td></tr>@endforelse
+<td>{{ $row['modified'] ? date('Y-m-d H:i:s',$row['modified']) : 'Unknown' }}</td><td>{{ $row['total_bytes'] === null ? 'Unknown' : number_format($row['total_bytes']/1048576,2).' MiB' }}</td><td>{{ ucfirst($row['type']) }} @if($row['linked'])<br>Linked packages present @endif</td><td><span class="lsa-tag {{ $row['status']==='verified' ? 'lsa-good' : '' }}">{{ ucfirst($row['status']) }}</span></td><td><span class="lsa-tag">{{ ucfirst($row['snapshot_status']) }}</span></td><td>
+@php($record = $verificationRecords->get($row['id']))
+@if($record)
+<span class="lsa-tag">{{ \Simplydigital\SecurityAuditor\Reporting\BackupVerificationService::label($record->status) }}</span>
+<p class="lsa-muted">{{ $record->checked_at?->toIso8601String() }} · {{ $record->actor }}</p>
+<p class="lsa-muted">Historical result — recheck before use.</p>
+@else
+<span class="lsa-muted">Never recorded</span>
+@endif
+</td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td><div class="lsa-actions"><button wire:click="verifyBackup('{{ $row['id'] }}')" wire:loading.attr="disabled">Verify backup</button> @can('run-security-rollback') @if($row['status']==='verified' && config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production')) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan @can('run-security-rollback') <button class="lsa-danger" wire:click="deleteBackup('{{ $row['id'] }}')" wire:loading.attr="disabled" wire:confirm="Permanently delete this backup? This cannot be undone." @disabled(app()->environment('production') || !config('security-auditor.remediation.enabled'))>Delete</button> @endcan</div></td></tr>
+@empty<tr><td colspan="9" class="lsa-empty">No matching readable backup directories.</td></tr>@endforelse
 </tbody></table></div>
 <div class="lsa-toolbar"><button wire:click="$set('page', {{ max(1,$page-1) }})" @disabled($page<=1)>Previous</button> Page {{ $page }} of {{ $pages }} <button wire:click="$set('page', {{ min($pages,$page+1) }})" @disabled($page >= $pages)>Next</button></div>
 @if($protectedDeletionId)
@@ -101,6 +110,7 @@
 <strong>Last verification attempt</strong>
 <p>{{ $verification['id'] }} — {{ $verification['status'] }}</p>
 <p>{{ $verification['at'] }}. Recheck before relying on this backup.</p>
+@if(!($verification['persisted'] ?? false))<p role="alert">Verification record not saved.</p>@endif
 </div>
 @endif
 @if($preview)
