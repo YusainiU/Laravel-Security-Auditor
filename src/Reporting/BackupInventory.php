@@ -32,6 +32,31 @@ final class BackupInventory
         return ['id'=>$id,'modified'=>filemtime($dir),'files'=>$files,'status'=>$status,'bytes'=>array_sum(array_column($files,'bytes'))];
     }
 
+    public function storageDetails(string $root, string $id): array
+    {
+        $result = ['total_bytes'=>null,'type'=>'unavailable','snapshot_status'=>'unavailable','linked'=>false];
+        if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id)) return $result;
+        $dir = $root.'/'.$id;
+        if (!WorkerPermissions::safePath($dir) || !is_dir($dir) || !is_readable($dir)) return $result;
+        try {
+            $bytes = 0;
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
+                if ($entry->isLink() || (!$entry->isFile() && !$entry->isDir())) return $result;
+                if ($entry->isFile()) $bytes += $entry->getSize();
+            }
+            $manifest = $dir.'/vendor-inventory.json';
+            $vendor = is_dir($dir.'/vendor');
+            $linked = is_dir($dir.'/linked-packages');
+            $present = is_file($manifest);
+            $type = ($vendor || $present || $linked) ? 'dependency snapshot' : 'manifest only';
+            $status = $type === 'manifest only' ? 'not included' : 'incomplete';
+            if ($vendor && $present) $status = 'not checked';
+            return ['total_bytes'=>$bytes,'type'=>$type,'snapshot_status'=>$status,'linked'=>$linked];
+        } catch (\Throwable) {
+            return $result;
+        }
+    }
+
     public function ids(string $root): array
     {
         if (!is_dir($root) || !is_readable($root) || is_link($root)) return [];

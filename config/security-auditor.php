@@ -20,10 +20,16 @@ return [
         // Requires run-security-audit and run-security-remediation permissions.
         'enabled' => env('SECURITY_AUDITOR_REMEDIATION_ENABLED', false),
 
+        // Reserved production opt-in; execution remains prohibited in this release.
+        'allow_production' => env('SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION', false),
+
         // Named Laravel queue connection using the database or Redis driver.
         // Requires retry_after > 1900 seconds and a dedicated worker listening
         // on security-remediation (timeout 1800 seconds, tries 1).
+        // Host database queues need a valid DB_QUEUE_CONNECTION (or null),
+        // DB_QUEUE_TABLE and DB_QUEUE; see security:doctor and README.
         'connection' => env('SECURITY_AUDITOR_QUEUE_CONNECTION', 'database'),
+        // Host queue.failed must use a valid persistent driver; e.g. QUEUE_FAILED_DRIVER=database-uuids.
     ],
 
     /*

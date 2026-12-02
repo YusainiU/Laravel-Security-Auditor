@@ -5,15 +5,25 @@ use Symfony\Component\Process\Process;
 
 final class ApplicationVerification
 {
+    public function runner(): string
+    {
+        foreach (['pest','phpunit'] as $runner) {
+            $path = base_path('vendor/bin/'.$runner);
+            if (WorkerPermissions::safePath($path) && is_file($path) && is_readable($path)) return $runner;
+        }
+        throw new \RuntimeException('No supported test runner available');
+    }
+
     public function preflight(): void
     {
         if (!config('security-auditor.verification.enabled')) return;
         $timeout = (int) config('security-auditor.verification.timeout',120);
         if (!app()->environment(['local','testing']) || !config('security-auditor.verification.isolated_host') ||
             $timeout < 1 || $timeout > 120 || !extension_loaded('pdo_sqlite') ||
-            app()->configurationIsCached() || !is_file(base_path('artisan')) || !is_file(base_path('vendor/bin/phpunit')) && !is_file(base_path('vendor/bin/pest'))) {
+            app()->configurationIsCached() || !is_file(base_path('artisan'))) {
             throw new \RuntimeException('Application verification preflight failed');
         }
+        $this->runner();
     }
 
     public static function acceptable(array $result): bool
@@ -37,6 +47,7 @@ final class ApplicationVerification
     {
         if (!config('security-auditor.verification.enabled')) return ['status'=>'disabled'];
         $this->preflight();
+        $runner = $this->runner();
         $dir = storage_path('app/security-auditor/test-'.bin2hex(random_bytes(16)));
         if (!mkdir($dir,0700,true)) throw new \RuntimeException('Test directory unavailable');
         $started = microtime(true);
@@ -44,15 +55,15 @@ final class ApplicationVerification
             $db = $dir.'/test.sqlite';
             if (!touch($db) || !chmod($db,0600)) throw new \RuntimeException('Test database unavailable');
             $env = self::testEnvironment($dir);
-            $process = new Process([PHP_BINARY,base_path('artisan'),'test','--stop-on-failure'],base_path(),$env,null,(int)config('security-auditor.verification.timeout',120));
+            $process = new Process([PHP_BINARY,base_path('vendor/bin/'.$runner),'--stop-on-failure'],base_path(),$env,null,(int)config('security-auditor.verification.timeout',120));
             $process->disableOutput();
             try {
                 $process->run();
-                return ['status'=>$process->isSuccessful()?'passed':'failed','exit_code'=>$process->getExitCode(),'duration_ms'=>(int)((microtime(true)-$started)*1000)];
+                return ['runner'=>$runner,'status'=>$process->isSuccessful()?'passed':'failed','exit_code'=>$process->getExitCode(),'duration_ms'=>(int)((microtime(true)-$started)*1000)];
             } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $e) {
-                return ['status'=>'timeout','duration_ms'=>(int)((microtime(true)-$started)*1000)];
+                return ['runner'=>$runner,'status'=>'timeout','duration_ms'=>(int)((microtime(true)-$started)*1000)];
             } catch (\Throwable $e) {
-                return ['status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
+                return ['runner'=>$runner,'status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
             }
         } finally {
             foreach (['test.sqlite','test.sqlite-wal','test.sqlite-shm','test.sqlite-journal','config.php'] as $name) {
