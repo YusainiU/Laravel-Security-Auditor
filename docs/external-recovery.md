@@ -34,3 +34,16 @@ bash "$HOME/.local/share/security-auditor-recovery-v4/run-recovery.sh" coordinat
 Without confirmation the coordinator only inspects transaction evidence under the deployment lock. With confirmation it reverses exactly one verified interrupted transaction; ambiguous, malformed or multiple unresolved transactions require manual review. A blocked result exits 1. Preserve all evidence. A replacement refuses any existing transaction entry, including terminal entries; use a fresh disposable fixture for another replacement. A clear coordinator result does not authorize another replacement in the same fixture.
 
 Linked recovery supports matching declared and locked Composer path repositories using relative ../../packages/ links only. It does not support changed topology or arbitrary links. The external launcher verifies bundle integrity but is not a signature or protection against a malicious account owner. SIGKILL tests do not establish power-loss durability. No live application, worker or production recovery integration is enabled.
+
+## Live application preparation (v5, non-production only)
+
+Before protected background mutations, stop competing workers and schedulers, drain requests, run `php artisan down`, and run only the dedicated remediation worker with `--force --queue=security-remediation --timeout=1800 --tries=1`. Queue submission must occur before maintenance mode; prevent the job from being consumed until the maintenance window. Maintenance mode is not proof of quiescence. Stop the dedicated worker after the job; do not bring the app up while a pending marker remains. Direct security:fix --apply is disabled. Backup deletion and retention refuse a pending marker.
+
+Install v5 separately. With all application processes stopped, use the same non-root worker account:
+
+```bash
+bash "$HOME/.local/share/security-auditor-recovery-v5/run-recovery.sh" live inspect /canonical/application/path
+bash "$HOME/.local/share/security-auditor-recovery-v5/run-recovery.sh" live stage /canonical/application/path
+```
+
+These commands verify the marker and backup and stage a private offline copy. They do not replace live dependencies, clear the marker, or start the application. Preserve evidence and arrange supervised recovery; do not delete pending.json to bypass the guard. No live transactional restoration or production authorization is provided. The workspace remains inside application storage and must survive deployment; external backup and host-level quiescence are required. No power-loss durability guarantee.
