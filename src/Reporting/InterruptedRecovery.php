@@ -35,6 +35,9 @@ final class InterruptedRecovery
             if (($first['event'] ?? '')!=='prepared' || !is_string($stage) || !preg_match('/^restore-[a-f0-9]{32}$/D',$stage)) throw new \RuntimeException('Invalid preparation record');
             // Keep the legacy component allowlist until linked-path validation is implemented.
             $names=['composer.json','composer.lock','vendor'];
+            if (array_key_exists('components',$first['details']) && $first['details']['components']!==$names) {
+                throw new \RuntimeException('Unsupported recovery component inventory');
+            }
             $expected=[];
             foreach ($names as $name) {
                 $expected[]=['from'=>'app/'.$name,'to'=>$id.'/original/'.$name];
