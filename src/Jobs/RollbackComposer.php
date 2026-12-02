@@ -2,6 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Simplydigital\SecurityAuditor\Models\Remediation;
@@ -49,6 +50,7 @@ final class RollbackComposer implements ShouldQueue
                 $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
                 return;
             }
+            $devMode = ComposerInstallMode::detect(base_path());
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $stage = 'baseline tests';
@@ -60,8 +62,8 @@ final class RollbackComposer implements ShouldQueue
             if (($row['status'] ?? null) !== 'verified' || array_column($row['files'],'sha256') !== $this->digests || RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale preview');
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
-            $run = function(array $args) use ($binary): void {
-                $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),null,null,300);
+            $run = function(array $args) use ($binary,$devMode): void {
+                $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),ComposerInstallMode::environment($devMode),null,300);
                 $p->disableOutput(); $p->mustRun();
             };
             $stage = 'safety backup';
@@ -97,6 +99,7 @@ final class RollbackComposer implements ShouldQueue
             ManifestRestore::write(base_path(),$target);
             $stage = 'dependency install';
             $run(['install','--no-interaction']);
+                ComposerInstallMode::assertPreserved(base_path(),$devMode);
             $stage = 'platform requirements';
             $run(['check-platform-reqs']);
             $stage = 'post-rollback audit';
@@ -114,6 +117,7 @@ final class RollbackComposer implements ShouldQueue
                 if (($inventory->inspect($root,$this->id)['status'] ?? null) !== 'verified') throw new \RuntimeException('Safety backup invalid');
                 ManifestRestore::write(base_path(),ManifestRestore::readVerified($root,$this->id,array_values($hashes)));
                 $run(['install','--no-interaction']);
+                ComposerInstallMode::assertPreserved(base_path(),$devMode);
                 $run(['check-platform-reqs']);
                 $finish('rolled_back','Rollback failed at '.$stage.'; pre-rollback manifests reinstalled. Run audit and tests.');
             } catch (\Throwable $recovery) {
