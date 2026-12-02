@@ -1,0 +1,56 @@
+<?php
+namespace Simplydigital\SecurityAuditor\Reporting;
+
+final class InterruptedRecovery
+{
+    // Read-only inspection. Never replay untrusted journal paths.
+    public function inspectFixture(string $root,string $id): array
+    {
+        $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
+        if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
+            || !preg_match('/^security-auditor-fixture-[a-f0-9]{32}$/D',basename($root))
+            || !preg_match('/^transaction-[a-f0-9]{32}$/D',$id)
+            || !WorkerPermissions::privateDirectory($root,$uid)
+            || !WorkerPermissions::privateDirectory($root.'/'.$id,$uid)) throw new \RuntimeException('Unsafe fixture transaction');
+        $lock=new DeploymentLock();
+        if (!$lock->acquire($root.'/deployment.lock')) throw new \RuntimeException('Fixture lock occupied');
+        try {
+            $path=$root.'/'.$id.'/journal.jsonl';
+            if (!WorkerPermissions::safePath($path) || !is_file($path) || filesize($path)>1048576) throw new \RuntimeException('Unsafe journal');
+            $raw=file_get_contents($path);
+            if ($raw===false || !str_ends_with($raw,"\n")) throw new \RuntimeException('Incomplete journal');
+            $rows=array_map(fn($line)=>json_decode($line,true,512,JSON_THROW_ON_ERROR),explode("\n",rtrim($raw,"\n")));
+            $first=$rows[0] ?? [];
+            $stage=$first['details']['stage'] ?? '';
+            if (($first['event'] ?? '')!=='prepared' || !is_string($stage) || !preg_match('/^restore-[a-f0-9]{32}$/D',$stage)) throw new \RuntimeException('Invalid preparation record');
+            $expected=[];
+            foreach (['composer.json','composer.lock','vendor'] as $name) {
+                $expected[]=['from'=>'app/'.$name,'to'=>$id.'/original/'.$name];
+                $expected[]=['from'=>$id.'/'.$stage.'/'.$name,'to'=>'app/'.$name];
+            }
+            $done=0; $pending=false; $status='interrupted';
+            foreach (array_slice($rows,1) as $row) {
+                $event=$row['event'] ?? '';
+                if ($status!=='interrupted') throw new \RuntimeException('Unexpected record after terminal event');
+                if ($event==='move_intent' && !$pending && isset($expected[$done]) && ($row['details'] ?? null)===$expected[$done]) { $pending=true; continue; }
+                if ($event==='move_done' && $pending && ($row['details'] ?? null)===$expected[$done]) { ++$done; $pending=false; continue; }
+                if ($event==='completed' && $done===6 && !$pending) { $status='completed'; continue; }
+                // Reversal records need a separate replay protocol.
+                if (in_array($event,['reverse_intent','reverse_done','reversed','recovery_failed'],true)) return ['status'=>'manual_review','confirmed_moves'=>$done,'pending_intent'=>$pending];
+                throw new \RuntimeException('Unexpected journal sequence');
+            }
+            $locations=[];
+            foreach (['composer.json','composer.lock','vendor'] as $name) {
+                foreach (['app'=>'app','original'=>$id.'/original','stage'=>$id.'/'.$stage] as $label=>$dir) {
+                    $p=$root.'/'.$dir.'/'.$name;
+                    clearstatcache(true);
+                    if (is_link($p) || !WorkerPermissions::safePath(dirname($p))) throw new \RuntimeException('Unsafe recovery path');
+                    $exists=file_exists($p);
+                    if ($exists && !($name==='vendor'?is_dir($p):is_file($p))) throw new \RuntimeException('Unexpected recovery entry');
+                    $locations[$name][$label]=$exists;
+                }
+            }
+            return ['status'=>$status,'confirmed_moves'=>$done,'pending_intent'=>$pending,'locations'=>$locations];
+        } finally { $lock->release(); }
+    }
+}
