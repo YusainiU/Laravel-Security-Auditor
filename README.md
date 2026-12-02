@@ -1034,3 +1034,5 @@ The fixture-only external recovery utility v4 supports inspection, explicit reve
 ### Live recovery preparation (experimental)
 
 Protected background dependency mutations require operator maintenance mode. The external v5 bundle can independently inspect and stage a verified pending backup without Laravel or Composer. Live replacement and marker clearance after interruption are not implemented. See [recovery procedures](docs/external-recovery.md). Direct CLI apply is disabled during integration.
+
+Experimental v6 adds same-filesystem offline restoration for matching existing dependency topology and explicit verified finalization. Use only disposable non-production installations until end-to-end acceptance. See [external recovery procedures](docs/external-recovery.md).
