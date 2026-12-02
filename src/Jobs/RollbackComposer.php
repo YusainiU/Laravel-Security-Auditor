@@ -36,6 +36,7 @@ final class RollbackComposer implements ShouldQueue
         $root = storage_path('app/security-auditor/backups');
         $safety = $root.'/'.$this->id;
         $changed = false;
+        $stage = 'preflight';
         $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
         try {
             try {
@@ -50,6 +51,11 @@ final class RollbackComposer implements ShouldQueue
             }
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
+            $stage = 'baseline tests';
+            $baseline = $verification->run();
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline]]);
+            if (!$verification::acceptable($baseline)) throw new \RuntimeException('Baseline verification failed');
+            $stage = 'preview validation';
             $row = $inventory->inspect($root,$this->source);
             if (($row['status'] ?? null) !== 'verified' || array_column($row['files'],'sha256') !== $this->digests || RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale preview');
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
@@ -58,6 +64,7 @@ final class RollbackComposer implements ShouldQueue
                 $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),null,null,300);
                 $p->disableOutput(); $p->mustRun();
             };
+            $stage = 'safety backup';
             $before = RemediationSnapshot::versions(base_path('composer.lock'));
             $audit = $scanner->scan('composer',base_path());
             Remediation::record($this->id,['before_count'=>RemediationSnapshot::count($audit)]);
@@ -85,27 +92,32 @@ final class RollbackComposer implements ShouldQueue
             }
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             if (RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Current manifests changed');
+            $stage = 'manifest restore';
             $changed = true;
             ManifestRestore::write(base_path(),$target);
+            $stage = 'dependency install';
             $run(['install','--no-interaction']);
+            $stage = 'platform requirements';
             $run(['check-platform-reqs']);
+            $stage = 'post-rollback audit';
             $after = $scanner->scan('composer',base_path());
             Remediation::record($this->id,['after_count'=>RemediationSnapshot::count($after),'package_changes'=>RemediationSnapshot::changes($before,RemediationSnapshot::versions(base_path('composer.lock')))]);
             if ($after['code'] === 2) throw new \RuntimeException('Audit incomplete');
+            $stage = 'post-rollback tests';
             $test = $verification->run();
-            Remediation::record($this->id,['verification'=>['after'=>$test]]);
+            Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
         } catch (\Throwable $e) {
-            if (!$changed) { $finish('stopped','Rollback stopped before modifying manifests.'); return; }
+            if (!$changed) { $finish('stopped','Rollback stopped at '.$stage.'; no manifest changes applied.'); return; }
             try {
                 if (($inventory->inspect($root,$this->id)['status'] ?? null) !== 'verified') throw new \RuntimeException('Safety backup invalid');
                 ManifestRestore::write(base_path(),ManifestRestore::readVerified($root,$this->id,array_values($hashes)));
                 $run(['install','--no-interaction']);
                 $run(['check-platform-reqs']);
-                $finish('rolled_back','Rollback failed; pre-rollback manifests reinstalled. Run audit and tests.');
+                $finish('rolled_back','Rollback failed at '.$stage.'; pre-rollback manifests reinstalled. Run audit and tests.');
             } catch (\Throwable $recovery) {
-                $finish('recovery_failed','Recovery failed. Stop application and inspect safety backup.');
+                $finish('recovery_failed','Rollback failed at '.$stage.' and recovery failed. Stop application and inspect safety backup.');
             }
         } finally { try { $deployment->release(); } finally { $lock->release(); } }
     }
