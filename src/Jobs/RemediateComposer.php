@@ -122,6 +122,7 @@ final class RemediateComposer implements ShouldQueue
             }
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
+            if (!app()->isDownForMaintenance()) throw new \RuntimeException('Maintenance mode required before dependency mutation');
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run($update);
