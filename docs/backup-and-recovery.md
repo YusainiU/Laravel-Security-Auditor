@@ -1,5 +1,7 @@
 # Backup management and manual rollback (SA-30 / SA-31)
 
+> **Historical / experimental reference:** For v0.2.0 installation, upgrades and supported audit-only operation, follow the [current README](../README.md). Milestone notes below may describe superseded behavior. Do not use mutation, retention or recovery examples on real applications; production remediation is prohibited.
+
 Development/testing only. Back up the entire application and database separately. Composer manifest backups do not include source, database, vendor or npm assets.
 
 ## Backup inventory
