@@ -25,6 +25,20 @@ final class BackupManagement extends Component
     #[\Livewire\Attributes\Locked]
     public array $verification = [];
 
+    #[\Livewire\Attributes\Locked]
+    public string $deletionMessage = '';
+
+    public function deleteBackup(string $id): void
+    {
+        $this->authorizeAccess();
+        Gate::authorize('run-security-rollback');
+        abort_unless(!app()->environment('production') && config('security-auditor.remediation.enabled'),403);
+        abort_unless(preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id),422);
+        $this->preview = [];
+        $this->verification = [];
+        $this->deletionMessage = app(\Simplydigital\SecurityAuditor\Reporting\BackupDeletion::class)->delete($id,'user:'.auth()->id());
+    }
+
     public function verifyBackup(string $id): void
     {
         $this->authorizeAccess();
