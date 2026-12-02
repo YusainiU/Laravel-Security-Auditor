@@ -22,7 +22,7 @@ try {
     if (PHP_VERSION_ID<80300 || !function_exists('posix_geteuid') || posix_geteuid()===0) {
         throw new RuntimeException('PHP 8.3+ and a non-root POSIX account are required');
     }
-    foreach (['WorkerPermissions','DeploymentLock','RecoveryIdentity','InterruptedRecovery'] as $class) {
+    foreach (['WorkerPermissions','DeploymentLock','RecoveryIdentity','RecoveryComponents','LinkedRecoveryInventory','InterruptedRecovery'] as $class) {
         require __DIR__.'/../src/Reporting/'.$class.'.php';
     }
     $service=new InterruptedRecovery();
