@@ -17,6 +17,11 @@ final class DependencyReplacement
         $lock=new DeploymentLock();
         if (!$lock->acquire($root.'/deployment.lock')) throw new \RuntimeException('Fixture lock occupied');
         try {
+            // A prior transaction must be explicitly resolved before another replacement.
+            // Conservatively block even terminal journals until the fixture is retired.
+            foreach (new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $entry) {
+                if (str_starts_with($entry->getFilename(),'transaction-')) throw new \RuntimeException('Existing fixture transaction blocks replacement');
+            }
             $snapshot=new DependencySnapshot();
             $snapshot->verify($backup);
             $data=json_decode(file_get_contents($backup.'/vendor-inventory.json'),true,512,JSON_THROW_ON_ERROR);
