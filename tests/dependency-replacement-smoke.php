@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 use Simplydigital\SecurityAuditor\Reporting\{DependencyReplacement,DependencySnapshot,DeploymentLock};
 
-foreach (['WorkerPermissions','ComposerPathLinks','BackupInventory','DependencySnapshot','DeploymentLock','RecoveryJournal','RecoveryIdentity','DependencyReplacement'] as $class) {
+foreach (['WorkerPermissions','ComposerPathLinks','BackupInventory','DependencySnapshot','DeploymentLock','RecoveryJournal','RecoveryIdentity','RecoveryComponents','LinkedRecoveryInventory','DependencyReplacement'] as $class) {
     require __DIR__.'/../src/Reporting/'.$class.'.php';
 }
 if (!function_exists('posix_geteuid') || posix_geteuid()===0) {
