@@ -26,7 +26,7 @@ for file in "${files[@]}"; do
     php -l "$stage/$file" >/dev/null
 done
 install -m 600 -- "$source_dir/run-recovery.sh" "$stage/run-recovery.sh"
-printf '%s\n' 'fixture-recovery-v3' > "$stage/VERSION"
+printf '%s\n' 'fixture-recovery-v4' > "$stage/VERSION"
 (cd "$stage"; sha256sum -- "${files[@]}" VERSION run-recovery.sh > SHA256SUMS; sha256sum --check --strict SHA256SUMS; bash run-recovery.sh --help)
 # GNU mv no-clobber; verify that the staging directory was actually moved.
 mv -T -n -- "$stage" "$dest"
