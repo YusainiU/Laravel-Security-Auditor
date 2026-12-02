@@ -33,8 +33,10 @@ final class InterruptedRecovery
             $first=$rows[0] ?? [];
             $stage=$first['details']['stage'] ?? '';
             if (($first['event'] ?? '')!=='prepared' || !is_string($stage) || !preg_match('/^restore-[a-f0-9]{32}$/D',$stage)) throw new \RuntimeException('Invalid preparation record');
+            // Keep the legacy component allowlist until linked-path validation is implemented.
+            $names=['composer.json','composer.lock','vendor'];
             $expected=[];
-            foreach (['composer.json','composer.lock','vendor'] as $name) {
+            foreach ($names as $name) {
                 $expected[]=['from'=>'app/'.$name,'to'=>$id.'/original/'.$name];
                 $expected[]=['from'=>$id.'/'.$stage.'/'.$name,'to'=>'app/'.$name];
             }
@@ -48,13 +50,13 @@ final class InterruptedRecovery
                 if ($status!=='interrupted') throw new \RuntimeException('Unexpected record after terminal event');
                 if ($event==='move_intent' && !$pending && isset($expected[$done]) && ($row['details'] ?? null)===$expected[$done]) { $pending=true; continue; }
                 if ($event==='move_done' && $pending && ($row['details'] ?? null)===$expected[$done]) { ++$done; $pending=false; continue; }
-                if ($event==='completed' && $done===6 && !$pending) { $status='completed'; continue; }
+                if ($event==='completed' && $done===count($expected) && !$pending) { $status='completed'; continue; }
                 // Reversal records need a separate replay protocol.
                 if (in_array($event,['reverse_intent','reverse_done','reversed','recovery_failed'],true)) return ['status'=>'manual_review','confirmed_moves'=>$done,'pending_intent'=>$pending];
                 throw new \RuntimeException('Unexpected journal sequence');
             }
             $locations=[];
-            foreach (['composer.json','composer.lock','vendor'] as $name) {
+            foreach ($names as $name) {
                 foreach (['app'=>'app','original'=>$id.'/original','stage'=>$id.'/'.$stage] as $label=>$dir) {
                     $p=$root.'/'.$dir.'/'.$name;
                     clearstatcache(true);
@@ -92,7 +94,7 @@ final class InterruptedRecovery
             }
             foreach ($candidates as $count) {
                 $layout=[];
-                foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                foreach ($names as $index=>$name) {
                     $preserved=$count >= 2*$index+1;
                     $installed=$count >= 2*$index+2;
                     $layout[$name]=['app'=>!$preserved || $installed,'original'=>$preserved,'stage'=>!$installed];
@@ -104,7 +106,7 @@ final class InterruptedRecovery
             if ($observed!==null) {
                 $identities=$first['details']['identities'] ?? null;
                 $identityStatus='verified';
-                foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                foreach ($names as $index=>$name) {
                     foreach (['original','replacement'] as $kind) {
                         $digest=$identities[$name][$kind]['digest'] ?? null;
                         if (!is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D',$digest)) {
@@ -115,7 +117,7 @@ final class InterruptedRecovery
                 }
                 if ($identityStatus==='verified') {
                     try {
-                        foreach (['composer.json','composer.lock','vendor'] as $index=>$name) {
+                        foreach ($names as $index=>$name) {
                             $original=$observed>=2*$index+1 ? $id.'/original' : 'app';
                             $replacement=$observed>=2*$index+2 ? 'app' : $id.'/'.$stage;
                             foreach (['original'=>$original,'replacement'=>$replacement] as $kind=>$dir) {
@@ -161,7 +163,7 @@ final class InterruptedRecovery
                     for ($i=$observed-1;$i>=0;--$i) {
                         $from=$root.'/'.$expected[$i]['to'];
                         $to=$root.'/'.$expected[$i]['from'];
-                        $name=['composer.json','composer.lock','vendor'][intdiv($i,2)];
+                        $name=$names[intdiv($i,2)];
                         $kind=$i%2===0?'original':'replacement';
                         clearstatcache(true);
                         if (!WorkerPermissions::safePath($from) || !WorkerPermissions::safePath(dirname($to))
@@ -175,7 +177,7 @@ final class InterruptedRecovery
                         if (!rename($from,$to)) throw new \RuntimeException('Reversal move failed');
                         $record('reverse_done',$details);
                     }
-                    foreach (['composer.json','composer.lock','vendor'] as $name) {
+                    foreach ($names as $name) {
                         foreach (['original'=>'app','replacement'=>$id.'/'.$stage] as $kind=>$dir) {
                             if (!hash_equals($identities[$name][$kind]['digest'],RecoveryIdentity::capture($root.'/'.$dir.'/'.$name)['digest'])) throw new \RuntimeException('Final recovery identity mismatch');
                         }
