@@ -1,5 +1,7 @@
 # External recovery utility (experimental)
 
+> **Historical / experimental reference:** For v0.2.0 installation, upgrades and supported audit-only operation, follow the [current README](../README.md). Milestone notes below may describe superseded behavior. Do not use mutation, retention or recovery examples on real applications; production remediation is prohibited.
+
 Run as a non-root recovery account on Linux with PHP 8.3+, POSIX and GNU coreutils. Install outside the application and its vendor directory, under a canonical, account-owned parent that is not group/world writable.
 
 ```bash
