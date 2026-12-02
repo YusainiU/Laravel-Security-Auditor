@@ -12,6 +12,8 @@ parent="$(dirname -- "$dest")"
 [[ "$(basename -- "$dest")" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
 [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "Destination already exists; choose a new version directory" >&2; exit 1; }
 case "$dest/" in "$source_dir/"*) echo "Install outside source tree" >&2; exit 1;; esac
+[[ $EUID != 0 ]] || { echo 'Install as the non-root recovery account' >&2; exit 1; }
+[[ "$(stat -c '%u' -- "$parent")" == "$EUID" && $(( 8#$(stat -c '%a' -- "$parent") & 022 )) == 0 ]] || { echo 'Unsafe installation parent' >&2; exit 1; }
 command -v php >/dev/null
 command -v sha256sum >/dev/null
 stage="$(mktemp -d -- "$parent/.recovery-install-XXXXXXXX")"
@@ -23,8 +25,9 @@ for file in "${files[@]}"; do
     install -m 600 -- "$source_dir/$file" "$stage/$file"
     php -l "$stage/$file" >/dev/null
 done
-printf '%s\n' 'fixture-recovery-v1' > "$stage/VERSION"
-(cd "$stage"; sha256sum -- "${files[@]}" VERSION > SHA256SUMS; sha256sum --check --strict SHA256SUMS; php bin/recovery.php --help)
+install -m 600 -- "$source_dir/run-recovery.sh" "$stage/run-recovery.sh"
+printf '%s\n' 'fixture-recovery-v2' > "$stage/VERSION"
+(cd "$stage"; sha256sum -- "${files[@]}" VERSION run-recovery.sh > SHA256SUMS; sha256sum --check --strict SHA256SUMS; bash run-recovery.sh --help)
 # GNU mv no-clobber; verify that the staging directory was actually moved.
 mv -T -n -- "$stage" "$dest"
 [[ ! -e "$stage" ]] || { echo "Destination collision" >&2; exit 1; }
