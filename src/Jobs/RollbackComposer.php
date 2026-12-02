@@ -50,6 +50,10 @@ final class RollbackComposer implements ShouldQueue
                 $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
                 return;
             }
+            $workspace=storage_path('app/security-auditor/live-recovery');
+            if (!file_exists($workspace) && !is_link($workspace) && !mkdir($workspace,0700)) throw new \RuntimeException('Recovery workspace unavailable');
+            $recoveryState=new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,base_path());
+            $recoveryState->assertClear();
             $devMode = ComposerInstallMode::detect(base_path());
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
@@ -95,6 +99,7 @@ final class RollbackComposer implements ShouldQueue
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             if (RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Current manifests changed');
             $stage = 'manifest restore';
+            $recoveryState->begin($this->id,$this->id);
             $changed = true;
             ManifestRestore::write(base_path(),$target);
             $stage = 'dependency install';
@@ -110,6 +115,8 @@ final class RollbackComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            $recoveryState->complete($this->id);
+            $changed = false;
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped','Rollback stopped at '.$stage.'; no manifest changes applied.'); return; }
@@ -119,7 +126,8 @@ final class RollbackComposer implements ShouldQueue
                 $run(['install','--no-interaction']);
                 ComposerInstallMode::assertPreserved(base_path(),$devMode);
                 $run(['check-platform-reqs']);
-                $finish('rolled_back','Rollback failed at '.$stage.'; pre-rollback manifests reinstalled. Run audit and tests.');
+                // Retain marker after fallback Composer recovery: exact snapshot restoration is not proven.
+                $finish('rolled_back','Rollback failed at '.$stage.'; pre-rollback manifests reinstalled. Run audit and tests. Recovery marker retained for manual review.');
             } catch (\Throwable $recovery) {
                 $finish('recovery_failed','Rollback failed at '.$stage.' and recovery failed. Stop application and inspect safety backup.');
             }
