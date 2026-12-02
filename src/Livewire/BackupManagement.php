@@ -22,6 +22,44 @@ final class BackupManagement extends Component
     #[\Livewire\Attributes\Locked]
     public ?string $rollbackId = null;
 
+    #[\Livewire\Attributes\Locked]
+    public array $verification = [];
+
+    public function verifyBackup(string $id): void
+    {
+        $this->authorizeAccess();
+        abort_unless(preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id),422);
+        $root = storage_path('app/security-auditor/backups');
+        $lock = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
+        $status = 'Unavailable';
+        try {
+            if (!$lock->acquire(\Simplydigital\SecurityAuditor\Reporting\DeploymentLock::path())) {
+                $status = 'Busy — retry later';
+            } elseif (!\Simplydigital\SecurityAuditor\Reporting\WorkerPermissions::safePath($root.'/'.$id) || !is_readable($root.'/'.$id)) {
+                $status = 'Unavailable';
+            } else {
+                $inventory = app(BackupInventory::class);
+                $row = $inventory->inspect($root,$id);
+                $details = $inventory->storageDetails($root,$id);
+                if (($row['status'] ?? null) !== 'verified') {
+                    $status = 'Manifest verification failed or unavailable';
+                } elseif ($details['type'] === 'manifest only') {
+                    $status = 'Manifests verified — no dependency snapshot';
+                } elseif ($details['snapshot_status'] !== 'not checked') {
+                    $status = 'Snapshot incomplete or unavailable';
+                } else {
+                    (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->verify($root.'/'.$id);
+                    $status = 'Manifests and dependency snapshot verified';
+                }
+            }
+        } catch (\Throwable) {
+            $status = 'Verification failed or unavailable';
+        } finally {
+            $lock->release();
+        }
+        $this->verification = ['id'=>$id,'status'=>$status,'at'=>now()->toIso8601String()];
+    }
+
     private function authorizeRollback(): void {
         $this->authorizeAccess();
         Gate::authorize('run-security-rollback');
