@@ -132,6 +132,30 @@ try {
             } finally { if ($lock) $lock->release(); }
         } finally { removeTree($root); }
     }
+    $external=getenv('SECURITY_AUDITOR_EXTERNAL_LAUNCHER');
+    if ($external!==false && $external!=='') {
+        if (!is_file($external) || !is_readable($external)) throw new RuntimeException('External launcher unavailable');
+        foreach (['before_rename','after_rename','after_done'] as $phase) {
+            [$root,$backup]=fixture();
+            try {
+                $before=state($root.'/app');
+                $id=interrupt($root,$backup,5,$phase);
+                $run=static function(array $args) use ($external): array {
+                    $process=proc_open(['bash',$external,...$args],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,sys_get_temp_dir());
+                    if (!is_resource($process)) throw new RuntimeException('Cannot start external recovery');
+                    fclose($pipes[0]);
+                    $out=stream_get_contents($pipes[1]); fclose($pipes[1]);
+                    $err=stream_get_contents($pipes[2]); fclose($pipes[2]);
+                    if (proc_close($process)!==0) throw new RuntimeException('External recovery failed: '.$err);
+                    return json_decode($out,true,512,JSON_THROW_ON_ERROR);
+                };
+                $result=$run(['inspect',$root,$id]);
+                check($result['status']==='interrupted' && $result['identity_status']==='verified',"External inspect $phase");
+                $result=$run(['reverse',$root,$id,'--confirm']);
+                check($result['status']==='reversed' && state($root.'/app')===$before,"External reversal $phase");
+            } finally { removeTree($root); }
+        }
+    }
     echo "All $checks interrupted recovery checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR,$e->getMessage()."\n");
