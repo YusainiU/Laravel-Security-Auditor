@@ -77,10 +77,10 @@ final class InterruptedRecovery
                     if ($candidate===0 && ($firstReverse['event'] ?? '')==='reversed') $reversalStart=0;
                     if ($candidate>0 && ($firstReverse['event'] ?? '')==='reverse_intent' && ($firstReverse['details'] ?? null)===['from'=>$expected[$candidate-1]['to'],'to'=>$expected[$candidate-1]['from']]) $reversalStart=$candidate;
                 }
-                if ($reversalStart===null || $status!=='interrupted') throw new \\RuntimeException('Invalid reversal start');
+                if ($reversalStart===null || $status!=='interrupted') throw new \RuntimeException('Invalid reversal start');
                 foreach ($reverseRows as $row) {
                     $event=$row['event'] ?? '';
-                    if ($status!=='interrupted') throw new \\RuntimeException('Unexpected reversal record');
+                    if ($status!=='interrupted') throw new \RuntimeException('Unexpected reversal record');
                     $i=$reversalStart-$reversalDone-1;
                     $details=$i>=0?['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']]:null;
                     if ($event==='reverse_intent' && !$reversalPending && $details!==null && ($row['details'] ?? null)===$details) { $reversalPending=true; continue; }
