@@ -16,6 +16,94 @@ final class BackupManagement extends Component
         Gate::authorize('run-security-remediation');
     }
     public function boot(): void { $this->authorizeAccess(); }
+    public bool $retentionEnabled = false;
+    public string $retentionAge = '30';
+    public string $retentionCount = '10';
+    public string $retentionMiB = '2048';
+    public string $retentionMinimum = '2';
+    #[\Livewire\Attributes\Locked]
+    public array $retentionPlan = [];
+    #[\Livewire\Attributes\Locked]
+    public string $retentionMessage = '';
+
+    private function authorizeRetention(): void
+    {
+        $this->authorizeAccess();
+        Gate::authorize('run-security-rollback');
+        abort_unless(!app()->environment('production') && config('security-auditor.remediation.enabled'),403);
+    }
+
+    public function mount(): void
+    {
+        if (Gate::allows('run-security-rollback') && !app()->environment('production') && config('security-auditor.remediation.enabled')) {
+            $this->loadRetention();
+        }
+    }
+
+    private function loadRetention(): void
+    {
+        $policy = \Simplydigital\SecurityAuditor\Models\RetentionSettings::policy();
+        $this->retentionEnabled = $policy->enabled;
+        $this->retentionAge = (string)$policy->maxAgeDays;
+        $this->retentionCount = (string)$policy->maxCount;
+        $this->retentionMiB = (string)intdiv($policy->maxBytes,1048576);
+        $this->retentionMinimum = (string)$policy->minVerified;
+    }
+
+    private function retentionPolicy(): \Simplydigital\SecurityAuditor\Reporting\RetentionPolicy
+    {
+        $this->validate([
+            'retentionEnabled'=>'boolean',
+            'retentionAge'=>'required|integer|min:1|max:36500',
+            'retentionCount'=>'required|integer|min:1|max:10000',
+            'retentionMiB'=>'required|integer|min:1|max:1048576',
+            'retentionMinimum'=>'required|integer|min:1|lte:retentionCount',
+        ]);
+        return new \Simplydigital\SecurityAuditor\Reporting\RetentionPolicy($this->retentionEnabled,(int)$this->retentionAge,(int)$this->retentionCount,(int)$this->retentionMiB*1048576,(int)$this->retentionMinimum);
+    }
+
+    public function updated($property): void
+    {
+        if (in_array($property,['retentionEnabled','retentionAge','retentionCount','retentionMiB','retentionMinimum'],true)) {
+            $this->retentionPlan = [];
+            $this->retentionMessage = '';
+        }
+    }
+
+    public function saveRetention(): void
+    {
+        $this->authorizeRetention();
+        $this->retentionPlan = [];
+        $this->retentionMessage = '';
+        $policy = $this->retentionPolicy();
+        $lock = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
+        try {
+            if (!$lock->acquire(\Simplydigital\SecurityAuditor\Reporting\DeploymentLock::path())) {
+                $this->retentionMessage = 'Deployment lock occupied; settings not saved.';
+                return;
+            }
+            \Simplydigital\SecurityAuditor\Models\RetentionSettings::store($policy);
+            $this->retentionMessage = 'Retention settings saved.';
+            \Illuminate\Support\Facades\Log::notice('Security auditor retention settings saved',['actor'=>'user:'.auth()->id(),'policy'=>$policy->toArray()]);
+        } catch (\Throwable) {
+            $this->retentionMessage = 'Settings save or audit logging failed; reload to check persisted settings.';
+        } finally { $lock->release(); }
+    }
+
+    public function previewRetention(): void
+    {
+        $this->authorizeRetention();
+        $this->retentionPlan = [];
+        $this->retentionMessage = '';
+        $policy = $this->retentionPolicy();
+        try {
+            $this->retentionPlan = (new \Simplydigital\SecurityAuditor\Reporting\RetentionPreview())->run($policy);
+            $this->retentionMessage = 'Preview of form values only; no backups deleted.';
+        } catch (\Throwable) {
+            $this->retentionMessage = 'Preview unavailable. Check backup permissions, deployment lock and recovery history.';
+        }
+    }
+
     public function updatedSearch(): void { $this->page = 1; }
     #[\Livewire\Attributes\Locked]
     public array $preview = [];
