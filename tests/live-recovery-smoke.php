@@ -49,6 +49,7 @@ try {
     $launcher=getenv('SECURITY_AUDITOR_EXTERNAL_LAUNCHER');
     $run=function(string $action) use ($app,$launcher): array {
         $args=$launcher?['bash',$launcher,'live',$action,$app]:[PHP_BINARY,__DIR__.'/../bin/live-recovery.php',$action,$app];
+        if (in_array($action,['restore','finalize'],true)) $args[]='--confirm-quiesced';
         $proc=proc_open($args,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,sys_get_temp_dir());
         if (!is_resource($proc)) throw new RuntimeException('Process unavailable');
         fclose($pipes[0]); $out=stream_get_contents($pipes[1]); fclose($pipes[1]);
@@ -62,6 +63,22 @@ try {
     $result=json_decode($out,true);
     check($code===0 && file_get_contents($result['stage'].'/vendor/test.php')==='original','Offline staging restores backup content');
     check(file_get_contents($app.'/vendor/test.php')==='changed' && is_file($workspace.'/pending.json'),'Live content and marker preserved');
+    [$code]=$run('restore');
+    check($code!==0,'Restore refused without maintenance mode');
+    mkdir($app.'/storage/framework',0700,true);
+    file_put_contents($app.'/storage/framework/down','{}');
+    [$code]=$run('finalize');
+    check($code!==0,'Premature finalization refused');
+    [$code,$out,$err]=$run('restore');
+    check($code===0,'Offline restore: '.$err);
+    $restored=json_decode($out,true);
+    check(file_get_contents($app.'/vendor/test.php')==='original' && file_get_contents($restored['preserved'].'/vendor/test.php')==='changed','Restored and preserved content');
+    check(is_file($workspace.'/pending.json'),'Restore retains marker');
+    [$code]=$run('restore');
+    check($code===0,'Completed restore can be rechecked');
+    [$code]=$run('finalize');
+    check($code===0 && !file_exists($workspace.'/pending.json'),'Verified finalization clears marker');
+    $state->begin('test-job-2','test-backup');
     file_put_contents($backup.'/vendor/test.php','corrupt');
     [$code]=$run('stage');
     check($code!==0,'Corrupted backup refused');
