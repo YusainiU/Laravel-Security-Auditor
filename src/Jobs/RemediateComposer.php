@@ -2,6 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 use Symfony\Component\Process\Process;
@@ -62,6 +63,7 @@ final class RemediateComposer implements ShouldQueue
                 $finish('busy', 'Deployment lock occupied; no dependency changes applied.');
                 return;
             }
+            $devMode = ComposerInstallMode::detect(base_path());
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $status('Checking dependencies');
@@ -75,8 +77,8 @@ final class RemediateComposer implements ShouldQueue
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
             $args = [$binary, '--no-plugins', '--no-scripts'];
-            $run = function (array $command, int $timeout = 240): void {
-                $p = new Process($command, base_path(), null, null, $timeout);
+            $run = function (array $command, int $timeout = 240) use ($devMode): void {
+                $p = new Process($command, base_path(), ComposerInstallMode::environment($devMode), null, $timeout);
                 $p->disableOutput();
                 $p->mustRun();
             };
@@ -118,6 +120,7 @@ final class RemediateComposer implements ShouldQueue
             $status('Applying updates; backup ID '.$this->id);
             $changed = true;
             $run($update);
+            ComposerInstallMode::assertPreserved(base_path(),$devMode);
             $status('Verifying updated dependencies');
             $after = $scanner->scan('composer', base_path());
             Remediation::record($this->id, [
@@ -137,6 +140,7 @@ final class RemediateComposer implements ShouldQueue
                     if (!copy($backup.'/'.$file, base_path($file))) throw new \RuntimeException('Restore failed');
                 }
                 $run([...$args, 'install', '--no-interaction']);
+                ComposerInstallMode::assertPreserved(base_path(),$devMode);
                 $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests.');
             } catch (\Throwable $restore) {
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
