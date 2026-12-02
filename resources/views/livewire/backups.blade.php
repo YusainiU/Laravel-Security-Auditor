@@ -15,6 +15,38 @@
 <div><strong>{{ number_format($totalBytes/1048576,2) }} MiB</strong><br>Readable file bytes @if($unknownSizes) ({{ $unknownSizes }} unknown sizes) @endif</div>
 </div>
 <p>Sizes are logical file sizes, not allocated disk blocks. Hidden partial backups are excluded.</p>
+@can('run-security-rollback')
+@if(!app()->environment('production') && config('security-auditor.remediation.enabled'))
+<section style="border:1px solid #94a3b8;border-radius:8px;padding:1rem;margin:1rem 0">
+<h2>Backup Retention Settings</h2>
+<p>Daily cleanup at 03:00 (application scheduler time zone). Keep disabled until isolated retention tests pass. Automatic cleanup never overrides the minimum verified recovery backups.</p>
+<form wire:submit="saveRetention">
+<label><input type="checkbox" wire:model.live="retentionEnabled"> Enable automatic cleanup</label>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin:1rem 0">
+@foreach(['retentionAge'=>['Maximum age (days)',36500],'retentionCount'=>['Maximum backup count',10000],'retentionMiB'=>['Maximum storage (MiB)',1048576],'retentionMinimum'=>['Minimum verified recovery backups',10000]] as $field=>$spec)
+<div><label for="{{ $field }}">{{ $spec[0] }}</label><br><input id="{{ $field }}" type="number" min="1" max="{{ $spec[1] }}" step="1" required wire:model.live.blur="{{ $field }}" style="width:100%;box-sizing:border-box"></div>
+@endforeach
+</div>
+@foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
+<button type="submit" wire:loading.attr="disabled" wire:confirm="Save retention settings? If enabled, scheduled cleanup can permanently delete eligible backups.">Save settings</button>
+<button type="button" wire:click="previewRetention" wire:loading.attr="disabled">Preview cleanup</button>
+</form>
+@if($retentionMessage)<p role="status">{{ $retentionMessage }}</p>@endif
+@if($retentionPlan)
+<h3>Dry-run cleanup preview</h3>
+<p>Estimated reclaim: {{ number_format($retentionPlan['reclaim_bytes']/1048576,2) }} MiB · Remaining backups: {{ $retentionPlan['remaining_count'] }} · Verified recovery backups: {{ $retentionPlan['remaining_verified'] }}</p>
+@if(!$retentionPlan['targets_met'])<p>Some retention targets cannot be met without compromising recovery protection.</p>@endif
+<div style="overflow-x:auto"><table><thead><tr><th>Backup</th><th>Size (MiB)</th><th>Reasons</th></tr></thead><tbody>
+@forelse($retentionPlan['candidates'] as $candidate)
+<tr><td>{{ $candidate['id'] }}</td><td>{{ number_format($candidate['bytes']/1048576,2) }}</td><td>{{ implode(', ',$candidate['reasons']) }}</td></tr>
+@empty<tr><td colspan="3">No eligible backups.</td></tr>@endforelse
+</tbody></table></div>
+@if($retentionPlan['protected'])<p>Protected: {{ implode(', ',$retentionPlan['protected']) }}</p>@endif
+<p>Preview is not a guarantee of future cleanup eligibility. Settings must be saved separately.</p>
+@endif
+</section>
+@endif
+@endcan
 <label>Backup ID <input wire:model.live.debounce.350ms="search" maxlength="96" type="search"></label>
 <button wire:click="$refresh">Refresh inventory</button>
 <div style="overflow-x:auto"><table><thead><tr><th>Backup ID</th><th>Directory modified</th><th>Size</th><th>Backup type</th><th>Manifest integrity</th><th>Snapshot integrity</th><th>Remediation</th><th>Action</th></tr></thead><tbody>
