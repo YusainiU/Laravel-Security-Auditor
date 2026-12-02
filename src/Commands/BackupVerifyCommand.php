@@ -2,10 +2,6 @@
 namespace Simplydigital\SecurityAuditor\Commands;
 
 use Illuminate\Console\Command;
-use Simplydigital\SecurityAuditor\Reporting\BackupInventory;
-use Simplydigital\SecurityAuditor\Reporting\DependencySnapshot;
-use Simplydigital\SecurityAuditor\Reporting\DeploymentLock;
-use Simplydigital\SecurityAuditor\Reporting\WorkerPermissions;
 
 final class BackupVerifyCommand extends Command
 {
@@ -14,28 +10,17 @@ final class BackupVerifyCommand extends Command
 
     public function handle(): int
     {
-        $id = $this->argument('id');
-        $root = storage_path('app/security-auditor/backups');
-        $lock = new DeploymentLock();
-        try {
-            if (!$lock->acquire(DeploymentLock::path())) {
-                $this->error('Deployment lock occupied.');
-                return 1;
-            }
-            if (!is_string($id) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id)
-                || !WorkerPermissions::safePath($root.'/'.$id)
-                || (new BackupInventory())->inspect($root,$id)['status'] !== 'verified') {
-                $this->error('Manifest backup missing or invalid.');
-                return 1;
-            }
-            (new DependencySnapshot())->verify($root.'/'.$id);
-            $this->info('Composer manifests and vendor snapshot verified.');
-            return 0;
-        } catch (\Throwable) {
-            $this->error('Full snapshot verification failed or unavailable. Legacy manifest-only backups cannot pass this check.');
+        $result = (new \Simplydigital\SecurityAuditor\Reporting\BackupVerificationService())->run((string)$this->argument('id'),'cli');
+        $label = \Simplydigital\SecurityAuditor\Reporting\BackupVerificationService::label($result['status']);
+        if (!$result['persisted']) {
+            $this->error($label.'; verification record not saved.');
             return 1;
-        } finally {
-            $lock->release();
         }
+        if ($result['status'] !== 'verified') {
+            $this->error($label);
+            return 1;
+        }
+        $this->info('Composer manifests and vendor snapshot verified.');
+        return 0;
     }
 }
