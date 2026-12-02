@@ -138,9 +138,10 @@ final class RemediateComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
-            $recoveryState->complete($this->id);
             $changed = false;
             $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
+            if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
+            $recoveryState->complete($this->id);
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
             try {
