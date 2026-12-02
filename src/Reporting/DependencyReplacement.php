@@ -37,7 +37,13 @@ final class DependencyReplacement
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($app.'/vendor',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
                 if ($entry->isLink() || (!$entry->isFile() && !$entry->isDir()) || stat($entry->getPathname())['dev']!==$device) throw new \RuntimeException('Unsafe original vendor entry');
             }
-            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage)]);
+            $identities=[];
+            foreach ($names as $name) {
+                foreach (['original'=>$app,'replacement'=>$stage] as $kind=>$directory) {
+                    $identities[$name][$kind]=RecoveryIdentity::capture($directory.'/'.$name);
+                }
+            }
+            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities]);
             $moves=[];
             $move=function(string $from,string $to) use (&$moves,$journal,$afterMove,$root): void {
                 $details=['from'=>substr($from,strlen($root)+1),'to'=>substr($to,strlen($root)+1)];
