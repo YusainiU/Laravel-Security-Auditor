@@ -265,7 +265,25 @@ SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/var/www/my-laravel-app/storage/app/security
 SECURITY_AUDITOR_NPM_CACHE=/var/www/my-laravel-app/storage/app/security-auditor/web/npm-cache
 ```
 
-These settings also affect CLI invocations. For CLI audits as the deployment account, use separate private directories with process-local overrides and an uncached configuration. If production configuration is cached, use an unused private APP_CONFIG_CACHE path for that invocation rather than clearing live caches just to audit. Do not share private Composer credentials or grant the web account write access to source/vendor. Preserve these permissions during deployments.
+These settings also affect CLI invocations. For CLI audits as the deployment account, retain the private CLI directories created in installation step 6. With uncached configuration, use process-local overrides as shown below. If production configuration is cached, also set APP_CONFIG_CACHE to an unused path in a private directory owned by the CLI account for that invocation rather than clearing live caches just to audit.
+
+```bash
+SECURITY_AUDITOR_COMPOSER_HOME="$PWD/storage/app/security-auditor/composer" \
+SECURITY_AUDITOR_COMPOSER_CACHE_DIR="$PWD/storage/app/security-auditor/composer-cache" \
+SECURITY_AUDITOR_NPM_CACHE="$PWD/storage/app/security-auditor/npm-cache" \
+php artisan security:audit --composer
+```
+
+Verify web directory access before enabling the dashboard (replace www-data if necessary):
+
+```bash
+for dir in composer composer-cache npm-cache; do
+    sudo -u www-data test -x "storage/app/security-auditor/web/$dir" &&
+    sudo -u www-data test -w "storage/app/security-auditor/web/$dir" || exit 1
+done
+```
+
+Run the access check in a separate shell or script; a nonzero result means stop and correct permissions. Do not share private Composer credentials or grant the web account write access to source/vendor. Preserve these permissions during deployments.
 
 ### Step 4 — Enable and test
 
@@ -401,6 +419,9 @@ For laboratory testing only, the dedicated worker uses the configured database o
 See [environment reference](docs/environment.md), [backup and recovery notes](docs/backup-and-recovery.md) and [external recovery notes](docs/external-recovery.md). These include historical development milestones; where older instructions conflict, this release guide takes precedence. Do not execute historical apply or recovery examples against a real application. Direct security:fix --apply is disabled. PHP CVE matching, npm apply and production automatic remediation are not supported. Recovery fixture tests do not establish live crash or power-loss safety.
 
 ## Troubleshooting
+
+If a database-backed cache is configured but its tables are missing, use php artisan config:clear before attempting reviewed migrations. Do not run optimize:clear until the cache backend is available: it also clears the application cache. If setup is still blocked, investigate the host's cache configuration rather than changing the production cache or queue driver.
+
 
 | Problem | Safe next action |
 | --- | --- |
