@@ -7,12 +7,19 @@ final class RetentionPreview
 {
     public function run(RetentionPolicy $policy): array
     {
-        $root = storage_path('app/security-auditor/backups');
         $lock = new DeploymentLock();
         try {
+            if (!$lock->acquire(DeploymentLock::path())) throw new \RuntimeException('Deployment lock occupied');
+            return $this->underLock($policy);
+        } finally { $lock->release(); }
+    }
+
+    // Caller must hold the deployment lock.
+    public function underLock(RetentionPolicy $policy): array
+    {
+            $root = storage_path('app/security-auditor/backups');
             $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
             if (!$uid || !WorkerPermissions::privateDirectory($root,$uid)) throw new \RuntimeException('Backup inventory unavailable');
-            if (!$lock->acquire(DeploymentLock::path())) throw new \RuntimeException('Deployment lock occupied');
             if (Remediation::query()->whereIn('status',['queued','running','interrupted','recovery_failed'])->exists()) throw new \RuntimeException('Pending or unresolved recovery');
             $inventory = new BackupInventory();
             $rows = [];
@@ -29,6 +36,5 @@ final class RetentionPreview
                 $rows[] = ['id'=>$id,'modified'=>$row['modified'],'bytes'=>$details['total_bytes'],'verified'=>$verified];
             }
             return (new RetentionPlanner())->plan($rows,$policy,time());
-        } finally { $lock->release(); }
     }
 }
