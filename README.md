@@ -980,3 +980,8 @@ php artisan security:backup-delete <backup-id>
 ```
 
 Run as the non-root owner of private backup storage. Interactive confirmation is mandatory. The command deletes one entire backup set, not individual files, under the deployment lock. It refuses deletion when remediation history contains queued, running, interrupted or recovery_failed jobs, or when backup entries are unsafe. History records remain intact. Keep a verified recovery copy before deleting any backup; there is no automatic last-backup protection or retention policy. A filesystem failure can leave a partially deleted backup. Stop concurrent operations before deletion. Web deletion is not yet available. No new environment settings or migrations are required.
+
+
+### Native application verification runners
+
+When application verification is enabled, the auditor selects a readable, non-symlinked vendor/bin/pest or vendor/bin/phpunit runner (Pest first), executing it with PHP_BINARY and --stop-on-failure. Collision and the Artisan test command are not required. Rollback runs baseline tests before modifying manifests and post-rollback tests after installation. History records runner, status, duration and exit code when available; rollback failure messages identify the failed stage. Existing isolated-host, SQLite, uncached configuration and timeout requirements remain. These environment overrides are not a security sandbox: host test configuration can override them. No new environment settings are required. Development dependency preservation and recovery regression testing remain separate requirements.
