@@ -185,6 +185,37 @@ try {
             } finally { removeTree($root); }
         }
     }
+    foreach (['before_rename','after_rename','after_done'] as $phase) {
+        for ($index=0;$index<8;$index++) {
+            [$root,$backup]=fixture(true);
+            try {
+                $before=state($root.'/app');
+                $id=interrupt($root,$backup,8,'after_done');
+                $pid=pcntl_fork();
+                if ($pid===-1) throw new RuntimeException('Fork failed');
+                if ($pid===0) {
+                    $recovery->reverseFixture($root,$id,static function(int $i,string $at) use ($index,$phase) {
+                        if ($i===$index && $at===$phase) posix_kill(posix_getpid(),SIGKILL);
+                    });
+                    exit(2);
+                }
+                check(pcntl_waitpid($pid,$status)===$pid && pcntl_wifsignaled($status) && pcntl_wtermsig($status)===SIGKILL,"Linked reversal interrupted $phase $index");
+                check($recovery->coordinateFixture($root)['status']==='blocked',"Linked coordinator blocks $phase $index");
+                check($recovery->coordinateFixture($root,true)['status']==='clear' && state($root.'/app')===$before,"Linked coordinator resumes $phase $index");
+            } finally { removeTree($root); }
+        }
+    }
+    [$root,$backup]=fixture(true);
+    try {
+        $id=interrupt($root,$backup,8,'after_done');
+        $before=state($root);
+        check(refused(fn()=>(new DependencyReplacement())->replaceFixture($root,$backup),'Existing fixture transaction'), 'Unresolved transaction blocks replacement');
+        check(state($root)===$before,'Blocked replacement leaves fixture unchanged');
+        put($root.'/'.$id.'/original/packages/demo/value.php','tampered');
+        $before=state($root);
+        check($recovery->coordinateFixture($root,true)['status']==='blocked','Tampered transaction escalated');
+        check(state($root)===$before,'Escalation does not mutate fixture');
+    } finally { removeTree($root); }
     $external=getenv('SECURITY_AUDITOR_EXTERNAL_LAUNCHER');
     if ($external!==false && $external!=='') {
         if (!is_file($external) || !is_readable($external)) throw new RuntimeException('External launcher unavailable');
