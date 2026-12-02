@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Log;
 
 final class BackupDeletion
 {
-    public function delete(string $id, string $actor): string
+    public function delete(string $id, string $actor, bool $override = false): string
     {
         $root = storage_path('app/security-auditor/backups');
         $lock = new DeploymentLock();
@@ -30,7 +30,7 @@ final class BackupDeletion
                     break;
                 } catch (\Throwable) { continue; }
             }
-            if (!$remaining) return 'Protected: no other verified full dependency backup remains.';
+            if (!$remaining && !$override) return 'Protected: no other verified full dependency backup remains.';
             $entries = [];
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::CHILD_FIRST) as $entry) {
                 if ($entry->isLink() || !WorkerPermissions::safePath($entry->getPathname()) || (!$entry->isDir() && !$entry->isFile())) return 'Unsafe backup entry.';
@@ -38,6 +38,7 @@ final class BackupDeletion
             }
             if (Remediation::query()->whereIn('status',['queued','running','interrupted','recovery_failed'])->exists()) return 'Resolve pending or failed recovery jobs before deleting backups.';
             Log::notice('Security auditor backup deletion started',['backup_id'=>$id,'actor'=>$actor]);
+            if (!$remaining) Log::warning('Security auditor last recovery backup deletion authorized',['backup_id'=>$id,'actor'=>$actor]);
             $started = true;
             foreach ($entries as [$file,$directory]) {
                 clearstatcache(true);
