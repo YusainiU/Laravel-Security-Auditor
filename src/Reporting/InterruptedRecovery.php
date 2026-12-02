@@ -9,12 +9,12 @@ final class InterruptedRecovery
         return $this->run($root,$id,false);
     }
 
-    public function reverseFixture(string $root,string $id): array
+    public function reverseFixture(string $root,string $id,?\Closure $atBoundary=null): array
     {
-        return $this->run($root,$id,true);
+        return $this->run($root,$id,true,$atBoundary);
     }
 
-    private function run(string $root,string $id,bool $reverse): array
+    private function run(string $root,string $id,bool $reverse,?\Closure $atBoundary=null): array
     {
         $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
         if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
@@ -174,8 +174,11 @@ final class InterruptedRecovery
                         }
                         $details=['from'=>$expected[$i]['to'],'to'=>$expected[$i]['from']];
                         if (!($reversalPending && $i===$reversalStart-$reversalDone-1)) $record('reverse_intent',$details);
+                        if ($atBoundary) $atBoundary($i,'before_rename');
                         if (!rename($from,$to)) throw new \RuntimeException('Reversal move failed');
+                        if ($atBoundary) $atBoundary($i,'after_rename');
                         $record('reverse_done',$details);
+                        if ($atBoundary) $atBoundary($i,'after_done');
                     }
                     foreach ($names as $name) {
                         foreach (['original'=>'app','replacement'=>$id.'/'.$stage] as $kind=>$dir) {
