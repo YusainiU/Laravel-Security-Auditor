@@ -957,3 +957,17 @@ Only use this example if update.sh exists and does not replace the lock inode or
 Background remediation and rollback now require a verified copy of the default vendor directory in addition to Composer manifest backups. The worker holds the deployment lock during creation and verification. The snapshot records relative paths, file sizes, SHA-256 hashes and original permission bits; backup files are private. It requires estimated free space of 120% of logical vendor bytes plus 64 MiB. Symlinks and special files are rejected, including Composer path-repository symlinks. Use a disposable mirrored installation for testing rather than changing live package links. Custom vendor directories are not supported by this implementation. Partial backups may remain after failure; do not treat them as complete.
 
 Run `php artisan security:backup-verify <backup-id>` as the authorized filesystem owner to verify both manifests and vendor contents under the deployment lock. Exit 0 means integrity checks passed, not that recovery has been tested. Legacy manifest-only backups cannot pass this command; the existing web inventory still reports manifest integrity only. Recovery still uses Composer install; offline restoration is not implemented. Checksums are not authenticated, and ownership, ACLs, extended attributes and special permission bits are not preserved. No new environment variables or migrations. Production remains restricted.
+
+
+### SA-44.6A: Standalone dependency backups (development branch)
+
+Run as the non-root owner of the private backup directory, with deployments and local package edits stopped:
+
+```bash
+php artisan security:backup-create
+php artisan security:backup-verify <backup-id>
+```
+
+The existing deployment lock must be provisioned. No new environment settings or migrations are required. The command does not run Composer or modify dependencies. Failed attempts may leave private .partial-* directories; inspect them only after the lock is released. Successful backups use manual-* IDs. The web inventory still reports manifest verification only.
+
+Version 2 snapshots support relative vendor package links to canonical directories under packages/ when the exact path is declared in composer.json with options.symlink=true, matches a locked path distribution and the target package name. This supersedes the blanket link rejection for those approved links only. Linked contents are stored separately under linked-packages using a hash of the target path, not as live links. Other links, nested links, wildcard declarations and external targets are unsupported. Linked directories may contain sensitive local files; restrict access and review contents before copying. Stop concurrent edits and use the same deployment lock for external updates. Checksums are not authenticated. Offline restoration is not implemented; do not overwrite local source from a backup. Production remediation remains blocked pending recovery and regression testing.
