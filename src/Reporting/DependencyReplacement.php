@@ -27,7 +27,7 @@ final class DependencyReplacement
             $journal=new RecoveryJournal($transaction);
             $stage=$transaction.'/restore-'.bin2hex(random_bytes(16));
             $snapshot->stage($backup,$stage);
-            $names=['composer.json','composer.lock','vendor'];
+            $names=class_exists(RecoveryComponents::class) ? RecoveryComponents::fromTargets([]) : ['composer.json','composer.lock','vendor'];
             $device=stat($transaction)['dev'];
             foreach ($names as $name) {
                 $path=$app.'/'.$name;
@@ -43,7 +43,7 @@ final class DependencyReplacement
                     $identities[$name][$kind]=RecoveryIdentity::capture($directory.'/'.$name);
                 }
             }
-            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities]);
+            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities,'components'=>$names]);
             $moves=[];
             $move=function(string $from,string $to) use (&$moves,$journal,$afterMove,$atBoundary,$root): void {
                 $details=['from'=>substr($from,strlen($root)+1),'to'=>substr($to,strlen($root)+1)];
