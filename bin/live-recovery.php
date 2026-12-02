@@ -5,13 +5,13 @@ use Simplydigital\SecurityAuditor\Reporting\{WorkerPermissions,DeploymentLock,De
 
 if (PHP_SAPI!=='cli') { http_response_code(404); exit(2); }
 if ($argc===2 && $argv[1]==='--help') {
-    echo "Usage: php bin/live-recovery.php inspect|stage /canonical/application/path\n       php bin/live-recovery.php restore /canonical/application/path --confirm-quiesced\n";
+    echo "Usage: php bin/live-recovery.php inspect|stage /canonical/application/path\n       php bin/live-recovery.php restore|finalize /canonical/application/path --confirm-quiesced\n";
     echo "Experimental restore requires file maintenance mode and explicit quiescence confirmation.\n";
     exit(0);
 }
-if (!(($argc===3 && in_array($argv[1],['inspect','stage'],true)) || ($argc===4 && $argv[1]==='restore' && $argv[3]==='--confirm-quiesced'))) exit(2);
+if (!(($argc===3 && in_array($argv[1],['inspect','stage'],true)) || ($argc===4 && in_array($argv[1],['restore','finalize'],true) && $argv[3]==='--confirm-quiesced'))) exit(2);
 try {
-    foreach (['WorkerPermissions','DeploymentLock','ComposerPathLinks','BackupInventory','DependencySnapshot','RecoveryIdentity','RecoveryComponents','LinkedRecoveryInventory','LiveDependencyRestore'] as $class) require __DIR__.'/../src/Reporting/'.$class.'.php';
+    foreach (['WorkerPermissions','DeploymentLock','ComposerPathLinks','BackupInventory','DependencySnapshot','RecoveryIdentity','RecoveryComponents','LinkedRecoveryInventory','LiveDependencyRestore','LiveRecoveryState'] as $class) require __DIR__.'/../src/Reporting/'.$class.'.php';
     $app=$argv[2];
     $uid=function_exists('posix_geteuid')?posix_geteuid():null;
     $root=$app.'/storage/app/security-auditor';
@@ -42,8 +42,12 @@ try {
             $snapshot->stage($backup,$destination);
             $result['stage']=$destination;
         }
-        if ($argv[1]==='restore') {
-            $result=array_merge($result,(new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore())->restore($app,$workspace,$backup,$data));
+        if (in_array($argv[1],['restore','finalize'],true)) {
+            $result=array_merge($result,(new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore())->restore($app,$workspace,$backup,$data,$argv[1]==='finalize'));
+            if ($argv[1]==='finalize') {
+                (new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,$app))->complete($data['id']);
+                $result['status']='restored_marker_cleared';
+            }
         }
         echo json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n";
     } finally { $lock->release(); }
