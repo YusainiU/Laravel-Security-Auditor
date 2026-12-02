@@ -16,6 +16,10 @@ final class BackupDeletion
             if (!$uid || !WorkerPermissions::privateDirectory($root,$uid)
                 || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id)) return 'Unsafe backup selection or permissions.';
             if (!$lock->acquire(DeploymentLock::path())) return 'Deployment lock occupied.';
+            $workspace=storage_path('app/security-auditor/live-recovery');
+            clearstatcache(true);
+            if (is_link($workspace) || (file_exists($workspace) && !WorkerPermissions::privateDirectory($workspace,$uid))
+                || file_exists($workspace.'/pending.json') || is_link($workspace.'/pending.json')) return 'Resolve live recovery marker before deleting backups.';
             if ($retention !== null) {
                 if ($override || app()->environment('production')) return 'Automatic cleanup refused.';
                 $current = \Simplydigital\SecurityAuditor\Models\RetentionSettings::policy();
