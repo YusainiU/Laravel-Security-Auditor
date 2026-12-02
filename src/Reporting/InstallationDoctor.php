@@ -15,6 +15,11 @@ final class InstallationDoctor
         $add = static function (string $name, bool $ok, string $hint, bool $required = true) use (&$rows): void {
             $rows[] = ['check' => $name, 'status' => $ok ? 'pass' : ($required ? 'fail' : 'warning'), 'hint' => $ok ? '' : $hint];
         };
+        $workspace=storage_path('app/security-auditor/live-recovery');
+        clearstatcache(true);
+        $add('Live recovery marker clear', !is_link($workspace) && (!file_exists($workspace) || is_dir($workspace))
+            && !file_exists($workspace.'/pending.json') && !is_link($workspace.'/pending.json'),
+            'Pending or unsafe recovery state. Keep application offline and inspect with external recovery utility.');
         $production = app()->environment('production');
         $enabled = (bool) config('security-auditor.remediation.enabled');
         $add('Production debug disabled', !$production || !config('app.debug'), 'Set APP_DEBUG=false.');
