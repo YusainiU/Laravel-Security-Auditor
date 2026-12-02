@@ -26,6 +26,10 @@ final class DependencyReplacement
             $journal=new RecoveryJournal($transaction);
             $stage=$transaction.'/restore-'.bin2hex(random_bytes(16));
             $snapshot->stage($backup,$stage);
+            // Refuse unapproved original links before topology validation.
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($app.'/vendor',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
+                if ($entry->isLink() && empty($data['linked'])) throw new \RuntimeException('Unsafe original vendor entry');
+            }
             $plan=LinkedRecoveryInventory::validate($app,$stage,$data);
             $names=$plan['names'];
             foreach (array_slice($names,3) as $name) {
@@ -74,7 +78,12 @@ final class DependencyReplacement
                 }
                 $actual=[];
                 foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($app.'/vendor',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
-                    if ($entry->isLink() || (!$entry->isFile() && !$entry->isDir())) throw new \RuntimeException('Unsafe restored entry');
+                    if ($entry->isLink()) {
+                        $name=substr($entry->getPathname(),strlen($app.'/vendor/'));
+                        $actual[$name]=['type'=>'link',...(new ComposerPathLinks())->resolve($app.'/vendor',$name)];
+                        continue;
+                    }
+                    if (!$entry->isFile() && !$entry->isDir()) throw new \RuntimeException('Unsafe restored entry');
                     $name=substr($entry->getPathname(),strlen($app.'/vendor/') );
                     $actual[$name]=['type'=>$entry->isDir()?'directory':'file','mode'=>$entry->getPerms() & 0777];
                     if ($entry->isFile()) $actual[$name]+=['bytes'=>$entry->getSize(),'sha256'=>hash_file('sha256',$entry->getPathname())];
