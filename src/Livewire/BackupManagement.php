@@ -28,7 +28,33 @@ final class BackupManagement extends Component
     #[\Livewire\Attributes\Locked]
     public string $deletionMessage = '';
 
+    #[\Livewire\Attributes\Locked]
+    public ?string $protectedDeletionId = null;
+
     public function deleteBackup(string $id): void
+    {
+        $this->protectedDeletionId = null;
+        $this->performDeletion($id,false);
+        if ($this->deletionMessage === 'Protected: no other verified full dependency backup remains.') $this->protectedDeletionId = $id;
+    }
+
+    public function cancelProtectedDeletion(): void
+    {
+        $this->authorizeAccess();
+        $this->protectedDeletionId = null;
+        $this->deletionMessage = 'Deletion cancelled.';
+    }
+
+    public function confirmProtectedDeletion(): void
+    {
+        $this->authorizeAccess();
+        abort_unless($this->protectedDeletionId !== null,422);
+        $id = $this->protectedDeletionId;
+        $this->protectedDeletionId = null;
+        $this->performDeletion($id,true);
+    }
+
+    private function performDeletion(string $id, bool $override): void
     {
         $this->authorizeAccess();
         Gate::authorize('run-security-rollback');
@@ -36,7 +62,7 @@ final class BackupManagement extends Component
         abort_unless(preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id),422);
         $this->preview = [];
         $this->verification = [];
-        $this->deletionMessage = app(\Simplydigital\SecurityAuditor\Reporting\BackupDeletion::class)->delete($id,'user:'.auth()->id());
+        $this->deletionMessage = app(\Simplydigital\SecurityAuditor\Reporting\BackupDeletion::class)->delete($id,'user:'.auth()->id(),$override);
     }
 
     public function verifyBackup(string $id): void
