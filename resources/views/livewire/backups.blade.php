@@ -9,14 +9,19 @@
 <section class="lsa-backups">
 <a href="{{ route('security-auditor.dashboard') }}">Security Auditor</a> · <a href="{{ route('security-auditor.history') }}">Remediation History</a>
 <h1>Backup Management</h1>
-<p>Read-only Composer manifest backups. Verification compares files with locally recorded checksums; it does not establish authenticity or recoverability.</p>
+<p>Backup inventory. Manifest checksums are checked on refresh; dependency contents are not hashed here. Use security:backup-verify for full integrity verification.</p>
+<div style="display:flex;flex-wrap:wrap;gap:2rem;margin:1rem 0">
+<div><strong>{{ $totalBackups }}</strong><br>Listed backups</div>
+<div><strong>{{ number_format($totalBytes/1048576,2) }} MiB</strong><br>Readable file bytes @if($unknownSizes) ({{ $unknownSizes }} unknown sizes) @endif</div>
+</div>
+<p>Sizes are logical file sizes, not allocated disk blocks. Hidden partial backups are excluded.</p>
 <label>Backup ID <input wire:model.live.debounce.350ms="search" maxlength="96" type="search"></label>
-<button wire:click="$refresh">Refresh and verify</button>
-<div style="overflow-x:auto"><table><thead><tr><th>Backup ID</th><th>Directory modified</th><th>Size</th><th>Integrity</th><th>Remediation</th><th>Action</th></tr></thead><tbody>
+<button wire:click="$refresh">Refresh inventory</button>
+<div style="overflow-x:auto"><table><thead><tr><th>Backup ID</th><th>Directory modified</th><th>Size</th><th>Backup type</th><th>Manifest integrity</th><th>Snapshot integrity</th><th>Remediation</th><th>Action</th></tr></thead><tbody>
 @forelse($rows as $row)
 <tr><td>{{ $row['id'] }}<details><summary>File checksums</summary>@foreach($row['files'] as $name=>$file)<p>{{ $name }} ({{ $file['bytes'] }} bytes)<br>{{ $file['sha256'] }}</p>@endforeach</details></td>
-<td>{{ $row['modified'] ? date('Y-m-d H:i:s',$row['modified']) : 'Unknown' }}</td><td>{{ number_format($row['bytes']/1024,2) }} KiB</td><td>{{ ucfirst($row['status']) }}</td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td>@can('run-security-rollback') @if($row['status']==='verified' && config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production')) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan</td></tr>
-@empty<tr><td colspan="5">No matching readable backup directories.</td></tr>@endforelse
+<td>{{ $row['modified'] ? date('Y-m-d H:i:s',$row['modified']) : 'Unknown' }}</td><td>{{ $row['total_bytes'] === null ? 'Unknown' : number_format($row['total_bytes']/1048576,2).' MiB' }}</td><td>{{ ucfirst($row['type']) }} @if($row['linked'])<br>Linked packages present @endif</td><td>{{ ucfirst($row['status']) }}</td><td>{{ ucfirst($row['snapshot_status']) }}</td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td>@can('run-security-rollback') @if($row['status']==='verified' && config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production')) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan</td></tr>
+@empty<tr><td colspan="8">No matching readable backup directories.</td></tr>@endforelse
 </tbody></table></div>
 <button wire:click="$set('page', {{ max(1,$page-1) }})" @disabled($page<=1)>Previous</button> Page {{ $page }} of {{ $pages }} <button wire:click="$set('page', {{ min($pages,$page+1) }})" @disabled($page >= $pages)>Next</button>
 @if($preview)
