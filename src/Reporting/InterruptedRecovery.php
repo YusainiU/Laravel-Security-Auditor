@@ -14,7 +14,36 @@ final class InterruptedRecovery
         return $this->run($root,$id,true,$atBoundary);
     }
 
-    private function run(string $root,string $id,bool $reverse,?\Closure $atBoundary=null): array
+    // Coordinate under a single lock; never guess when evidence is ambiguous.
+    public function coordinateFixture(string $root,bool $reverse=false): array
+    {
+        $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
+        if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
+            || !preg_match('/^security-auditor-fixture-[a-f0-9]{32}$/D',basename($root))
+            || !WorkerPermissions::privateDirectory($root,$uid)) throw new \RuntimeException('Unsafe fixture root');
+        $lock=new DeploymentLock();
+        if (!$lock->acquire($root.'/deployment.lock')) throw new \RuntimeException('Fixture lock occupied');
+        try {
+            $results=[];
+            foreach (new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $entry) {
+                $id=$entry->getFilename();
+                if (!str_starts_with($id,'transaction-')) continue;
+                try { $results[$id]=$this->run($root,$id,false,null,$lock); }
+                catch (\Throwable) { $results[$id]=['status'=>'manual_review']; }
+            }
+            $unresolved=array_filter($results,static fn(array $r)=>!in_array($r['status'],['completed','reversed'],true));
+            if ($reverse && count($unresolved)===1) {
+                $id=array_key_first($unresolved);
+                if ($unresolved[$id]['status']==='interrupted' && ($unresolved[$id]['identity_status'] ?? '')==='verified') {
+                    $results[$id]=$this->run($root,$id,true,null,$lock);
+                    $unresolved=[];
+                }
+            }
+            return ['status'=>$unresolved?'blocked':'clear','transactions'=>$results];
+        } finally { $lock->release(); }
+    }
+
+    private function run(string $root,string $id,bool $reverse,?\Closure $atBoundary=null,?DeploymentLock $held=null): array
     {
         $uid=function_exists('posix_geteuid') ? posix_geteuid() : null;
         if (!$uid || dirname($root)!==realpath(sys_get_temp_dir())
@@ -22,8 +51,8 @@ final class InterruptedRecovery
             || !preg_match('/^transaction-[a-f0-9]{32}$/D',$id)
             || !WorkerPermissions::privateDirectory($root,$uid)
             || !WorkerPermissions::privateDirectory($root.'/'.$id,$uid)) throw new \RuntimeException('Unsafe fixture transaction');
-        $lock=new DeploymentLock();
-        if (!$lock->acquire($root.'/deployment.lock')) throw new \RuntimeException('Fixture lock occupied');
+        $lock=$held ?? new DeploymentLock();
+        if (!$held && !$lock->acquire($root.'/deployment.lock')) throw new \RuntimeException('Fixture lock occupied');
         try {
             $path=$root.'/'.$id.'/journal.jsonl';
             if (!WorkerPermissions::safePath($path) || !is_file($path) || filesize($path)>1048576) throw new \RuntimeException('Unsafe journal');
@@ -202,6 +231,6 @@ final class InterruptedRecovery
                 'observed_moves'=>$observed,
                 'reconciliation'=>$observed===null ? 'inconsistent' : ($reverseRows ? 'reversal_reconciled' : (!$pending ? 'consistent' : ($observed===$done ? 'pending_not_applied' : 'pending_applied'))),
             ];
-        } finally { $lock->release(); }
+        } finally { if (!$held) $lock->release(); }
     }
 }
