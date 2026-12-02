@@ -20,30 +20,35 @@ final class DependencyReplacement
             $snapshot=new DependencySnapshot();
             $snapshot->verify($backup);
             $data=json_decode(file_get_contents($backup.'/vendor-inventory.json'),true,512,JSON_THROW_ON_ERROR);
-            if (!empty($data['linked'])) throw new \RuntimeException('Linked package replacement unsupported');
-            foreach ($data['entries'] as $entry) if ($entry['type']==='link') throw new \RuntimeException('Linked package replacement unsupported');
+
             $transaction=$root.'/transaction-'.bin2hex(random_bytes(16));
             if (!mkdir($transaction,0700) || !mkdir($transaction.'/original',0700)) throw new \RuntimeException('Cannot create transaction');
             $journal=new RecoveryJournal($transaction);
             $stage=$transaction.'/restore-'.bin2hex(random_bytes(16));
             $snapshot->stage($backup,$stage);
-            $names=class_exists(RecoveryComponents::class) ? RecoveryComponents::fromTargets([]) : ['composer.json','composer.lock','vendor'];
+            $plan=LinkedRecoveryInventory::validate($app,$stage,$data);
+            $names=$plan['names'];
+            foreach (array_slice($names,3) as $name) {
+                $parent=dirname($transaction.'/original/'.$name);
+                if (!is_dir($parent) && !mkdir($parent,0700,true)) throw new \RuntimeException('Cannot create preservation parent');
+            }
             $device=stat($transaction)['dev'];
             foreach ($names as $name) {
                 $path=$app.'/'.$name;
-                if (!WorkerPermissions::writablePath($path,$name==='vendor') || stat($path)['dev']!==$device
+                if (!WorkerPermissions::writablePath($path,($name==='vendor' || str_starts_with($name,'packages/'))) || stat($path)['dev']!==$device
                     || stat($stage.'/'.$name)['dev']!==$device) throw new \RuntimeException('Unsafe replacement path or filesystem');
             }
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($app.'/vendor',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
-                if ($entry->isLink() || (!$entry->isFile() && !$entry->isDir()) || stat($entry->getPathname())['dev']!==$device) throw new \RuntimeException('Unsafe original vendor entry');
+                if ($entry->isLink()) continue;
+                if ((!$entry->isFile() && !$entry->isDir()) || stat($entry->getPathname())['dev']!==$device) throw new \RuntimeException('Unsafe original vendor entry');
             }
             $identities=[];
             foreach ($names as $name) {
                 foreach (['original'=>$app,'replacement'=>$stage] as $kind=>$directory) {
-                    $identities[$name][$kind]=RecoveryIdentity::capture($directory.'/'.$name);
+                    $identities[$name][$kind]=RecoveryIdentity::capture($directory.'/'.$name,$name==='vendor'?$plan['links']:[]);
                 }
             }
-            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities,'components'=>$names]);
+            $journal->record('prepared',['backup'=>basename($backup),'stage'=>basename($stage),'identities'=>$identities,'components'=>$names,'topology'=>$plan['topology']]);
             $moves=[];
             $move=function(string $from,string $to) use (&$moves,$journal,$afterMove,$atBoundary,$root): void {
                 $details=['from'=>substr($from,strlen($root)+1),'to'=>substr($to,strlen($root)+1)];
@@ -64,6 +69,9 @@ final class DependencyReplacement
                 $manifest=(new BackupInventory())->inspect(dirname($backup),basename($backup));
                 if (($manifest['status'] ?? null)!=='verified') throw new \RuntimeException('Source manifests changed');
                 foreach (['composer.json','composer.lock'] as $name) if (hash_file('sha256',$app.'/'.$name)!==$manifest['files'][$name]['sha256']) throw new \RuntimeException('Restored manifest mismatch');
+                foreach ($names as $component) {
+                    if (RecoveryIdentity::capture($app.'/'.$component,$component==='vendor'?$plan['links']:[])!==$identities[$component]['replacement']) throw new \RuntimeException('Restored component identity mismatch');
+                }
                 $actual=[];
                 foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($app.'/vendor',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $entry) {
                     if ($entry->isLink() || (!$entry->isFile() && !$entry->isDir())) throw new \RuntimeException('Unsafe restored entry');
