@@ -65,15 +65,20 @@ final class BackupManagement extends Component
         $this->authorizeAccess();
         $inventory = app(BackupInventory::class);
         $root = storage_path('app/security-auditor/backups');
-        $ids = array_values(array_filter($inventory->ids($root),fn($id)=>str_contains($id,substr(trim($this->search),0,96))));
+        $allIds = $inventory->ids($root);
+        $storage = [];
+        foreach ($allIds as $id) $storage[$id] = $inventory->storageDetails($root,$id);
+        $totalBytes = array_sum(array_column($storage,'total_bytes'));
+        $unknownSizes = count(array_filter($storage,fn($row)=>$row['total_bytes'] === null));
+        $ids = array_values(array_filter($allIds,fn($id)=>str_contains($id,substr(trim($this->search),0,96))));
         $pages = max(1,(int)ceil(count($ids)/15));
         $page = max(1,min($pages,$this->page));
         $rows = [];
         foreach (array_slice($ids,($page-1)*15,15) as $id) {
             $row = $inventory->inspect($root,$id);
-            if ($row) $rows[] = $row;
+            if ($row) $rows[] = array_merge($row,$storage[$id]);
         }
         $history = Remediation::query()->whereIn('backup_id',array_column($rows,'id'))->get()->keyBy('backup_id');
-        return view('security-auditor::livewire.backups',['rows'=>$rows,'history'=>$history,'page'=>$page,'pages'=>$pages,'rollback'=>$this->rollbackId ? Remediation::query()->find($this->rollbackId) : null]);
+        return view('security-auditor::livewire.backups',['totalBackups'=>count($allIds),'totalBytes'=>$totalBytes,'unknownSizes'=>$unknownSizes,'rows'=>$rows,'history'=>$history,'page'=>$page,'pages'=>$pages,'rollback'=>$this->rollbackId ? Remediation::query()->find($this->rollbackId) : null]);
     }
 }
