@@ -19,14 +19,14 @@ command -v sha256sum >/dev/null
 stage="$(mktemp -d -- "$parent/.recovery-install-XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/bin" "$stage/src/Reporting"
-files=(bin/recovery.php src/Reporting/WorkerPermissions.php src/Reporting/DeploymentLock.php src/Reporting/RecoveryIdentity.php src/Reporting/RecoveryComponents.php src/Reporting/LinkedRecoveryInventory.php src/Reporting/InterruptedRecovery.php)
+files=(bin/recovery.php bin/live-recovery.php src/Reporting/ComposerPathLinks.php src/Reporting/BackupInventory.php src/Reporting/DependencySnapshot.php src/Reporting/WorkerPermissions.php src/Reporting/DeploymentLock.php src/Reporting/RecoveryIdentity.php src/Reporting/RecoveryComponents.php src/Reporting/LinkedRecoveryInventory.php src/Reporting/InterruptedRecovery.php)
 for file in "${files[@]}"; do
     [[ -f "$source_dir/$file" && ! -L "$source_dir/$file" ]] || exit 1
     install -m 600 -- "$source_dir/$file" "$stage/$file"
     php -l "$stage/$file" >/dev/null
 done
 install -m 600 -- "$source_dir/run-recovery.sh" "$stage/run-recovery.sh"
-printf '%s\n' 'fixture-recovery-v4' > "$stage/VERSION"
+printf '%s\n' 'fixture-recovery-v5' > "$stage/VERSION"
 (cd "$stage"; sha256sum -- "${files[@]}" VERSION run-recovery.sh > SHA256SUMS; sha256sum --check --strict SHA256SUMS; bash run-recovery.sh --help)
 # GNU mv no-clobber; verify that the staging directory was actually moved.
 mv -T -n -- "$stage" "$dest"
