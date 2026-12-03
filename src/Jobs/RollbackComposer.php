@@ -130,7 +130,18 @@ final class RollbackComposer implements ShouldQueue
             if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
             $recoveryState->complete($this->id);
         } catch (\Throwable $e) {
-            if (!$changed) { $finish('stopped','Rollback stopped at '.$stage.'; no manifest changes applied.'); return; }
+            if (!$changed) {
+                // A completion or marker persistence failure can occur after mutation.
+                // Never claim that no changes occurred without checking recovery evidence.
+                $pending = storage_path('app/security-auditor/live-recovery/pending.json');
+                clearstatcache(true, $pending);
+                if (file_exists($pending) || is_link($pending)) {
+                    $finish('interrupted', 'Pending recovery evidence exists; keep application offline and inspect independently.');
+                    return;
+                }
+                $finish('stopped', 'Operation stopped; inspect history and application state before retrying.');
+                return;
+            }
             try {
                 $marker = $recoveryState->read($this->id);
                 if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
