@@ -25,12 +25,9 @@ final class RollbackComposer implements ShouldQueue
     {
         if (!Remediation::claim($this->id,$this->userId)) return;
         $finish = fn($state,$message) => Remediation::finish($this->id,$state,$message);
-        if (!config('security-auditor.remediation.enabled') || !config('security-auditor.rollback.enabled') || !app()->runningInConsole() || app()->environment('production')) {
-            $finish('refused','Rollback disabled or production environment.'); return;
-        }
         $user = auth()->guard()->getProvider()->retrieveById($this->userId);
-        foreach (['run-security-audit','run-security-remediation','run-security-rollback'] as $gate) {
-            if (!$user || !Gate::forUser($user)->allows($gate)) { $finish('refused','Rollback authorization revoked.'); return; }
+        if (!app()->runningInConsole() || !(new \Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization())->allows($user)) {
+            $finish('refused','Rollback disabled or authorization revoked.'); return;
         }
         $lock = Cache::lock('security-auditor:web-audit',1900);
         if (!$lock->get()) { $finish('busy','Another operation is running.'); return; }
