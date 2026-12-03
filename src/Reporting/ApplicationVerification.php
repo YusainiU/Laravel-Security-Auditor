@@ -47,6 +47,8 @@ final class ApplicationVerification
             'DB_URL'=>false,'DATABASE_URL'=>false,'CACHE_STORE'=>'array',
             'SESSION_DRIVER'=>'array','QUEUE_CONNECTION'=>'sync','MAIL_MAILER'=>'array',
             'APP_CONFIG_CACHE'=>$directory.'/config.php',
+            // Process-local maintenance state; never remove the live maintenance file.
+            'APP_MAINTENANCE_DRIVER'=>'cache','APP_MAINTENANCE_STORE'=>'array',
             'SECURITY_AUDITOR_WEB_ENABLED'=>'false','SECURITY_AUDITOR_REMEDIATION_ENABLED'=>'false',
             'SECURITY_AUDITOR_ROLLBACK_ENABLED'=>'false','SECURITY_AUDITOR_TEST_ENABLED'=>'false',
         ];
