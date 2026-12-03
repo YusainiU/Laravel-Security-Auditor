@@ -1,0 +1,21 @@
+<?php
+namespace Simplydigital\SecurityAuditor\Reporting;
+
+final class ComposerEnvironment
+{
+    public static function sanitized(): array
+    {
+        $environment = [];
+        // Symfony Process treats false as removal from the inherited environment.
+        // Preserve authentication and network settings, but not Composer overrides.
+        foreach (array_unique(array_merge(array_keys(getenv()), array_keys($_SERVER), array_keys($_ENV))) as $key) {
+            if (is_string($key) && str_starts_with($key, 'COMPOSER_')
+                && !in_array($key, ['COMPOSER_AUTH','COMPOSER_HOME','COMPOSER_CACHE_DIR'], true)) {
+                $environment[$key] = false;
+            }
+        }
+        $environment['COMPOSER'] = false;
+        $environment['COMPOSER_NO_INTERACTION'] = '1';
+        return $environment;
+    }
+}
