@@ -129,7 +129,13 @@ final class RollbackComposer implements ShouldQueue
             $changed = false;
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
             if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
-            $recoveryState->complete($this->id);
+            try {
+                $recoveryState->complete($this->id);
+            } catch (\Throwable $clearError) {
+                try { Remediation::completionUncertain($this->id); }
+                catch (\Throwable $historyError) { report($historyError); }
+                throw $clearError;
+            }
         } catch (\Throwable $e) {
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
