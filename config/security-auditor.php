@@ -36,7 +36,9 @@ return [
     |--------------------------------------------------------------------------
     | Manual rollback
     |--------------------------------------------------------------------------
-    | Restore verified Composer manifest backups in non-production only.
+    | Restore verified Composer manifest backups in non-production only during development.
+    | Production rollback additionally requires run-production-security-rollback;
+    | production execution remains locked pending integration acceptance.
     | Requires remediation enabled and the additional run-security-rollback gate.
     | Disabled by default; restoration may reintroduce vulnerabilities.
     */
@@ -69,7 +71,7 @@ return [
     |--------------------------------------------------------------------------
     | Optional absolute writable directories. Keep outside public web roots.
     | Null uses the storage/app/security-auditor defaults shown below.
-    | These settings configure audit processes, not every Composer worker command.
+    | Composer audit and mutation workers use these paths; provision private directories for each executing identity.
     */
     'environment' => [
         // Composer home: storage/app/security-auditor/composer.
@@ -91,8 +93,8 @@ return [
     | Test environment overrides are NOT a security sandbox.
     */
     'verification' => [
-        // Remediation tests before and after updates; rollback tests after only.
-        // Enable php artisan test --stop-on-failure. A failed test or timeout
+        // Remediation and rollback tests before and after changes.
+        // Enable the supported Pest/PHPUnit runner with --stop-on-failure. A failed test or timeout
         // triggers an attempt to recover the previous dependency state.
         'enabled' => env('SECURITY_AUDITOR_TEST_ENABLED', false),
 
