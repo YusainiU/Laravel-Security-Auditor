@@ -68,6 +68,10 @@ final class RemediateComposer implements ShouldQueue
             $recoveryState=new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,base_path());
             $recoveryState->assertClear();
             $devMode = ComposerInstallMode::detect(base_path());
+            $composerEnvironment = ComposerInstallMode::environment($devMode);
+            if (in_array(false, (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect(), true)) {
+                throw new \RuntimeException('Worker permission preflight failed');
+            }
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $status('Checking dependencies');
@@ -81,8 +85,8 @@ final class RemediateComposer implements ShouldQueue
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
             $args = [$binary, '--no-plugins', '--no-scripts'];
-            $run = function (array $command, int $timeout = 240) use ($devMode): void {
-                $p = new Process($command, base_path(), ComposerInstallMode::environment($devMode), null, $timeout);
+            $run = function (array $command, int $timeout = 240) use ($composerEnvironment): void {
+                $p = new Process($command, base_path(), $composerEnvironment, null, $timeout);
                 $p->disableOutput();
                 $p->mustRun();
             };
