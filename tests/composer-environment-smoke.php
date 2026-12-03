@@ -5,7 +5,11 @@ foreach (['COMPOSER','COMPOSER_VENDOR_DIR','COMPOSER_IGNORE_PLATFORM_REQS','COMP
 putenv('COMPOSER_AUTH={}');
 $_SERVER['COMPOSER_ROOT_VERSION']='test';
 $_ENV['COMPOSER_SKIP_SCRIPTS']='test';
+putenv('GIT_TERMINAL_PROMPT=1');
+putenv('GIT_SSH_COMMAND=ssh');
+putenv('SSH_ASKPASS_REQUIRE=force');
 $env = ComposerEnvironment::sanitized();
+if ($env['GIT_TERMINAL_PROMPT'] !== '0' || $env['GIT_SSH_COMMAND'] !== 'ssh -o BatchMode=yes' || $env['SSH_ASKPASS_REQUIRE'] !== 'never' || $env['GIT_ASKPASS'] !== false || $env['SSH_ASKPASS'] !== false) throw new RuntimeException('Git authentication interaction policy failed');
 foreach (['COMPOSER','COMPOSER_VENDOR_DIR','COMPOSER_IGNORE_PLATFORM_REQS','COMPOSER_NO_AUDIT','COMPOSER_NO_DEV','COMPOSER_ROOT_VERSION','COMPOSER_SKIP_SCRIPTS'] as $key) {
     if (($env[$key] ?? null) !== false) throw new RuntimeException('Override not removed: '.$key);
 }
