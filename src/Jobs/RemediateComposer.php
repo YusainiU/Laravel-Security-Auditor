@@ -132,6 +132,10 @@ final class RemediateComposer implements ShouldQueue
             if (!app()->isDownForMaintenance() || !\Simplydigital\SecurityAuditor\Reporting\WorkerPermissions::safePath(storage_path('framework/down')) || !is_file(storage_path('framework/down'))) {
                 throw new \RuntimeException('File-based maintenance mode required; quiesce competing processes before starting worker');
             }
+            (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->verify($backup);
+            if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
+                throw new \RuntimeException('Manifests changed before mutation');
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run($update);
