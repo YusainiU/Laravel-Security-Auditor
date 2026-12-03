@@ -165,7 +165,7 @@ final class BackupManagement extends Component
     private function authorizeRollback(): void {
         $this->authorizeAccess();
         Gate::authorize('run-security-rollback');
-        abort_unless(config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production'),403);
+        abort_unless((new \Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization())->allows(auth()->user()),403);
     }
 
     public function previewRollback(string $id): void {
