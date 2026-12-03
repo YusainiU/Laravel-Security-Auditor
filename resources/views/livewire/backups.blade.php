@@ -92,7 +92,7 @@
 @else
 <span class="lsa-muted">Never recorded</span>
 @endif
-</td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td><div class="lsa-actions"><button wire:click="verifyBackup('{{ $row['id'] }}')" wire:loading.attr="disabled">Verify backup</button> @can('run-security-rollback') @if($row['status']==='verified' && config('security-auditor.rollback.enabled') && config('security-auditor.remediation.enabled') && !app()->environment('production')) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan @can('run-security-rollback') <button class="lsa-danger" wire:click="deleteBackup('{{ $row['id'] }}')" wire:loading.attr="disabled" wire:confirm="Permanently delete this backup? This cannot be undone." @disabled(app()->environment('production') || !config('security-auditor.remediation.enabled'))>Delete</button> @endcan</div></td></tr>
+</td><td>{{ $history->get($row['id'])?->status ?? 'No linked record' }}</td><td><div class="lsa-actions"><button wire:click="verifyBackup('{{ $row['id'] }}')" wire:loading.attr="disabled">Verify backup</button> @can('run-security-rollback') @if($row['status']==='verified' && app(\Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization::class)->allows(auth()->user())) <button wire:click="previewRollback('{{ $row['id'] }}')">Preview rollback</button> @endif @endcan @can('run-security-rollback') <button class="lsa-danger" wire:click="deleteBackup('{{ $row['id'] }}')" wire:loading.attr="disabled" wire:confirm="Permanently delete this backup? This cannot be undone." @disabled(app()->environment('production') || !config('security-auditor.remediation.enabled'))>Delete</button> @endcan</div></td></tr>
 @empty<tr><td colspan="9" class="lsa-empty">No matching readable backup directories.</td></tr>@endforelse
 </tbody></table></div>
 <div class="lsa-toolbar"><button wire:click="$set('page', {{ max(1,$page-1) }})" @disabled($page<=1)>Previous</button> Page {{ $page }} of {{ $pages }} <button wire:click="$set('page', {{ min($pages,$page+1) }})" @disabled($page >= $pages)>Next</button></div>
@@ -113,10 +113,10 @@
 @if(!($verification['persisted'] ?? false))<p role="alert">Verification record not saved.</p>@endif
 </div>
 @endif
-@if($preview)
+@if($preview && app(\Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization::class)->allows(auth()->user()))
 <div class="lsa-panel"><h2>Rollback preview</h2><p>Source: {{ $preview['id'] }}. Older dependencies may reintroduce vulnerabilities. Preview is a lock-file comparison, not a Composer solver test.</p>
 @foreach($preview['changes'] as $name=>$change)<p>{{ $name }}: {{ $change['before'] ?? 'Absent' }} → {{ $change['after'] ?? 'Absent' }}</p>@endforeach
-<button wire:click="applyRollback" wire:loading.attr="disabled" wire:confirm="Restore these manifests and reinstall dependencies? This may reintroduce vulnerabilities.">Queue rollback</button></div>
+<button wire:click="applyRollback" wire:loading.attr="disabled" wire:confirm="Queue rollback? Stop the dedicated worker before submission, quiesce application processes, and enter file-based maintenance mode before execution. Older dependencies may reintroduce vulnerabilities.">Queue rollback</button></div>
 @endif
 @if($rollback)<div class="lsa-panel" wire:poll.5s><h2>Rollback {{ $rollback->id }}</h2><p>{{ $rollback->status }} — {{ $rollback->message }}</p></div>@endif
 </section>
