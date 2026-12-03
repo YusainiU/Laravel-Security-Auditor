@@ -46,7 +46,9 @@ final class DependencyScanner
                 ? ['COMPOSER_HOME' => storage_path('app/security-auditor/composer'),
                    'COMPOSER_CACHE_DIR' => storage_path('app/security-auditor/composer-cache')]
                 : ['npm_config_cache' => storage_path('app/security-auditor/npm-cache')];
-            $environment = $runtime['environment'] ?? [];
+            $environment = $name === 'composer'
+                ? \Simplydigital\SecurityAuditor\Reporting\ComposerEnvironment::sanitized()
+                : ($runtime['environment'] ?? []);
             foreach ($defaults as $key => $default) {
                 $value = config('security-auditor.environment.'.$key) ?: $default;
                 if (!is_string($value) || !str_starts_with($value, DIRECTORY_SEPARATOR)) {
