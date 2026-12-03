@@ -47,7 +47,7 @@ final class LiveRecoveryState
         } finally { fclose($handle); }
     }
 
-    public function complete(string $id): void
+    public function read(string $id): array
     {
         clearstatcache(true);
         if (!WorkerPermissions::safePath($this->path) || !is_file($this->path)
@@ -58,6 +58,13 @@ final class LiveRecoveryState
         if (!$identity || ($data['version']??null)!==1 || ($data['id']??null)!==$id
             || ($data['app']??null)!==$this->app || ($data['device']??null)!==$identity['dev']
             || ($data['inode']??null)!==$identity['ino']) throw new \RuntimeException('Recovery marker identity mismatch');
+        if (!is_string($data['backup']??null) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/D',$data['backup'])) throw new \RuntimeException('Invalid backup identifier');
+        return $data;
+    }
+
+    public function complete(string $id): void
+    {
+        $this->read($id);
         if (!unlink($this->path)) throw new \RuntimeException('Cannot clear recovery marker');
     }
 }
