@@ -17,6 +17,7 @@
         }
     </style>
     <h1>Security Auditor</h1>
+    <p role="status">Recovery safety: database and cache status alone do not establish that the application is safe to reopen. The worker operator must independently confirm that the recovery workspace has no unresolved marker.</p>
     @can('run-security-remediation')
         <p><a href="{{ route('security-auditor.history') }}">Remediation History</a> · <a href="{{ route('security-auditor.backups') }}">Backup Management</a></p>
     @endcan
@@ -55,12 +56,11 @@
         @endforeach
         <h2>Remediation</h2>
         <section class="lsa-card">
-            <p>Run these commands in the application terminal. Preview first; applying changes requires interactive confirmation. No updates run from the browser.</p>
+            <p>Preview first. Authorized Composer updates are queued for a dedicated offline worker; npm remains preview-only.</p>
             @if (collect($rows)->contains('scanner', 'composer'))
                 <h3>Composer remediation</h3>
                 <button type="button" wire:click="previewRemediation('composer')" wire:loading.attr="disabled">Remediate Composer vulnerabilities — preview</button>
                 <pre>php artisan security:fix --composer</pre>
-                <pre>php artisan security:fix --composer --apply</pre>
             @endif
             @if (collect($rows)->contains('scanner', 'npm'))
                 <h3>NPM remediation preview</h3>
@@ -73,9 +73,9 @@
                 <h3>Remediation preview</h3>
                 <p>{{ $preview['status'] }}</p>
                 <pre>{{ $preview['output'] }}</pre>
-                @if ($previewFingerprint && config('security-auditor.remediation.enabled') && !app()->environment('production'))
+                @if ($previewFingerprint && app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
                     @can('run-security-remediation')
-                        <button type="button" wire:click="applyRemediation" wire:confirm="Apply Composer updates to this development application? A dependency backup will be created." wire:loading.attr="disabled">Apply Composer remediation</button>
+                        <button type="button" wire:click="applyRemediation" wire:confirm="Queue Composer updates? Stop the dedicated worker before submission, quiesce application processes and enter file-based maintenance mode before execution." wire:loading.attr="disabled">Apply Composer remediation</button>
                     @endcan
                 @endif
                 <p>Preview does not apply updates. Review changes before applying.</p>
