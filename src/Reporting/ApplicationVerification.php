@@ -16,6 +16,15 @@ final class ApplicationVerification
 
     public function preflight(): void
     {
+        if (app()->environment('production')) {
+            if (config('security-auditor.verification.enabled') || config('security-auditor.verification.isolated_host')) {
+                throw new \RuntimeException('Production must not enable isolated application tests');
+            }
+            if (config('app.debug') || !is_file(base_path('artisan'))) {
+                throw new \RuntimeException('Production health preflight failed');
+            }
+            return;
+        }
         if (!config('security-auditor.verification.enabled')) return;
         $timeout = (int) config('security-auditor.verification.timeout',120);
         if (!app()->environment(['local','testing']) || !config('security-auditor.verification.isolated_host') ||
@@ -45,6 +54,20 @@ final class ApplicationVerification
 
     public function run(): array
     {
+        if (app()->environment('production')) {
+            $this->preflight();
+            $started = microtime(true);
+            // Fresh PHP process: do not rely on classes already loaded by the worker.
+            $process = new Process([PHP_BINARY,base_path('artisan'),'list','--raw','--no-interaction'],base_path(),null,null,60);
+            $process->disableOutput();
+            try {
+                $process->run();
+                return ['runner'=>'artisan-bootstrap','status'=>$process->isSuccessful()?'passed':'failed',
+                    'exit_code'=>$process->getExitCode(),'duration_ms'=>(int)((microtime(true)-$started)*1000)];
+            } catch (\Throwable) {
+                return ['runner'=>'artisan-bootstrap','status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
+            }
+        }
         if (!config('security-auditor.verification.enabled')) return ['status'=>'disabled'];
         $this->preflight();
         $runner = $this->runner();
