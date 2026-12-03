@@ -1073,3 +1073,8 @@ Audit and mutation subprocesses remove inherited `COMPOSER` and `COMPOSER_*` beh
 ### Verification while offline (v0.3.0)
 
 On an explicitly isolated local/testing host, the PHPUnit/Pest subprocess uses `APP_MAINTENANCE_DRIVER=cache` and `APP_MAINTENANCE_STORE=array` to isolate its maintenance state. The live file-based maintenance marker is not removed. The host must support Laravel's standard maintenance configuration and array cache store; forced test configuration overrides or custom maintenance implementations may prevent isolation. A failed baseline stops remediation. Never run these application tests on production or bring the live application up to bypass verification. Production uses the separate bootstrap check.
+
+
+### Non-interactive Composer authentication (v0.3.0)
+
+Composer subprocesses using the shared environment policy disable Git terminal prompts and use OpenSSH BatchMode with askpass disabled. Configure credentials for the actual web or worker account before running a preview or remediation. An SSH agent must be accessible to that process; HTTPS credentials may be configured through Composer authentication. Custom GIT_SSH_COMMAND overrides are replaced by the package policy. Do not remove key passphrases or store them in Laravel environment files. Authentication failure must be resolved before retrying; the policy does not supply credentials or guarantee that external credential helpers cannot prompt.
