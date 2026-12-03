@@ -1,0 +1,13 @@
+<?php
+require_once __DIR__.'/../src/Reporting/ComposerEnvironment.php';
+use Simplydigital\SecurityAuditor\Reporting\ComposerEnvironment;
+foreach (['COMPOSER','COMPOSER_VENDOR_DIR','COMPOSER_IGNORE_PLATFORM_REQS','COMPOSER_NO_AUDIT','COMPOSER_NO_DEV'] as $key) putenv($key.'=test');
+putenv('COMPOSER_AUTH={}');
+$_SERVER['COMPOSER_ROOT_VERSION']='test';
+$_ENV['COMPOSER_SKIP_SCRIPTS']='test';
+$env = ComposerEnvironment::sanitized();
+foreach (['COMPOSER','COMPOSER_VENDOR_DIR','COMPOSER_IGNORE_PLATFORM_REQS','COMPOSER_NO_AUDIT','COMPOSER_NO_DEV','COMPOSER_ROOT_VERSION','COMPOSER_SKIP_SCRIPTS'] as $key) {
+    if (($env[$key] ?? null) !== false) throw new RuntimeException('Override not removed: '.$key);
+}
+if (array_key_exists('COMPOSER_AUTH',$env) || $env['COMPOSER_NO_INTERACTION'] !== '1') throw new RuntimeException('Authentication or interaction policy failed');
+echo "Composer environment smoke checks passed\n";
