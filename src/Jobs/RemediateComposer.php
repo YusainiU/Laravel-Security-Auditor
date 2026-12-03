@@ -67,6 +67,9 @@ final class RemediateComposer implements ShouldQueue
             if (!file_exists($workspace) && !is_link($workspace) && !mkdir($workspace,0700)) throw new \RuntimeException('Recovery workspace unavailable');
             $recoveryState=new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,base_path());
             $recoveryState->assertClear();
+            if (!app()->isDownForMaintenance() || !\Simplydigital\SecurityAuditor\Reporting\WorkerPermissions::safePath(storage_path('framework/down')) || !is_file(storage_path('framework/down'))) {
+                throw new \RuntimeException('File-based maintenance mode required; quiesce competing processes before starting worker');
+            }
             $devMode = ComposerInstallMode::detect(base_path());
             $composerEnvironment = ComposerInstallMode::environment($devMode);
             if (in_array(false, (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect(), true)) {
@@ -126,7 +129,9 @@ final class RemediateComposer implements ShouldQueue
             }
             Remediation::record($this->id, ['backup_id'=>$this->id]);
             $status('Applying updates; backup ID '.$this->id);
-            if (!app()->isDownForMaintenance()) throw new \RuntimeException('Maintenance mode required before dependency mutation');
+            if (!app()->isDownForMaintenance() || !\Simplydigital\SecurityAuditor\Reporting\WorkerPermissions::safePath(storage_path('framework/down')) || !is_file(storage_path('framework/down'))) {
+                throw new \RuntimeException('File-based maintenance mode required; quiesce competing processes before starting worker');
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run($update);
