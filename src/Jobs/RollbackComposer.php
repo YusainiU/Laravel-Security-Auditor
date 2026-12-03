@@ -55,6 +55,10 @@ final class RollbackComposer implements ShouldQueue
             $recoveryState=new \Simplydigital\SecurityAuditor\Reporting\LiveRecoveryState($workspace,base_path());
             $recoveryState->assertClear();
             $devMode = ComposerInstallMode::detect(base_path());
+            $composerEnvironment = ComposerInstallMode::environment($devMode);
+            if (in_array(false, (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect(), true)) {
+                throw new \RuntimeException('Worker permission preflight failed');
+            }
             $verification = app(\Simplydigital\SecurityAuditor\Reporting\ApplicationVerification::class);
             $verification->preflight();
             $stage = 'baseline tests';
@@ -66,8 +70,8 @@ final class RollbackComposer implements ShouldQueue
             if (($row['status'] ?? null) !== 'verified' || array_column($row['files'],'sha256') !== $this->digests || RemediateComposer::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale preview');
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
-            $run = function(array $args) use ($binary,$devMode): void {
-                $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),ComposerInstallMode::environment($devMode),null,300);
+            $run = function(array $args) use ($binary,$composerEnvironment): void {
+                $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),$composerEnvironment,null,300);
                 $p->disableOutput(); $p->mustRun();
             };
             $stage = 'safety backup';
