@@ -1068,3 +1068,8 @@ Rollback preview, submission and worker execution require the shared rollback au
 ### Composer subprocess environment (v0.3 development)
 
 Audit and mutation subprocesses remove inherited `COMPOSER` and `COMPOSER_*` behaviour overrides, except authentication and configured home/cache directories. Mutation explicitly preserves the installed dev mode. Use the normal application manifests and vendor directory. Authentication, network settings and trusted Composer configuration remain operator responsibilities; this is not a subprocess sandbox. Full recovery snapshots are reverified before mutation. Production execution remains locked pending integration acceptance.
+
+
+### Verification while offline (v0.3.0)
+
+On an explicitly isolated local/testing host, the PHPUnit/Pest subprocess uses `APP_MAINTENANCE_DRIVER=cache` and `APP_MAINTENANCE_STORE=array` to isolate its maintenance state. The live file-based maintenance marker is not removed. The host must support Laravel's standard maintenance configuration and array cache store; forced test configuration overrides or custom maintenance implementations may prevent isolation. A failed baseline stops remediation. Never run these application tests on production or bring the live application up to bypass verification. Production uses the separate bootstrap check.
