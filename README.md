@@ -2,7 +2,7 @@
 
 A reusable Laravel package for security auditing of Composer and NPM dependencies and PHP runtime inspection.
 
-**Release status:** v0.1.0 preview. Dependency audits, dashboard reporting, remediation previews, experimental background Composer remediation, history, backup inventory, rollback and application verification are implemented. PHP CVE matching and npm apply are not implemented. Full integration and recovery testing remains outstanding.
+**Release status:** v0.3.0 development branch (unreleased). The stable v0.2.0 release supports production auditing; production remediation and rollback remain restricted until the new safeguards are implemented and validated. PHP CVE matching and npm apply are not implemented.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ The GitHub repository is public. Packagist registration is not assumed; the foll
 
 ```bash
 composer config repositories.security-auditor vcs https://github.com/YusainiU/Laravel-Security-Auditor.git
-composer require simplydigital/laravel-security-auditor:0.1.0
+composer require simplydigital/laravel-security-auditor:^0.2.0
 composer show simplydigital/laravel-security-auditor
 ```
 
@@ -1036,3 +1036,11 @@ The fixture-only external recovery utility v4 supports inspection, explicit reve
 Protected background dependency mutations require operator maintenance mode. The external v5 bundle can independently inspect and stage a verified pending backup without Laravel or Composer. Live replacement and marker clearance after interruption are not implemented. See [recovery procedures](docs/external-recovery.md). Direct CLI apply is disabled during integration.
 
 Experimental v6 adds same-filesystem offline restoration for matching existing dependency topology and explicit verified finalization. Use only disposable non-production installations until end-to-end acceptance. See [external recovery procedures](docs/external-recovery.md).
+
+## v0.3.0 development: worker execution prerequisites
+
+Remediation and rollback now validate the actual worker account before dependency changes. Provision a private, worker-owned backup directory and private Composer home/cache directories before starting the dedicated worker. Use the same configured Composer environment for audit and mutation; the web account may use separate directories. Do not grant the web account write access to application dependencies merely to satisfy worker checks.
+
+For a dedicated deployment account, override SECURITY_AUDITOR_COMPOSER_HOME and SECURITY_AUDITOR_COMPOSER_CACHE_DIR in the worker service environment to point to its own private directories. Clear cached configuration before starting a worker with account-specific environment overrides. Restart workers after configuration changes. Run security:worker-check and security:doctor as documented below; a readiness acknowledgement is not a substitute for the job's runtime checks.
+
+These changes are under development and have not yet passed consolidated acceptance testing. Do not enable production remediation on the basis of this section.
