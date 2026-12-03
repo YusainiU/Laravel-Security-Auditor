@@ -29,6 +29,14 @@ final class Remediation extends Model
         $record->forceFill($fields)->saveOrFail();
     }
 
+    // Only the executing job, while holding the deployment lock, may call this
+    // after its own completion marker fails to clear.
+    public static function completionUncertain(string $id): void
+    {
+        self::query()->whereKey($id)->where('backup_id',$id)->where('status','completed')
+            ->update(['status'=>'interrupted','message'=>'Completion recorded but recovery marker clearance failed. Keep offline and review independently.','finished_at'=>now()]);
+    }
+
     public static function finish(string $id, string $status, string $message): void
     {
         self::query()->whereKey($id)->whereIn('status',['queued','running'])
