@@ -149,13 +149,17 @@ final class RemediateComposer implements ShouldQueue
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped', 'Stopped before update. Review CLI configuration and audit.'); return; }
             try {
-                foreach (['composer.json','composer.lock'] as $file) {
-                    if (!copy($backup.'/'.$file, base_path($file))) throw new \RuntimeException('Restore failed');
-                }
-                $run([...$args, 'install', '--no-interaction']);
-                ComposerInstallMode::assertPreserved(base_path(),$devMode);
-                // Retain marker after fallback Composer recovery: exact snapshot restoration is not proven.
-                $finish('rolled_back', 'Update failed verification; manifests restored and Composer install completed. Run application tests. Recovery marker retained for manual review.');
+                $marker = $recoveryState->read($this->id);
+                if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
+                $restore = new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore();
+                $restore->restore(base_path(), $workspace, $backup, $marker);
+                ComposerInstallMode::assertPreserved(base_path(), $devMode);
+                $run([...$args, 'check-platform-reqs']);
+                $recovered = $verification->run();
+                if (!$verification::acceptable($recovered)) throw new \RuntimeException('Restored application verification failed');
+                $restore->restore(base_path(), $workspace, $backup, $marker, true);
+                $finish('rolled_back', 'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
+                // Retain marker for independent operator review and finalization.
             } catch (\Throwable $restore) {
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
             }
