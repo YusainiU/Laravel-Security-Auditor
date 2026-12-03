@@ -17,13 +17,30 @@ final class InstallationDoctor
         };
         $workspace=storage_path('app/security-auditor/live-recovery');
         clearstatcache(true);
-        $add('Live recovery marker clear', !is_link($workspace) && (!file_exists($workspace) || is_dir($workspace))
+        $add('Live recovery marker clear', !is_link($workspace) && (!file_exists($workspace) || (is_dir($workspace) && WorkerPermissions::safePath($workspace) && is_readable($workspace) && is_executable($workspace)))
             && !file_exists($workspace.'/pending.json') && !is_link($workspace.'/pending.json'),
             'Pending or unsafe recovery state. Keep application offline and inspect with external recovery utility.');
         $production = app()->environment('production');
         $enabled = (bool) config('security-auditor.remediation.enabled');
         $add('Production debug disabled', !$production || !config('app.debug'), 'Set APP_DEBUG=false.');
-        $add('Production remediation restriction', !$production || !$enabled, 'Disable remediation in production for this release.');
+        $add('Production remediation restriction', !$production || !$enabled, 'Production execution remains locked pending integration acceptance.');
+        if ($production && $enabled) {
+            $add('Production remediation opt-in', config('security-auditor.remediation.allow_production') === true,
+                'Explicit opt-in is required but does not unlock execution.');
+            $add('Production remediation gate defined', \Illuminate\Support\Facades\Gate::has('run-production-security-remediation'),
+                'Define a restrictive host production remediation gate.');
+            if (config('security-auditor.rollback.enabled') === true) {
+                $add('Production rollback gate defined', \Illuminate\Support\Facades\Gate::has('run-production-security-rollback'),
+                    'Define a separate restrictive host production rollback gate.');
+            }
+            $add('Production isolated tests disabled', !config('security-auditor.verification.enabled') && !config('security-auditor.verification.isolated_host'),
+                'Disable isolated test settings on production.');
+        }
+        if ($enabled) {
+            $add('File maintenance mode active', app()->isDownForMaintenance()
+                && WorkerPermissions::safePath(storage_path('framework/down')) && is_file(storage_path('framework/down')),
+                'Required at execution, not submission. Quiesce processes before starting the dedicated worker.', false);
+        }
         $add('Composer lock', is_readable(base_path('composer.lock')), 'Install host dependencies from a reviewed lock file.');
         $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
         $add('Composer executable', is_string($binary) && is_file($binary) && is_executable($binary), 'Configure an executable accessible to this account.');
