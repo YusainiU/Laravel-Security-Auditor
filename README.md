@@ -1064,3 +1064,7 @@ A pending live-recovery marker takes precedence over a successful or stopped his
 ### v0.3 development: rollback authorization
 
 Rollback preview, submission and worker execution require the shared rollback authorization service: audit, remediation and rollback gates, with remediation and rollback enabled. Production additionally requires explicit production opt-in and both `run-production-security-remediation` and `run-production-security-rollback` gates. These gates do not lift the current hard production restriction. Backup deletion and retention remain non-production only. Stop the dedicated worker before queue submission, quiesce all competing processes and enter file-based maintenance mode before executing the job. Do not reopen traffic while recovery evidence remains unresolved.
+
+### Composer subprocess environment (v0.3 development)
+
+Audit and mutation subprocesses remove inherited `COMPOSER` and `COMPOSER_*` behaviour overrides, except authentication and configured home/cache directories. Mutation explicitly preserves the installed dev mode. Use the normal application manifests and vendor directory. Authentication, network settings and trusted Composer configuration remain operator responsibilities; this is not a subprocess sandbox. Full recovery snapshots are reverified before mutation. Production execution remains locked pending integration acceptance.
