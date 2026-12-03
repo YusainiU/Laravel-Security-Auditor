@@ -69,6 +69,7 @@ final class SecurityDashboard extends Component
         }
         try {
             $this->preview = [];
+            $this->previewFingerprint = null;
             $result = app(DependencyScanner::class)->scan($scanner, base_path());
             $this->results[$scanner] = $result;
             if ($result['code'] === 2) {
@@ -90,7 +91,7 @@ final class SecurityDashboard extends Component
             $defaults = $scanner === 'composer'
                 ? ['COMPOSER_HOME' => storage_path('app/security-auditor/composer'), 'COMPOSER_CACHE_DIR' => storage_path('app/security-auditor/composer-cache')]
                 : ['npm_config_cache' => storage_path('app/security-auditor/npm-cache')];
-            $env = $runtime['environment'] ?? [];
+            $env = $scanner === 'composer' ? \Simplydigital\SecurityAuditor\Reporting\ComposerEnvironment::sanitized() : ($runtime['environment'] ?? []);
             foreach ($defaults as $key => $default) {
                 $env[$key] = config('security-auditor.environment.'.$key) ?: $default;
             }
