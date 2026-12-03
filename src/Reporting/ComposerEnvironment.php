@@ -16,6 +16,11 @@ final class ComposerEnvironment
         }
         $environment['COMPOSER'] = false;
         $environment['COMPOSER_NO_INTERACTION'] = '1';
+        $environment['GIT_TERMINAL_PROMPT'] = '0';
+        $environment['GIT_SSH_COMMAND'] = 'ssh -o BatchMode=yes';
+        $environment['SSH_ASKPASS_REQUIRE'] = 'never';
+        $environment['GIT_ASKPASS'] = false;
+        $environment['SSH_ASKPASS'] = false;
         return $environment;
     }
 }
