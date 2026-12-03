@@ -1044,3 +1044,7 @@ Remediation and rollback now validate the actual worker account before dependenc
 For a dedicated deployment account, override SECURITY_AUDITOR_COMPOSER_HOME and SECURITY_AUDITOR_COMPOSER_CACHE_DIR in the worker service environment to point to its own private directories. Clear cached configuration before starting a worker with account-specific environment overrides. Restart workers after configuration changes. Run security:worker-check and security:doctor as documented below; a readiness acknowledgement is not a substitute for the job's runtime checks.
 
 These changes are under development and have not yet passed consolidated acceptance testing. Do not enable production remediation on the basis of this section.
+
+### Production bootstrap verification (v0.3.0 development)
+
+Production jobs use a fresh PHP subprocess running `php artisan list --raw --no-interaction` before and after dependency changes, with a 60-second timeout. Keep APP_DEBUG=false, SECURITY_AUDITOR_TEST_ENABLED=false and SECURITY_AUDITOR_TEST_ISOLATED_HOST=false. Production bootstrap verification does not require PHPUnit or SQLite and does not intentionally run migrations or tests. Host service providers and command registration must themselves be safe to bootstrap. This check is not an HTTP, database or business-function health test. Verify those separately before returning the application to service. Production execution remains restricted pending completion and acceptance testing.
