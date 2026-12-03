@@ -1060,3 +1060,7 @@ The mutation worker now requires file-based Laravel maintenance mode both before
 ### Interrupted operation review (v0.3.0 development)
 
 A pending live-recovery marker takes precedence over a successful or stopped history entry. Completion recording or marker removal can fail after dependencies have changed. Keep the application offline, stop competing processes, preserve the backup and transaction evidence, and use the independently installed recovery utility to inspect the state before retrying or finalizing. A hard-killed worker cannot execute its exception handler; the durable marker is the independent recovery evidence. Database history may require reconciliation after external recovery. Do not delete the marker manually. This behavior requires isolated interruption testing before production use.
+
+### v0.3 development: rollback authorization
+
+Rollback preview, submission and worker execution require the shared rollback authorization service: audit, remediation and rollback gates, with remediation and rollback enabled. Production additionally requires explicit production opt-in and both `run-production-security-remediation` and `run-production-security-rollback` gates. These gates do not lift the current hard production restriction. Backup deletion and retention remain non-production only. Stop the dedicated worker before queue submission, quiesce all competing processes and enter file-based maintenance mode before executing the job. Do not reopen traffic while recovery evidence remains unresolved.
