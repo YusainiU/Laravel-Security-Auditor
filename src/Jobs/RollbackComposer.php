@@ -127,13 +127,17 @@ final class RollbackComposer implements ShouldQueue
         } catch (\Throwable $e) {
             if (!$changed) { $finish('stopped','Rollback stopped at '.$stage.'; no manifest changes applied.'); return; }
             try {
-                if (($inventory->inspect($root,$this->id)['status'] ?? null) !== 'verified') throw new \RuntimeException('Safety backup invalid');
-                ManifestRestore::write(base_path(),ManifestRestore::readVerified($root,$this->id,array_values($hashes)));
-                $run(['install','--no-interaction']);
-                ComposerInstallMode::assertPreserved(base_path(),$devMode);
+                $marker = $recoveryState->read($this->id);
+                if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
+                $restore = new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore();
+                $restore->restore(base_path(), $workspace, $safety, $marker);
+                ComposerInstallMode::assertPreserved(base_path(), $devMode);
                 $run(['check-platform-reqs']);
-                // Retain marker after fallback Composer recovery: exact snapshot restoration is not proven.
-                $finish('rolled_back','Rollback failed at '.$stage.'; pre-rollback manifests reinstalled. Run audit and tests. Recovery marker retained for manual review.');
+                $recovered = $verification->run();
+                if (!$verification::acceptable($recovered)) throw new \RuntimeException('Restored application verification failed');
+                $restore->restore(base_path(), $workspace, $safety, $marker, true);
+                $finish('rolled_back', 'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
+                // Retain marker for independent operator review and finalization.
             } catch (\Throwable $recovery) {
                 $finish('recovery_failed','Rollback failed at '.$stage.' and recovery failed. Stop application and inspect safety backup.');
             }
