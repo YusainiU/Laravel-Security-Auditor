@@ -1162,3 +1162,10 @@ INT-14D/E passed. Independent recovery finalization and clean-state follow-up re
 Operator output on 2026-12-04 confirms operation 605cefed-4b75-4603-b6f5-f187c1179399 completed in 14.661 seconds (worker reported 60 MB). Twig v3.31.0 upgraded to v3.31.1, advisory count 7 to 0, baseline PHPUnit passed (227 ms), post-update PHPUnit passed (238 ms), and independent verification passed (525 ms). Composer validation and all 18 platform requirements passed. Both history records (rolled_back and completed) and both private backup directories remain present. Queue and failed-job counts are zero, pending recovery marker is absent, and maintenance mode remains active.
 
 INT-14G passed. The second successful operation establishes that the earlier pending marker no longer blocks remediation; the independent INT-14F inspection/finalization JSON has not yet been supplied for direct review. Preserve that evidence before declaring all INT-14 stages fully documented. CLI submission on SQLite does not establish Livewire, MySQL or production acceptance.
+
+
+### INT-14F — Independent finalization and full INT-14 acceptance
+
+Operator-supplied saved evidence confirms operation 15d7d6a3-2d2d-48f5-a70f-433599a2dbd7: independent inspection returned verified_backup; finalization returned restored_marker_cleared with live_changed=false and preserved transaction/original evidence; subsequent external reconciliation inspection returned verified_restored_snapshot, no_unique_match with an empty matches array, history rolled_back, inspection_only, queue_changed=false, history_changed=false, cache_changed=false and temporary_audit_lock_acquired=false.
+
+This closes the previously outstanding INT-14F evidence. INT-14A–G passed on the disposable SQLite application. The subsequent successful remediation is documented above. Preserve both operation histories, backups and saved evidence. This acceptance does not establish Livewire, MySQL or production readiness; production mutation remains disabled.
