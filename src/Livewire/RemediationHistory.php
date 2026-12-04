@@ -38,7 +38,7 @@ final class RemediationHistory extends Component
     public function render()
     {
         $this->authorizeHistory();
-        $statuses = ['queued','running','completed','rolled_back','recovery_failed','refused','busy','no_action','stopped','dispatch_failed','interrupted'];
+        $statuses = ['queued','running','completed','rolled_back','recovery_failed','refused','busy','no_action','stopped','dispatch_failed','interrupted','recovered','reconciled'];
         $query = Remediation::query();
         if (in_array($this->status, $statuses, true)) $query->where('status', $this->status);
         $search = substr(trim($this->search), 0, 191);
