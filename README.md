@@ -1111,3 +1111,17 @@ After independent finalization, with all competing processes stopped and file ma
 ### Development preview and package protection
 
 Composer remediation previews are bound to the authenticated user, a five-minute submission window, unchanged manifest fingerprints and the audited package-name scope. Workers reject missing or changed scope. This does not yet bind exact resolved transitive versions. The worker resolves with `--no-install`, verifies the complete Auditor lock entry, then installs; rollback rejects a different Auditor lock entry. This is not a full installed-file integrity guarantee. Update the Auditor through a separate deployment. Run `php tests/reconciliation-guards-smoke.php` in the package source checkout (not the recovered application vendor tree). The synthetic payload checks do not replace database queue integration tests. Production execution remains disabled.
+
+
+### Consolidated development acceptance checks
+
+The history page displays recovered/reconciled states, recovery audit counts, verification and queue reconciliation evidence. Unresolved recovery evidence is highlighted. Composer previews additionally require a recognized complete lock-operation summary; the worker compares version transitions before installation. Source references and distribution checksums for other packages are not bound by this comparison. Rollback previews expire after five minutes and are user-bound.
+
+Run the following from a separate package source checkout:
+
+```bash
+php tests/reconciliation-guards-smoke.php
+php tests/resolution-plan-smoke.php
+```
+
+The experimental `bin/reconcile-external.php` launcher is intended to use a trusted separate source checkout with an existing recovered Laravel application. Do not update the recovered application's vendor directory or run the launcher against retained evidence until bootstrap compatibility is tested on a disposable fixture. Transactional queue cleanup and actual Laravel payload compatibility remain acceptance requirements. Production execution remains disabled.
