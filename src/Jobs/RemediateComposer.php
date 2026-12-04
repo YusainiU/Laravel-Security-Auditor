@@ -18,7 +18,7 @@ final class RemediateComposer implements ShouldQueue
     public int $timeout = 1800;
     public bool $failOnTimeout = true;
 
-    public function __construct(public string $id, public string $userId, public string $fingerprint) {}
+    public function __construct(public string $id, public string $userId, public string $fingerprint, public ?string $previewScope = null) {}
 
     public static function fingerprint(): string
     {
@@ -82,6 +82,7 @@ final class RemediateComposer implements ShouldQueue
             $result = $scanner->scan('composer', base_path());
             Remediation::record($this->id, ['before_count'=>RemediationSnapshot::count($result)]);
             if ($result['code'] === 2) throw new \RuntimeException('Audit incomplete');
+            \Simplydigital\SecurityAuditor\Reporting\PreviewScope::assertMatches($this->previewScope ?? null, $result['findings']);
             $before = RemediationSnapshot::versions(base_path('composer.lock'));
             $auditorEntry = \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::entry(base_path('composer.lock'));
             $packages = array_values(array_filter(array_keys($result['findings']), fn ($p) => is_string($p) && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $p)));
