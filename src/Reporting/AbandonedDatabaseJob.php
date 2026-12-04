@@ -26,6 +26,6 @@ final class AbandonedDatabaseJob
         $prefix = 'O:'.strlen($class).':"'.$class.'":';
         $command = $payload['data']['command'];
         if (!str_starts_with($command, $prefix)) return false;
-        return preg_match('/^[0-9]+:\{s:2:"id";s:36:"'.preg_quote($id, '/').'";/', substr($command, strlen($prefix))) === 1;
+        return preg_match('/^[0-9]+:\{(?:s:5:"tries";i:1;s:7:"timeout";i:1800;s:13:"failOnTimeout";b:1;)?s:2:"id";s:36:"'.preg_quote($id, '/').'";/', substr($command, strlen($prefix))) === 1;
     }
 }
