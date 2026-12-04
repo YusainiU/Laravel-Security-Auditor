@@ -17,6 +17,10 @@ final class SecurityDashboard extends Component
     public ?string $remediationId = null;
     #[\Livewire\Attributes\Locked]
     public ?string $previewFingerprint = null;
+    #[\Livewire\Attributes\Locked]
+    public ?int $previewExpiresAt = null;
+    #[\Livewire\Attributes\Locked]
+    public ?string $previewUser = null;
     public string $search = '';
     public string $severity = 'all';
 
@@ -70,6 +74,7 @@ final class SecurityDashboard extends Component
         try {
             $this->preview = [];
             $this->previewFingerprint = null;
+            $initialFingerprint = $scanner === 'composer' ? \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() : null;
             $result = app(DependencyScanner::class)->scan($scanner, base_path());
             $this->results[$scanner] = $result;
             if ($result['code'] === 2) {
@@ -108,8 +113,11 @@ final class SecurityDashboard extends Component
                     $operations[] = trim($line);
                 }
             }
-            if ($scanner === 'composer' && $process->isSuccessful()) {
-                $this->previewFingerprint = \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint();
+            if ($scanner === 'composer' && $process->isSuccessful()
+                && $initialFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint()) {
+                $this->previewFingerprint = $initialFingerprint;
+                $this->previewExpiresAt = time()+300;
+                $this->previewUser = (string)auth()->id();
             }
             $this->preview = [
                 'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
@@ -129,7 +137,7 @@ final class SecurityDashboard extends Component
         $connection = config('security-auditor.remediation.connection', 'database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
-        abort_unless($this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
+        abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
         $id = (string) \Illuminate\Support\Str::uuid();
         try {
             \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
