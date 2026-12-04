@@ -1148,3 +1148,10 @@ Run from the standalone Auditor checkout, supplying a trusted Laravel installati
 Operator testing at a54703a reported 94 PHP syntax checks, 22 smoke tests and four integration suites passing with zero failures and valid Composer configuration. The preview approval fixture covers ten approval, binding, replay, expiry, lock and persistence scenarios. The offline Composer fixture covers actual dry-run parsing, changed solver plan detection without lock mutation and matching the resulting lock against the approved plan. Run each tests/*-integration.php with a trusted Laravel vendor/autoload.php argument from the standalone checkout.
 
 These are isolated component and solver results, not full worker or Livewire acceptance. Shared-cache concurrency, full failed-remediation restoration, dashboard integration and production readiness remain outstanding. Preserve the reconciled application and use a separate disposable application for INT-14. Production mutation remains disabled.
+
+
+### INT-14D/E — Failed remediation automatic restoration acceptance
+
+Operator integration testing on 2026-12-04 used a separate disposable Laravel 13.45.0 application, PHP 8.4.28, SQLite database queue/cache and Auditor revision 69361b6. Operation 15d7d6a3-2d2d-48f5-a70f-433599a2dbd7 completed naturally in 27.886 seconds. Twig v3.31.0 was upgraded to v3.31.1; advisory counts were 7 before, 0 after and 7 after restoration. PHPUnit baseline passed (459 ms), post-update verification deliberately failed (215 ms, exit 1), and recovery passed (232 ms). Both original manifest checksums matched, all 18 platform requirements passed, independent application verification passed, queue and failed-job counts were zero, and history status was rolled_back. Maintenance mode and the pending recovery marker were retained.
+
+INT-14D/E passed. Independent recovery finalization and clean-state follow-up remain pending. The restored vulnerable fixture must stay offline. This test used CLI submission, not the Livewire dashboard, and does not establish production or MySQL acceptance.
