@@ -94,6 +94,6 @@ final class LiveDependencyRestore
         $snapshot->verify($backup);
         foreach (['composer.json','composer.lock'] as $name) if (hash_file('sha256',$app.'/'.$name)!==hash_file('sha256',$backup.'/'.$name)) throw new \RuntimeException('Restored manifest mismatch');
         foreach ($topology as $name=>$row) if ((new ComposerPathLinks())->resolve($app.'/vendor',$name)!==$row) throw new \RuntimeException('Restored topology mismatch');
-        return ['status'=>'restored_pending_review','preserved'=>$dir.'/original','live_changed'=>true];
+        return ['status'=>'restored_pending_review','preserved'=>$dir.'/original','live_changed'=>count($moves)>0];
     }
 }
