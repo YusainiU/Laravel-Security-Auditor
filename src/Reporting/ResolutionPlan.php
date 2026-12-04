@@ -13,6 +13,35 @@ final class ResolutionPlan
         return hash('sha256', json_encode($changes, JSON_THROW_ON_ERROR));
     }
 
+    /** Accept only complete, unambiguous Composer lock-operation summaries. */
+    public static function fromDryRun(string $output): string
+    {
+        $output = preg_replace('/\x1b\[[0-9;]*m/', '', $output);
+        if (preg_match_all('/^Lock file operations: (\d+) installs?, (\d+) updates?, (\d+) removals?\s*$/m', $output, $summary, PREG_SET_ORDER) !== 1) {
+            throw new \RuntimeException('Unrecognized lock operation summary');
+        }
+        $counts = [0,0,0];
+        $changes = [];
+        $section = preg_split('/^Package operations:|^Installing dependencies|^Writing lock file/m', $output, 2)[0];
+        $section = substr($section, strpos($section, $summary[0][0]));
+        foreach (preg_split('/\R/', $section) as $line) {
+            if (!preg_match('~^\s*-\s+(Locking|Upgrading|Downgrading|Removing)\s+([a-z0-9_.-]+/[a-z0-9_.-]+)\s+\(([^()]+)\)\s*$~D', $line, $m)) continue;
+            // Package installation summaries can repeat update/remove lines; only parse the lock section below.
+            if (isset($changes[$m[2]])) throw new \RuntimeException('Duplicate package operation');
+            $versions = explode(' => ', $m[3]);
+            $change = match ($m[1]) {
+                'Locking' => count($versions)===1 ? [null,$versions[0],0] : null,
+                'Removing' => count($versions)===1 ? [$versions[0],null,2] : null,
+                default => count($versions)===2 ? [$versions[0],$versions[1],1] : null,
+            };
+            if ($change === null) throw new \RuntimeException('Unrecognized version transition');
+            $counts[$change[2]]++;
+            $changes[$m[2]]=['before'=>$change[0],'after'=>$change[1]];
+        }
+        if ($counts !== array_map('intval',array_slice($summary[0],1))) throw new \RuntimeException('Incomplete lock operation plan');
+        return self::fingerprint($changes);
+    }
+
     public static function assertMatches(string $expected, array $before, array $after): void
     {
         if (!hash_equals($expected, self::fingerprint(RemediationSnapshot::changes($before,$after)))) {
