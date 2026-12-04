@@ -1155,3 +1155,10 @@ These are isolated component and solver results, not full worker or Livewire acc
 Operator integration testing on 2026-12-04 used a separate disposable Laravel 13.45.0 application, PHP 8.4.28, SQLite database queue/cache and Auditor revision 69361b6. Operation 15d7d6a3-2d2d-48f5-a70f-433599a2dbd7 completed naturally in 27.886 seconds. Twig v3.31.0 was upgraded to v3.31.1; advisory counts were 7 before, 0 after and 7 after restoration. PHPUnit baseline passed (459 ms), post-update verification deliberately failed (215 ms, exit 1), and recovery passed (232 ms). Both original manifest checksums matched, all 18 platform requirements passed, independent application verification passed, queue and failed-job counts were zero, and history status was rolled_back. Maintenance mode and the pending recovery marker were retained.
 
 INT-14D/E passed. Independent recovery finalization and clean-state follow-up remain pending. The restored vulnerable fixture must stay offline. This test used CLI submission, not the Livewire dashboard, and does not establish production or MySQL acceptance.
+
+
+### INT-14G — Successful remediation after automatic restoration
+
+Operator output on 2026-12-04 confirms operation 605cefed-4b75-4603-b6f5-f187c1179399 completed in 14.661 seconds (worker reported 60 MB). Twig v3.31.0 upgraded to v3.31.1, advisory count 7 to 0, baseline PHPUnit passed (227 ms), post-update PHPUnit passed (238 ms), and independent verification passed (525 ms). Composer validation and all 18 platform requirements passed. Both history records (rolled_back and completed) and both private backup directories remain present. Queue and failed-job counts are zero, pending recovery marker is absent, and maintenance mode remains active.
+
+INT-14G passed. The second successful operation establishes that the earlier pending marker no longer blocks remediation; the independent INT-14F inspection/finalization JSON has not yet been supplied for direct review. Preserve that evidence before declaring all INT-14 stages fully documented. CLI submission on SQLite does not establish Livewire, MySQL or production acceptance.
