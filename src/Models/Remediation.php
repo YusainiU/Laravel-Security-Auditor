@@ -17,11 +17,11 @@ final class Remediation extends Model
         $lock = \Illuminate\Support\Facades\Cache::lock('security-auditor:submission', 60);
         if (!$lock->get()) throw new \RuntimeException('Another submission is in progress');
         try {
-            if (self::query()->whereIn('status',['queued','running','interrupted','recovery_failed'])->exists()) {
+            if (self::query()->whereIn('status',['queued','running','interrupted','recovery_failed','recovered'])->exists()) {
                 throw new \RuntimeException('An active or unresolved operation already exists');
             }
             $record = new self();
-        $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>$scanner, 'status'=>'queued', 'source_backup_id'=>$source])->saveOrFail();
+            $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>$scanner, 'status'=>'queued', 'source_backup_id'=>$source])->saveOrFail();
         } finally { $lock->release(); }
     }
 
