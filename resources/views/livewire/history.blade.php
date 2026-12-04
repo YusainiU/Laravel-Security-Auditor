@@ -15,8 +15,11 @@
 <p><a href="{{ route('security-auditor.backups') }}">Backup Management</a></p>
 <h1>Remediation History</h1>
 <p>Read-only background Composer remediation records. Counts exclude abandoned packages.</p>
+@if ($counts->get('interrupted',0)+$counts->get('recovery_failed',0)+$counts->get('recovered',0)>0 || file_exists(storage_path('app/security-auditor/live-recovery/pending.json')) || is_link(storage_path('app/security-auditor/live-recovery/pending.json')))
+<div class="panel" role="alert"><strong>Unresolved recovery evidence</strong><p>Keep affected applications offline and workers stopped until independent recovery and operator review are complete. Do not retry remediation or delete recovery evidence.</p></div>
+@endif
 <div class="cards">
-@foreach (['Total'=>$counts->sum(),'Completed'=>$counts->get('completed',0),'Rolled back'=>$counts->get('rolled_back',0),'Recovery failed'=>$counts->get('recovery_failed',0),'Queued / running'=>$counts->get('queued',0)+$counts->get('running',0)] as $label=>$count)
+@foreach (['Total'=>$counts->sum(),'Completed'=>$counts->get('completed',0),'Recovered'=>$counts->get('recovered',0),'Reconciled'=>$counts->get('reconciled',0),'Rolled back'=>$counts->get('rolled_back',0),'Recovery failed'=>$counts->get('recovery_failed',0),'Queued / running'=>$counts->get('queued',0)+$counts->get('running',0)] as $label=>$count)
 <div class="panel">{{ $label }}<h2>{{ $count }}</h2></div>
 @endforeach
 </div>
@@ -50,15 +53,26 @@ Page {{ $records->currentPage() }} of {{ $records->lastPage() }}
 <section class="panel" aria-label="Remediation details">
 <h2>Remediation details</h2><button type="button" wire:click="closeRecord">Close</button>
 <dl>
-@foreach (['Job ID'=>$selected->id,'User ID'=>$selected->user_id,'Scanner'=>$selected->scanner,'Status'=>$selected->status,'Message'=>$selected->message,'Started'=>$selected->started_at,'Finished'=>$selected->finished_at,'Before'=>$selected->before_count,'After attempted update'=>$selected->after_count,'Source backup ID'=>$selected->source_backup_id,'Backup ID'=>$selected->backup_id] as $label=>$value)
+@foreach (['Job ID'=>$selected->id,'User ID'=>$selected->user_id,'Scanner'=>$selected->scanner,'Status'=>$selected->status,'Message'=>$selected->message,'Started'=>$selected->started_at,'Finished'=>$selected->finished_at,'Before'=>$selected->before_count,'After attempted update'=>$selected->after_count,'Recovery audit count'=>$selected->recovery_count,'Source backup ID'=>$selected->source_backup_id,'Backup ID'=>$selected->backup_id] as $label=>$value)
 <dt><strong>{{ $label }}</strong></dt><dd>{{ $value ?? 'Unavailable' }}</dd>
 @endforeach
 </dl>
 <h3>Application verification</h3>
 @php($verification = $selected->verification ?? [])
-@foreach (['Baseline'=>$verification['baseline'] ?? [], 'After'=>$verification['after'] ?? (isset($verification['status']) ? $verification : [])] as $label=>$test)
+@foreach (['Baseline'=>$verification['baseline'] ?? [], 'Recovery'=>$verification['recovery'] ?? [], 'After'=>$verification['after'] ?? (isset($verification['status']) ? $verification : [])] as $label=>$test)
 <p>{{ $label }}: {{ $test['status'] ?? 'Not recorded' }} · Exit: {{ $test['exit_code'] ?? '—' }} · Duration: {{ $test['duration_ms'] ?? '—' }} ms</p>
 @endforeach
+@if (isset($verification['reconciliation']))
+<h3>Recovery reconciliation</h3>
+@php($review = $verification['reconciliation'])
+<dl>
+@foreach (['Snapshot'=>$review['snapshot'] ?? null,'Verified at'=>$review['verified_at'] ?? null,'Previous status'=>$review['previous_status'] ?? null,'Queue cleaned at'=>$review['queue_cleaned_at'] ?? null,'Removed job ID'=>$review['removed_job']['id'] ?? null,'Review finished at'=>$review['review_finished_at'] ?? null] as $label=>$value)
+<dt><strong>{{ $label }}</strong></dt><dd>{{ $value ?? 'Not recorded' }}</dd>
+@endforeach
+</dl>
+<p>Queue cleanup: {{ ($review['queue_cleanup_pending'] ?? null) === false ? 'Recorded complete' : 'Pending or unknown' }}.</p>
+<p>Reconciliation is not authorization to return the application to service.</p>
+@endif
 <h3>Attempted locked package changes</h3>
 <p>These changes may have been rolled back. They do not prove the currently installed versions.</p>
 <div class="scroll"><table><thead><tr><th>Package</th><th>Before</th><th>After</th></tr></thead><tbody>
