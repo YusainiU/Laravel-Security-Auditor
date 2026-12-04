@@ -27,6 +27,21 @@ final class RecoveryReconcileCommand extends Command
                 || !in_array($record->status, ['running','interrupted','rolled_back','recovery_failed','completed','recovered'], true)) {
                 throw new \RuntimeException('Operation history does not match recoverable evidence');
             }
+            $connection = config('security-auditor.remediation.connection','database');
+            $queueConfig = config('queue.connections.'.$connection, []);
+            $queueEvidence = ['status'=>'unsupported_queue_driver'];
+            if (($queueConfig['driver'] ?? null) === 'database') {
+                $db = \Illuminate\Support\Facades\DB::connection($queueConfig['connection'] ?? null);
+                $table = $queueConfig['table'] ?? 'jobs';
+                $matches = [];
+                foreach ($db->table($table)->where('queue','security-remediation')->cursor() as $row) {
+                    if (\Simplydigital\SecurityAuditor\Reporting\AbandonedDatabaseJob::matches($row,$id,$record->scanner)) {
+                        $matches[] = ['id'=>$row->id,'attempts'=>$row->attempts,'reserved_at'=>$row->reserved_at,
+                            'payload_sha256'=>hash('sha256',$row->payload)];
+                    }
+                }
+                $queueEvidence = ['status'=>count($matches)===1?'unique_match':'no_unique_match','matches'=>$matches];
+            }
             $recorded = false;
             if ($this->option('record-recovery') && $record->status !== 'recovered') {
                 if (!app()->environment(['local','testing'])) {
@@ -58,6 +73,7 @@ final class RecoveryReconcileCommand extends Command
             }
             $this->line(json_encode([
                 'evidence'=>$evidence,
+                'queue_evidence'=>$queueEvidence,
                 'history'=>['id'=>$id,'status'=>$record->status,'scanner'=>$record->scanner,
                     'backup_id'=>$record->backup_id,'finished_at'=>$record->finished_at],
                 'mode'=>$recorded?'history_recorded':'inspection_only',
