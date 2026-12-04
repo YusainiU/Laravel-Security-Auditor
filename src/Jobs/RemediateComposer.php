@@ -83,7 +83,9 @@ final class RemediateComposer implements ShouldQueue
             Remediation::record($this->id, ['before_count'=>RemediationSnapshot::count($result)]);
             if ($result['code'] === 2) throw new \RuntimeException('Audit incomplete');
             $before = RemediationSnapshot::versions(base_path('composer.lock'));
+            $auditorEntry = \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::entry(base_path('composer.lock'));
             $packages = array_values(array_filter(array_keys($result['findings']), fn ($p) => is_string($p) && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $p)));
+            if (in_array(\Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::PACKAGE, $packages, true)) throw new \RuntimeException('Auditor requires separate deployment');
             if (!$packages) { $finish('no_action', 'No actionable advisories.'); return; }
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
@@ -138,7 +140,10 @@ final class RemediateComposer implements ShouldQueue
             }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
-            $run($update);
+            $run([...$update, '--no-install']);
+            \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
+            $run([...$args, 'install', '--no-interaction']);
+            \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
             ComposerInstallMode::assertPreserved(base_path(),$devMode);
             $status('Verifying updated dependencies');
             $after = $scanner->scan('composer', base_path());
