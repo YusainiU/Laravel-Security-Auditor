@@ -1087,3 +1087,14 @@ A disposable Laravel integration application was tested on 2026-12-04 by termina
 **Important:** Independent filesystem finalization does not currently reconcile the database operation history, reserved queue jobs or cache locks. Keep the application offline and dedicated workers stopped until these have been reviewed. Do not retry an abandoned job, flush the cache, delete the deployment lock file, or manually remove the recovery marker. Preserve the recovery transaction and safety backup. A reserved job may become eligible for retry after its configured retry interval. Production remediation remains disabled pending acceptance.
 
 The `live_changed` result describes dependency moves performed by the current recovery invocation, not historical changes or marker removal. Older recovery bundles may report true during verification-only finalization.
+
+
+### Recovery reconciliation inspection (v0.3 development)
+
+After independent filesystem finalization, while the application remains in file maintenance mode and all competing processes are stopped, run:
+
+```bash
+php artisan security:recovery-reconcile <operation-uuid> --confirm-quiesced
+```
+
+Run as the non-root recovery workspace owner. The command takes the deployment lock and checks the retained transaction journal, application identity, safety backup, restored component identities and matching operation history. It refuses unresolved markers or changed evidence. This is inspection only: it does not change history, remove reserved jobs, release cache locks or authorize returning to service. Journal evidence is local and not cryptographically authenticated. Preserve it and do not restart the worker. Updating dependencies before inspection may invalidate restored component identities; do not update a recovered application merely to install this command without preserving its evidence first.
