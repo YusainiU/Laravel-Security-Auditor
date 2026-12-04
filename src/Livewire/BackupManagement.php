@@ -179,12 +179,14 @@ final class BackupManagement extends Component
             \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::versions(base_path('composer.lock')),
             \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::versions($root.'/'.$id.'/composer.lock')
         );
-        $this->preview = ['id'=>$id,'fingerprint'=>$fingerprint,'digests'=>array_column($row['files'],'sha256'),'changes'=>$changes];
+        $this->preview = ['id'=>$id,'fingerprint'=>$fingerprint,'digests'=>array_column($row['files'],'sha256'),'changes'=>$changes,'user'=>(string)auth()->id(),'expires'=>time()+300];
     }
 
     public function applyRollback(): void {
         $this->authorizeRollback();
-        abort_unless($this->preview,422);
+        abort_unless($this->preview && ($this->preview['user'] ?? null) === (string)auth()->id()
+            && ($this->preview['expires'] ?? 0) >= time()
+            && ($this->preview['fingerprint'] ?? null) === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(),422,'Run a fresh rollback preview.');
         $connection = config('security-auditor.remediation.connection','database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'),['database','redis'],true) && (int)config('queue.connections.'.$connection.'.retry_after') > 1900,422);
         $id = (string) \Illuminate\Support\Str::uuid();
