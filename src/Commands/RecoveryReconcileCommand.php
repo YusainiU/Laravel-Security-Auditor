@@ -22,9 +22,8 @@ final class RecoveryReconcileCommand extends Command
             if (!$lock->acquire(DeploymentLock::path())) {
                 throw new \RuntimeException('Deployment lock occupied');
             }
-            if ((int)(bool)$this->option('record-recovery') + (int)($this->option('remove-job') !== null) + (int)(bool)$this->option('finish-review') > 1) {
-                throw new \RuntimeException('Choose only one reconciliation mutation per invocation');
-            }
+            \Simplydigital\SecurityAuditor\Reporting\RecoveryFinalReview::assertSingleMutation(
+                (bool)$this->option('record-recovery'), $this->option('remove-job') !== null, (bool)$this->option('finish-review'));
             $stage = 'evidence inspection';
             $id = (string)$this->argument('id');
             $evidence = (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
@@ -103,26 +102,13 @@ final class RecoveryReconcileCommand extends Command
                 }
                 $stage = 'cache lock review';
                 $auditLock = \Illuminate\Support\Facades\Cache::lock('security-auditor:web-audit', 300);
-                if (!$auditLock->get()) {
-                    throw new \RuntimeException('Audit lock remains occupied; wait for expiry and review processes');
-                }
-                $auditLockAcquired = true;
-                try {
+                \Simplydigital\SecurityAuditor\Reporting\RecoveryFinalReview::run($db,$table,$id,$auditLock, function () use ($id): void {
                     (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
-                    if (!app()->isDownForMaintenance() || $db->table($table)->where('queue','security-remediation')->exists()) {
-                        throw new \RuntimeException('Maintenance mode and empty dedicated queue required');
-                    }
-                    $history = $record->verification;
-                    $history['reconciliation']['review_finished_at'] = gmdate('c');
-                    $finished = Remediation::query()->whereKey($id)->where('status','recovered')
-                        ->where('backup_id',$id)->update([
-                            'status'=>'reconciled',
-                            'verification'=>json_encode($history, JSON_THROW_ON_ERROR),
-                            'message'=>'Recovery history and queue reconciled. Operator must review application before returning to service.',
-                        ]) === 1;
-                    if (!$finished) throw new \RuntimeException('Recovery history changed');
-                    $record->refresh();
-                } finally { $auditLock->release(); }
+                    if (!app()->isDownForMaintenance()) throw new \RuntimeException('Maintenance mode lost');
+                });
+                $auditLockAcquired = true;
+                $finished = true;
+                $record->refresh();
             }
             $this->line(json_encode([
                 'evidence'=>$evidence,
