@@ -11,6 +11,7 @@ $classes = [
     'Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore'=>'Reporting/LiveDependencyRestore.php',
     'Simplydigital\SecurityAuditor\Reporting\FinalizedRecoveryEvidence'=>'Reporting/FinalizedRecoveryEvidence.php',
     'Simplydigital\SecurityAuditor\Reporting\AbandonedDatabaseJob'=>'Reporting/AbandonedDatabaseJob.php',
+    'Simplydigital\SecurityAuditor\Reporting\RecoveryQueueCleanup'=>'Reporting/RecoveryQueueCleanup.php',
     'Simplydigital\SecurityAuditor\Commands\RecoveryReconcileCommand'=>'Commands/RecoveryReconcileCommand.php',
 ];
 spl_autoload_register(static function ($class) use ($classes,$source): void {
