@@ -1125,3 +1125,12 @@ php tests/resolution-plan-smoke.php
 ```
 
 The experimental `bin/reconcile-external.php` launcher is intended to use a trusted separate source checkout with an existing recovered Laravel application. Do not update the recovered application's vendor directory or run the launcher against retained evidence until bootstrap compatibility is tested on a disposable fixture. Transactional queue cleanup and actual Laravel payload compatibility remain acceptance requirements. Production execution remains disabled.
+
+
+### Recovery acceptance evidence — 2026-12-04
+
+Local disposable Legal Desk Assistance application, PHP 8.4.28. INT-12 demonstrated abrupt rollback worker termination and independent restoration of Twig v3.31.1. INT-13A–D demonstrated external inspection, recovery history recording, exact abandoned database job removal and final reconciliation. The original manifest hashes remained unchanged; baseline and recovery PHPUnit verification passed (6924 and 6610 ms), Composer audit reported zero advisories, platform requirements passed, and the dedicated queue was empty. Incorrect job ID was refused. The application remained in maintenance mode. Host Composer validation retained its existing @dev warning.
+
+These results apply to the tested revision, not subsequent changes. Production mutation remains disabled. Forced history persistence failure, occupied cache lock refusal and repeated requests still require isolated acceptance tests. Never recreate the abandoned job in the retained application to test these cases.
+
+Use one mutation option per invocation. The report's temporary_audit_lock_acquired field distinguishes acquisition of the review lock from persistent cache data changes. Errors identify the failed stage and exception class without printing raw database bindings. A reconciled status is not authorization to bring the application online.
