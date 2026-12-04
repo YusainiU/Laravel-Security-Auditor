@@ -1134,3 +1134,10 @@ Local disposable Legal Desk Assistance application, PHP 8.4.28. INT-12 demonstra
 These results apply to the tested revision, not subsequent changes. Production mutation remains disabled. Forced history persistence failure, occupied cache lock refusal and repeated requests still require isolated acceptance tests. Never recreate the abandoned job in the retained application to test these cases.
 
 Use one mutation option per invocation. The report's temporary_audit_lock_acquired field distinguishes acquisition of the review lock from persistent cache data changes. Errors identify the failed stage and exception class without printing raw database bindings. A reconciled status is not authorization to bring the application online.
+
+
+### Stage A isolated recovery regression acceptance
+
+At revision 2258647, operator testing reported 91 PHP syntax checks, 22 smoke tests and both integration suites passing, with zero failures and valid Composer configuration. The transaction suite exercises the actual queue cleanup component with an injected SQLite update failure, Eloquent save refusal, competing job, successful cleanup and repeated cleanup refusal. The final review suite exercises the actual review component with an occupied array-cache lock, ownership preservation, verification callback failure, nonempty queue, successful review, repeated review and all mutation option combinations.
+
+Run from the standalone Auditor checkout, supplying a trusted Laravel installation's vendor/autoload.php as the sole argument to each of tests/recovery-transaction-integration.php and tests/recovery-final-review-integration.php. Neither fixture boots the host application or uses its configured database. The final review fixture substitutes a verification callback for filesystem verification. These results do not establish MySQL transaction semantics, cross-process cache locking or end-to-end compatibility of the revised external launcher. Preserve the reconciled host and its evidence. Production mutation remains disabled.
