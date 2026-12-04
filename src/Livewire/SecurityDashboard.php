@@ -25,6 +25,8 @@ final class SecurityDashboard extends Component
     public ?string $previewScope = null;
     #[\Livewire\Attributes\Locked]
     public ?string $resolutionPlan = null;
+    #[\Livewire\Attributes\Locked]
+    public ?string $previewNonce = null;
     public string $search = '';
     public string $severity = 'all';
 
@@ -52,6 +54,7 @@ final class SecurityDashboard extends Component
             $this->results = [];
             $this->preview = [];
             $this->previewFingerprint = null;
+            $this->previewNonce = null;
             foreach ($scanner === 'all' ? ['php', 'composer', 'npm'] : [$scanner] as $name) {
                 if ($name === 'php') {
                     $this->results[$name] = ['status' => 'incomplete', 'findings' => ['Web PHP: '.PHP_VERSION, 'Runtime CVE status not verified.']];
@@ -78,6 +81,7 @@ final class SecurityDashboard extends Component
         try {
             $this->preview = [];
             $this->previewFingerprint = null;
+            $this->previewNonce = null;
             $initialFingerprint = $scanner === 'composer' ? \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() : null;
             $result = app(DependencyScanner::class)->scan($scanner, base_path());
             $this->results[$scanner] = $result;
@@ -104,6 +108,9 @@ final class SecurityDashboard extends Component
             foreach ($defaults as $key => $default) {
                 $env[$key] = config('security-auditor.environment.'.$key) ?: $default;
             }
+            if ($scanner === 'composer') {
+                $env['COMPOSER_NO_DEV'] = \Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode::detect(base_path()) ? '0' : '1';
+            }
             $args = $scanner === 'composer'
                 ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction', '--dry-run']
                 : [$binary, 'audit', 'fix', '--ignore-scripts', '--dry-run', '--json'];
@@ -124,6 +131,12 @@ final class SecurityDashboard extends Component
                 $this->previewScope = \Simplydigital\SecurityAuditor\Reporting\PreviewScope::fingerprint($result['findings']);
                 $this->previewExpiresAt = time()+300;
                 $this->previewUser = (string)auth()->id();
+                $this->previewNonce = bin2hex(random_bytes(32));
+                if (!Cache::put('security-auditor:preview:'.$this->previewNonce, hash('sha256', json_encode([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt], JSON_THROW_ON_ERROR)), 300)) {
+                    $this->previewFingerprint = null;
+                    $this->previewNonce = null;
+                    throw new \RuntimeException('Preview persistence failed');
+                }
             }
             $this->preview = [
                 'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
@@ -144,6 +157,16 @@ final class SecurityDashboard extends Component
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
         abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->resolutionPlan && $this->previewScope && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
+        abort_unless(is_string($this->previewNonce) && preg_match('/^[a-f0-9]{64}$/D',$this->previewNonce),422,'Run a fresh preview.');
+        $previewKey = 'security-auditor:preview:'.$this->previewNonce;
+        $previewLock = Cache::lock($previewKey.':consume',60);
+        abort_unless($previewLock->get(),422,'Preview submission already in progress.');
+        try {
+            $expected = hash('sha256',json_encode([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt],JSON_THROW_ON_ERROR));
+            $stored = Cache::get($previewKey);
+            abort_unless(is_string($stored) && hash_equals($stored,$expected),422,'Preview expired or already used.');
+            abort_unless(Cache::forget($previewKey),422,'Cannot consume preview.');
+        } finally { $previewLock->release(); }
         $id = (string) \Illuminate\Support\Str::uuid();
         try {
             \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
@@ -155,6 +178,7 @@ final class SecurityDashboard extends Component
         Cache::put('security-auditor:job:'.$id, 'Queued; waiting for dedicated worker.', 86400);
         $job = new \Simplydigital\SecurityAuditor\Jobs\RemediateComposer($id, (string) auth()->id(), $this->previewFingerprint, $this->previewScope, $this->resolutionPlan);
         $this->previewFingerprint = null;
+            $this->previewNonce = null;
         try {
             \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
         } catch (\Throwable $e) {
