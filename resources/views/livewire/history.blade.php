@@ -66,7 +66,7 @@ Page {{ $records->currentPage() }} of {{ $records->lastPage() }}
 <h3>Recovery reconciliation</h3>
 @php($review = $verification['reconciliation'])
 <dl>
-@foreach (['Snapshot'=>$review['snapshot'] ?? null,'Verified at'=>$review['verified_at'] ?? null,'Previous status'=>$review['previous_status'] ?? null,'Queue cleaned at'=>$review['queue_cleaned_at'] ?? null,'Removed job ID'=>$review['removed_job']['id'] ?? null,'Review finished at'=>$review['review_finished_at'] ?? null] as $label=>$value)
+@foreach (['Snapshot'=>$review['snapshot'] ?? null,'Verified at'=>$review['verified_at'] ?? null,'Previous status'=>$review['previous_status'] ?? null,'Queue cleaned at'=>$review['queue_cleaned_at'] ?? null,'Removed job ID'=>$review['removed_job']['id'] ?? null,'Removed job attempts'=>$review['removed_job']['attempts'] ?? null,'Removed payload SHA-256'=>$review['removed_job']['payload_sha256'] ?? null,'Review finished at'=>$review['review_finished_at'] ?? null] as $label=>$value)
 <dt><strong>{{ $label }}</strong></dt><dd>{{ $value ?? 'Not recorded' }}</dd>
 @endforeach
 </dl>
