@@ -74,6 +74,8 @@ final class RollbackComposer implements ShouldQueue
                 $p = new Process([$binary,'--no-plugins','--no-scripts',...$args],base_path(),$composerEnvironment,null,300);
                 $p->disableOutput(); $p->mustRun();
             };
+            $auditorEntry = \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::entry(base_path('composer.lock'));
+            \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, $root.'/'.$this->source.'/composer.lock');
             $stage = 'safety backup';
             $before = RemediationSnapshot::versions(base_path('composer.lock'));
             $audit = $scanner->scan('composer',base_path());
@@ -113,6 +115,7 @@ final class RollbackComposer implements ShouldQueue
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             ManifestRestore::write(base_path(),$target);
+            \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
             $stage = 'dependency install';
             $run(['install','--no-interaction']);
                 ComposerInstallMode::assertPreserved(base_path(),$devMode);
