@@ -18,7 +18,7 @@ final class RemediateComposer implements ShouldQueue
     public int $timeout = 1800;
     public bool $failOnTimeout = true;
 
-    public function __construct(public string $id, public string $userId, public string $fingerprint, public ?string $previewScope = null) {}
+    public function __construct(public string $id, public string $userId, public string $fingerprint, public ?string $previewScope = null, public ?string $resolutionPlan = null) {}
 
     public static function fingerprint(): string
     {
@@ -139,9 +139,11 @@ final class RemediateComposer implements ShouldQueue
             if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
                 throw new \RuntimeException('Manifests changed before mutation');
             }
+            if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run([...$update, '--no-install']);
+            \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::assertMatches($this->resolutionPlan, $before, RemediationSnapshot::versions(base_path('composer.lock')));
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
             $run([...$args, 'install', '--no-interaction']);
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
