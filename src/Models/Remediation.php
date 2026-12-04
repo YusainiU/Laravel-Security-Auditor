@@ -13,8 +13,16 @@ final class Remediation extends Model
 
     public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null): void
     {
-        $record = new self();
+        // Serialize cooperating submissions across remediation and rollback.
+        $lock = \Illuminate\Support\Facades\Cache::lock('security-auditor:submission', 60);
+        if (!$lock->get()) throw new \RuntimeException('Another submission is in progress');
+        try {
+            if (self::query()->whereIn('status',['queued','running','interrupted','recovery_failed'])->exists()) {
+                throw new \RuntimeException('An active or unresolved operation already exists');
+            }
+            $record = new self();
         $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>$scanner, 'status'=>'queued', 'source_backup_id'=>$source])->saveOrFail();
+        } finally { $lock->release(); }
     }
 
     public static function claim(string $id, string $userId): bool
