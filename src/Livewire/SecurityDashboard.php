@@ -131,18 +131,15 @@ final class SecurityDashboard extends Component
                 $this->previewScope = \Simplydigital\SecurityAuditor\Reporting\PreviewScope::fingerprint($result['findings']);
                 $this->previewExpiresAt = time()+300;
                 $this->previewUser = (string)auth()->id();
-                $this->previewNonce = bin2hex(random_bytes(32));
-                if (!Cache::put('security-auditor:preview:'.$this->previewNonce, hash('sha256', json_encode([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt], JSON_THROW_ON_ERROR)), 300)) {
-                    $this->previewFingerprint = null;
-                    $this->previewNonce = null;
-                    throw new \RuntimeException('Preview persistence failed');
-                }
+                $this->previewNonce = (new \Simplydigital\SecurityAuditor\Reporting\PreviewApproval(Cache::store()))->issue([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt]);
             }
             $this->preview = [
                 'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
                 'output' => $operations ? implode("\n", array_slice(array_unique($operations), 0, 200)) : 'No recognized package operations to display. Use the terminal preview for full solver output.',
             ];
         } catch (\Throwable $e) {
+            $this->previewFingerprint = null;
+            $this->previewNonce = null;
             $this->preview = ['status' => 'Preview failed.', 'output' => 'Run the terminal preview for diagnostics.'];
         } finally {
             $lock->release();
@@ -157,16 +154,11 @@ final class SecurityDashboard extends Component
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
         abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->resolutionPlan && $this->previewScope && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
-        abort_unless(is_string($this->previewNonce) && preg_match('/^[a-f0-9]{64}$/D',$this->previewNonce),422,'Run a fresh preview.');
-        $previewKey = 'security-auditor:preview:'.$this->previewNonce;
-        $previewLock = Cache::lock($previewKey.':consume',60);
-        abort_unless($previewLock->get(),422,'Preview submission already in progress.');
         try {
-            $expected = hash('sha256',json_encode([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt],JSON_THROW_ON_ERROR));
-            $stored = Cache::get($previewKey);
-            abort_unless(is_string($stored) && hash_equals($stored,$expected),422,'Preview expired or already used.');
-            abort_unless(Cache::forget($previewKey),422,'Cannot consume preview.');
-        } finally { $previewLock->release(); }
+            (new \Simplydigital\SecurityAuditor\Reporting\PreviewApproval(Cache::store()))->consume($this->previewNonce,[$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt],(string)auth()->id(),\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint());
+        } catch (\Throwable) {
+            abort(422,'Preview unavailable, changed or already used. Run a fresh preview.');
+        }
         $id = (string) \Illuminate\Support\Str::uuid();
         try {
             \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
