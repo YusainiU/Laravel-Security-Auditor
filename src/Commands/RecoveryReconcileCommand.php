@@ -13,6 +13,8 @@ final class RecoveryReconcileCommand extends Command
     public function handle(): int
     {
         $lock = new DeploymentLock();
+        $auditLockAcquired = false;
+        $stage = 'preflight';
         try {
             if (!$this->option('confirm-quiesced') || !app()->isDownForMaintenance()) {
                 throw new \RuntimeException('Maintenance mode and explicit process quiescence confirmation required');
@@ -20,6 +22,10 @@ final class RecoveryReconcileCommand extends Command
             if (!$lock->acquire(DeploymentLock::path())) {
                 throw new \RuntimeException('Deployment lock occupied');
             }
+            if ((int)(bool)$this->option('record-recovery') + (int)($this->option('remove-job') !== null) + (int)(bool)$this->option('finish-review') > 1) {
+                throw new \RuntimeException('Choose only one reconciliation mutation per invocation');
+            }
+            $stage = 'evidence inspection';
             $id = (string)$this->argument('id');
             $evidence = (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
             $record = Remediation::query()->whereKey($id)->firstOrFail();
@@ -49,6 +55,7 @@ final class RecoveryReconcileCommand extends Command
                 if (!app()->environment(['local','testing'])) {
                     throw new \RuntimeException('Recovery history recording is restricted to non-production acceptance testing');
                 }
+                $stage = 'history verification';
                 $verification = new \Simplydigital\SecurityAuditor\Reporting\ApplicationVerification();
                 $verification->preflight();
                 $test = $verification->run();
@@ -82,6 +89,7 @@ final class RecoveryReconcileCommand extends Command
                 }
                 (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
                 if (!app()->isDownForMaintenance()) throw new \RuntimeException('Maintenance mode lost');
+                $stage = 'queue transaction';
                 $db->transaction(function () use ($db,$table,$matches,$record,$id): void {
                     $expected = $matches[0];
                     $current = Remediation::query()->whereKey($id)->lockForUpdate()->firstOrFail();
@@ -110,8 +118,10 @@ final class RecoveryReconcileCommand extends Command
                     $history['reconciliation']['queue_cleanup_pending'] = false;
                     $history['reconciliation']['removed_job'] = $expected;
                     $history['reconciliation']['queue_cleaned_at'] = gmdate('c');
-                    $current->forceFill(['verification'=>$history,
-                        'message'=>'Restored snapshot verified and abandoned job removed. Cache review pending; keep offline.'])->saveOrFail();
+                    if (!$current->forceFill(['verification'=>$history,
+                        'message'=>'Restored snapshot verified and abandoned job removed. Cache review pending; keep offline.'])->saveOrFail()) {
+                        throw new \RuntimeException('Recovery history persistence refused');
+                    }
                 });
                 $removed = true;
                 $record->refresh();
@@ -123,10 +133,12 @@ final class RecoveryReconcileCommand extends Command
                     || $db !== $record->getConnection()) {
                     throw new \RuntimeException('Verified database queue cleanup required');
                 }
+                $stage = 'cache lock review';
                 $auditLock = \Illuminate\Support\Facades\Cache::lock('security-auditor:web-audit', 300);
                 if (!$auditLock->get()) {
                     throw new \RuntimeException('Audit lock remains occupied; wait for expiry and review processes');
                 }
+                $auditLockAcquired = true;
                 try {
                     (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
                     if (!app()->isDownForMaintenance() || $db->table($table)->where('queue','security-remediation')->exists()) {
@@ -153,12 +165,13 @@ final class RecoveryReconcileCommand extends Command
                 'queue_changed'=>$removed,
                 'history_changed'=>$recorded || $removed || $finished,
                 'cache_changed'=>false,
+                'temporary_audit_lock_acquired'=>$auditLockAcquired,
             ], JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
             $this->warn('Keep workers stopped until operator review is complete. Existing cache locks are never forcibly released.');
             return 0;
         } catch (\Throwable $e) {
-            report($e);
-            $this->error('Recovery reconciliation inspection refused. Review application logs and retained evidence.');
+            // Do not log raw database exceptions: SQL bindings may contain queue payloads.
+            $this->error('Recovery reconciliation refused at '.$stage.'. Exception type: '.get_class($e).'. Review retained evidence.');
             return 1;
         } finally {
             $lock->release();
