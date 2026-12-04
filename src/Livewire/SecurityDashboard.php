@@ -21,6 +21,8 @@ final class SecurityDashboard extends Component
     public ?int $previewExpiresAt = null;
     #[\Livewire\Attributes\Locked]
     public ?string $previewUser = null;
+    #[\Livewire\Attributes\Locked]
+    public ?string $previewScope = null;
     public string $search = '';
     public string $severity = 'all';
 
@@ -116,6 +118,7 @@ final class SecurityDashboard extends Component
             if ($scanner === 'composer' && $process->isSuccessful()
                 && $initialFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint()) {
                 $this->previewFingerprint = $initialFingerprint;
+                $this->previewScope = \Simplydigital\SecurityAuditor\Reporting\PreviewScope::fingerprint($result['findings']);
                 $this->previewExpiresAt = time()+300;
                 $this->previewUser = (string)auth()->id();
             }
@@ -137,7 +140,7 @@ final class SecurityDashboard extends Component
         $connection = config('security-auditor.remediation.connection', 'database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
-        abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
+        abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->previewScope && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
         $id = (string) \Illuminate\Support\Str::uuid();
         try {
             \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
@@ -147,7 +150,7 @@ final class SecurityDashboard extends Component
         }
         $this->remediationId = $id;
         Cache::put('security-auditor:job:'.$id, 'Queued; waiting for dedicated worker.', 86400);
-        $job = new \Simplydigital\SecurityAuditor\Jobs\RemediateComposer($id, (string) auth()->id(), $this->previewFingerprint);
+        $job = new \Simplydigital\SecurityAuditor\Jobs\RemediateComposer($id, (string) auth()->id(), $this->previewFingerprint, $this->previewScope);
         $this->previewFingerprint = null;
         try {
             \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
