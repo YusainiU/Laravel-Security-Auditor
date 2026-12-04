@@ -1078,3 +1078,12 @@ On an explicitly isolated local/testing host, the PHPUnit/Pest subprocess uses `
 ### Non-interactive Composer authentication (v0.3.0)
 
 Composer subprocesses using the shared environment policy disable Git terminal prompts and use OpenSSH BatchMode with askpass disabled. Configure credentials for the actual web or worker account before running a preview or remediation. An SSH agent must be accessible to that process; HTTPS credentials may be configured through Composer authentication. Custom GIT_SSH_COMMAND overrides are replaced by the package policy. Do not remove key passphrases or store them in Laravel environment files. Authentication failure must be resolved before retrying; the policy does not supply credentials or guarantee that external credential helpers cannot prompt.
+
+
+### Interrupted worker recovery: integration evidence and current limitations
+
+A disposable Laravel integration application was tested on 2026-12-04 by terminating an isolated rollback worker and its PHPUnit child after dependency mutation. The independent recovery bundle verified the safety backup, restored the dependency snapshot, and finalized recovery after exact manifest checksum checks, a clean Composer audit, platform checks and successful application verification. File maintenance mode remained enabled throughout recovery. This demonstrates process interruption recovery, not power-loss durability or production acceptance.
+
+**Important:** Independent filesystem finalization does not currently reconcile the database operation history, reserved queue jobs or cache locks. Keep the application offline and dedicated workers stopped until these have been reviewed. Do not retry an abandoned job, flush the cache, delete the deployment lock file, or manually remove the recovery marker. Preserve the recovery transaction and safety backup. A reserved job may become eligible for retry after its configured retry interval. Production remediation remains disabled pending acceptance.
+
+The `live_changed` result describes dependency moves performed by the current recovery invocation, not historical changes or marker removal. Older recovery bundles may report true during verification-only finalization.
