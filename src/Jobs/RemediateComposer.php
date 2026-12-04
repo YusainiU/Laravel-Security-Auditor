@@ -167,6 +167,7 @@ final class RemediateComposer implements ShouldQueue
                 throw $clearError;
             }
         } catch (\Throwable $e) {
+            report($e);
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
                 // Never claim that no changes occurred without checking recovery evidence.
