@@ -97,7 +97,11 @@ final class RemediateComposer implements ShouldQueue
                 $p->mustRun();
             };
             $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
-            $run([...$update, '--dry-run']);
+            if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
+            $dryRun = new Process([...$update, '--dry-run'], base_path(), $composerEnvironment, null, 240);
+            $dryRun->mustRun();
+            $freshPlan = \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::fromDryRun($dryRun->getErrorOutput()."\n".$dryRun->getOutput());
+            if (!hash_equals($this->resolutionPlan, $freshPlan)) throw new \RuntimeException('Resolution preview changed');
             $status('Running baseline application verification');
             $baseline = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline]]);
@@ -170,7 +174,7 @@ final class RemediateComposer implements ShouldQueue
                 throw $clearError;
             }
         } catch (\Throwable $e) {
-            report($e);
+            // Avoid raw process exceptions containing environment or repository diagnostics.
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
                 // Never claim that no changes occurred without checking recovery evidence.
@@ -193,6 +197,11 @@ final class RemediateComposer implements ShouldQueue
                 $recovered = $verification->run();
                 if (!$verification::acceptable($recovered)) throw new \RuntimeException('Restored application verification failed');
                 $restore->restore(base_path(), $workspace, $backup, $marker, true);
+                $record = Remediation::query()->findOrFail($this->id);
+                $history = $record->verification ?? [];
+                $history['recovery'] = $recovered;
+                $recoveryAudit = $scanner->scan('composer', base_path());
+                Remediation::record($this->id, ['verification'=>$history,'recovery_count'=>RemediationSnapshot::count($recoveryAudit)]);
                 $finish('rolled_back', 'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
                 // Retain marker for independent operator review and finalization.
             } catch (\Throwable $restore) {
