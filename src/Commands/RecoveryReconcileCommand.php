@@ -7,7 +7,7 @@ use Simplydigital\SecurityAuditor\Reporting\{DeploymentLock, FinalizedRecoveryEv
 
 final class RecoveryReconcileCommand extends Command
 {
-    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only}';
+    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only} {--remove-job= : Remove the exact reserved database job after recording recovery}';
     protected $description = 'Inspect finalized recovery evidence and interrupted operation history and optionally record verified recovery history';
 
     public function handle(): int
@@ -24,7 +24,7 @@ final class RecoveryReconcileCommand extends Command
             $evidence = (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
             $record = Remediation::query()->whereKey($id)->firstOrFail();
             if ($record->backup_id !== $id || !in_array($record->scanner, ['composer','composer-rollback'], true)
-                || !in_array($record->status, ['running','interrupted','rolled_back','recovery_failed','completed','recovered'], true)) {
+                || !in_array($record->status, ['running','interrupted','rolled_back','recovery_failed','completed','recovered','reconciled'], true)) {
                 throw new \RuntimeException('Operation history does not match recoverable evidence');
             }
             $connection = config('security-auditor.remediation.connection','database');
@@ -43,7 +43,8 @@ final class RecoveryReconcileCommand extends Command
                 $queueEvidence = ['status'=>count($matches)===1?'unique_match':'no_unique_match','matches'=>$matches];
             }
             $recorded = false;
-            if ($this->option('record-recovery') && $record->status !== 'recovered') {
+            $removed = false;
+            if ($this->option('record-recovery') && !in_array($record->status,['recovered','reconciled'],true)) {
                 if (!app()->environment(['local','testing'])) {
                     throw new \RuntimeException('Recovery history recording is restricted to non-production acceptance testing');
                 }
@@ -71,17 +72,60 @@ final class RecoveryReconcileCommand extends Command
                 if (!$recorded) throw new \RuntimeException('History changed during verification');
                 $record->refresh();
             }
+            if ($this->option('remove-job') !== null) {
+                if (!app()->environment(['local','testing']) || $record->status !== 'recovered'
+                    || ($queueEvidence['status'] ?? null) !== 'unique_match'
+                    || (string)$matches[0]['id'] !== (string)$this->option('remove-job')
+                    || $db !== $record->getConnection()) {
+                    throw new \RuntimeException('Queue cleanup requires recovered history and an exact job on the same database connection');
+                }
+                (new FinalizedRecoveryEvidence())->verify(base_path(), storage_path('app/security-auditor'), $id);
+                if (!app()->isDownForMaintenance()) throw new \RuntimeException('Maintenance mode lost');
+                $db->transaction(function () use ($db,$table,$matches,$record,$id): void {
+                    $expected = $matches[0];
+                    $current = Remediation::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+                    if ($current->status !== 'recovered' || $current->backup_id !== $id) {
+                        throw new \RuntimeException('Recovery history changed');
+                    }
+                    $rows = $db->table($table)->where('queue','security-remediation')->lockForUpdate()->get();
+                    // Dedicated queue must contain only the abandoned job. Refuse ambiguous or competing work.
+                    if ($rows->count() !== 1) throw new \RuntimeException('Dedicated queue is not isolated');
+                    $row = $rows->first();
+                    if ((string)$row->id !== (string)$expected['id']
+                        || !\Simplydigital\SecurityAuditor\Reporting\AbandonedDatabaseJob::matches($row,$id,$current->scanner)
+                        || (string)$row->reserved_at !== (string)$expected['reserved_at']
+                        || hash('sha256',$row->payload) !== $expected['payload_sha256']) {
+                        throw new \RuntimeException('Abandoned job identity changed');
+                    }
+                    $history = $current->verification ?? [];
+                    if (($history['reconciliation']['queue_cleanup_pending'] ?? null) !== true) {
+                        throw new \RuntimeException('Missing recorded recovery evidence');
+                    }
+                    if ($db->table($table)->where('id',$row->id)->where('queue',$row->queue)
+                        ->where('attempts',$row->attempts)->where('reserved_at',$row->reserved_at)
+                        ->where('payload',$row->payload)->delete() !== 1) {
+                        throw new \RuntimeException('Queue deletion failed');
+                    }
+                    $history['reconciliation']['queue_cleanup_pending'] = false;
+                    $history['reconciliation']['removed_job'] = $expected;
+                    $history['reconciliation']['queue_cleaned_at'] = gmdate('c');
+                    $current->forceFill(['verification'=>$history,
+                        'message'=>'Restored snapshot verified and abandoned job removed. Cache review pending; keep offline.'])->saveOrFail();
+                });
+                $removed = true;
+                $record->refresh();
+            }
             $this->line(json_encode([
                 'evidence'=>$evidence,
                 'queue_evidence'=>$queueEvidence,
                 'history'=>['id'=>$id,'status'=>$record->status,'scanner'=>$record->scanner,
                     'backup_id'=>$record->backup_id,'finished_at'=>$record->finished_at],
                 'mode'=>$recorded?'history_recorded':'inspection_only',
-                'queue_changed'=>false,
-                'history_changed'=>$recorded,
+                'queue_changed'=>$removed,
+                'history_changed'=>$recorded || $removed,
                 'cache_changed'=>false,
             ], JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
-            $this->warn('Keep workers stopped; queue and cache reconciliation are not yet enabled.');
+            $this->warn('Keep workers stopped; cache reconciliation is not yet enabled.');
             return 0;
         } catch (\Throwable $e) {
             report($e);
