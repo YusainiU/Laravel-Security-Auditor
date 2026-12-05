@@ -1212,3 +1212,8 @@ Operator output confirms valid Composer configuration, seven failure classificat
 ### INT16-B/C actual runtime detection acceptance — 2026-12-05
 
 Operator testing with /usr/local/bin/composer 2.11.1 and PHP 8.4.28 reported a bundled symfony/filesystem advisory PKSA-455j-x2ky-s2n8 (CVE-2026-135803). Composer diagnose emitted WARNING for its own dependency vulnerability check but exited 0. ComposerRuntime::version returned 2.11.1 and ComposerRuntime::diagnose returned security_review_required, correctly distinguishing command success from security status. Composer reported 2.11.3 available; its security status has not yet been verified. This accepts the observed warning detection path, not the registered Artisan command, isolated authentication integration or production execution. Production mutation remains disabled.
+
+
+### INT16-C clean runtime acceptance — 2026-12-05
+
+Operator upgraded the standalone root-owned Composer executable from 2.11.1 to 2.11.3 using Composer self-update. The subsequent diagnose reported OK for Composer and its dependencies, and ComposerRuntime returned version 2.11.3 and reported_clean. Both real warning and clean diagnostic paths are now demonstrated. This does not establish dedicated service-account authentication or Artisan command acceptance. Production mutation remains disabled.
