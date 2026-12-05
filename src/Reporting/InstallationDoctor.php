@@ -62,6 +62,14 @@ final class InstallationDoctor
             $add($key, self::directoryAccessible($path), 'Create a private writable directory and verify ancestor traversal for this account.');
         }
         $home = config('security-auditor.environment.COMPOSER_HOME') ?: storage_path('app/security-auditor/composer');
+        $keysReady = true;
+        foreach (['keys.tags.pub', 'keys.dev.pub'] as $key) {
+            $file = $home.DIRECTORY_SEPARATOR.$key;
+            $keysReady = $keysReady && !is_link($file) && is_file($file)
+                && is_readable($file) && filesize($file) > 0;
+        }
+        $add('Composer public verification key files', $keysReady,
+            'Provision trusted Composer public verification keys in the isolated home; verify fingerprints independently.', false);
         $auth = ComposerAuthentication::inspect($home);
         if (is_string($binary) && is_file($binary) && is_executable($binary) && in_array($auth, ['absent', 'configured'], true)) {
             $runtimeEnvironment = ComposerEnvironment::sanitized();
