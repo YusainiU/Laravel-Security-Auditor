@@ -1202,3 +1202,8 @@ These development checks are not yet acceptance-tested. System Composer executab
 
 
 Run `php artisan security:composer-doctor` explicitly as the intended Composer account with private runtime directories provisioned. The command can access the network and update caches but does not request installation or self-update. A reported_clean result is limited to Composer's own diagnostic; an inconclusive result is not a pass. Run `php tests/composer-environment-regression.php` from the package checkout to check inherited credential overrides. Worker pre-mutation dry-run failures now use fixed diagnostic categories. The authorized package-specific dry-run remains the repository access check; a successful advisory audit alone does not establish private repository access.
+
+
+### INT16-A standalone regression acceptance — 2026-12-05
+
+Operator output confirms valid Composer configuration, seven failure classification checks, seven authentication file checks, environment sanitization, actual Symfony subprocess credential isolation, snapshot credential rejection and legacy verification, and five synthetic runtime diagnostic cases passed. Tests used the standalone INT16 source checkout's own Composer dependencies after the INT15 application was deleted. The supplied output does not include the exact tested Git revision or full syntax log. Actual Composer diagnostics, linked-package snapshot coverage, complete restoration, dashboard and worker integration remain outstanding. Production mutation remains disabled.
