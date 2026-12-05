@@ -63,6 +63,14 @@ final class InstallationDoctor
         }
         $home = config('security-auditor.environment.COMPOSER_HOME') ?: storage_path('app/security-auditor/composer');
         $auth = ComposerAuthentication::inspect($home);
+        if (is_string($binary) && is_file($binary) && is_executable($binary) && in_array($auth, ['absent', 'configured'], true)) {
+            $runtimeEnvironment = ComposerEnvironment::sanitized();
+            $runtimeEnvironment['COMPOSER_HOME'] = $home;
+            $runtimeEnvironment['COMPOSER_CACHE_DIR'] = config('security-auditor.environment.COMPOSER_CACHE_DIR') ?: storage_path('app/security-auditor/composer-cache');
+            $version = ComposerRuntime::version($binary, base_path(), $runtimeEnvironment);
+            $add('Composer runtime version'.($version !== null ? ': '.$version : ''), $version !== null,
+                'Unable to identify Composer version; inspect the configured executable.', false);
+        }
         $add('Composer authentication file safety', in_array($auth, ['absent', 'configured'], true),
             'Use a readable regular auth.json with owner-only permissions and valid JSON. Do not copy personal credentials.');
         $add('Dedicated Composer authentication configured', $auth === 'configured',
