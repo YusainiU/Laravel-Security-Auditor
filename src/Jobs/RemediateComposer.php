@@ -99,7 +99,17 @@ final class RemediateComposer implements ShouldQueue
             $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
             if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
             $dryRun = new Process([...$update, '--dry-run'], base_path(), $composerEnvironment, null, 240);
-            $dryRun->mustRun();
+            try {
+                $dryRun->run();
+            } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+                $finish('stopped', \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message('timeout').' No dependency changes applied.');
+                return;
+            }
+            if (!$dryRun->isSuccessful()) {
+                $category = \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::classify($dryRun->getErrorOutput()."\n".$dryRun->getOutput());
+                $finish('stopped', \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category).' No dependency changes applied.');
+                return;
+            }
             $freshPlan = \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::fromDryRun($dryRun->getErrorOutput()."\n".$dryRun->getOutput());
             if (!hash_equals($this->resolutionPlan, $freshPlan)) throw new \RuntimeException('Resolution preview changed');
             $status('Running baseline application verification');
