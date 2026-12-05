@@ -12,7 +12,9 @@ try {
         ['FAIL',1,'security_review_required'],
         ['WARNING',0,'security_review_required'],
         ['unrecognized',0,'inconclusive'],
-        ['OK',1,'inconclusive'],
+        ['OK',1,'reported_clean_with_warnings'],
+        ['WARNING',1,'security_review_required'],
+        ['unrecognized',1,'inconclusive'],
     ] as [$status,$exit,$expected]) {
         $script = "#!/bin/sh\ncase \"$*\" in\n*--version*) echo 'Composer version 2.11.1 2026-01-01'; exit 0;;\nesac\n";
         $script .= "echo 'Checking Composer and its dependencies for vulnerabilities: ".$status."'\nexit ".$exit."\n";
@@ -22,7 +24,7 @@ try {
             throw new RuntimeException('Runtime diagnostic regression: '.$expected);
         }
     }
-    echo "Composer runtime diagnostic regression: 5 cases passed.\n";
+    echo "Composer runtime diagnostic regression: 7 cases passed.\n";
 } finally {
     if (is_file($binary)) unlink($binary);
     rmdir($root);
