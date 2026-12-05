@@ -23,6 +23,9 @@ final class ComposerInstallMode
             }
             $environment[$key] = $path;
         }
+        if (!in_array(ComposerAuthentication::inspect($environment['COMPOSER_HOME']), ['absent', 'configured'], true)) {
+            throw new \RuntimeException('Unsafe dedicated Composer authentication configuration.');
+        }
         return $environment;
     }
 
