@@ -62,6 +62,12 @@ final class DependencyScanner
                 }
                 $environment[$key] = $value;
             }
+            if ($name === 'composer' && !in_array(
+                \Simplydigital\SecurityAuditor\Reporting\ComposerAuthentication::inspect($environment['COMPOSER_HOME']),
+                ['absent', 'configured'], true
+            )) {
+                return $error('Composer authentication configuration unsafe. Check dedicated file permissions and JSON format.');
+            }
             $process = new Process($args, $directory, $environment, null, 180);
             $process->run();
         } catch (\Throwable $e) {
@@ -72,7 +78,11 @@ final class DependencyScanner
             $data = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
             $stderr = $process->getErrorOutput();
+            $category = $name === 'composer'
+                ? \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::classify($stderr)
+                : 'unknown';
             $hint = match (true) {
+                $category !== 'unknown' => \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category),
                 preg_match('/COMPOSER_HOME|HOME.*(?:not set|must be set)/i', $stderr) === 1 => 'Composer home directory is not configured.',
                 preg_match('/permission denied|EACCES|EPERM/i', $stderr) === 1 => 'Process reported a permissions error.',
                 preg_match('/not found|No such file/i', $stderr) === 1 => 'A required executable or file may be missing.',
