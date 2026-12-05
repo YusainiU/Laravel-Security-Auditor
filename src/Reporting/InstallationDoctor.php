@@ -61,6 +61,12 @@ final class InstallationDoctor
             $path = config('security-auditor.environment.'.$key) ?: storage_path('app/security-auditor/'.$suffix);
             $add($key, self::directoryAccessible($path), 'Create a private writable directory and verify ancestor traversal for this account.');
         }
+        $home = config('security-auditor.environment.COMPOSER_HOME') ?: storage_path('app/security-auditor/composer');
+        $auth = ComposerAuthentication::inspect($home);
+        $add('Composer authentication file safety', in_array($auth, ['absent', 'configured'], true),
+            'Use a readable regular auth.json with owner-only permissions and valid JSON. Do not copy personal credentials.');
+        $add('Dedicated Composer authentication configured', $auth === 'configured',
+            'Optional for public repositories; configure dedicated credentials if repository access or rate limits require them.', false);
         $tables = ['security_auditor_remediations'];
         if (config('cache.default') === 'database') {
             $tables[] = config('cache.stores.database.table', 'cache');
