@@ -45,7 +45,8 @@ final class BackupCreateCommand extends Command
             $this->info('Backup created and verified: '.$id);
             return 0;
         } catch (\Throwable $e) {
-            $this->error('Backup creation failed. No dependency changes applied. Inspect private backup storage and deployment lock.');
+            $this->error(\Simplydigital\SecurityAuditor\Reporting\BackupFailure::message($e));
+            if (is_dir($stage) && !is_link($stage)) $this->warn('Partial backup retained for private inspection; it is not a verified backup.');
             return 1;
         } finally {
             $lock->release();
