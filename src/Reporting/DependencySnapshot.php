@@ -32,7 +32,7 @@ final class DependencySnapshot
         return $rows;
     }
 
-    public function create(string $source, string $backup): void
+    public function preflight(string $source, string $backup): array
     {
         if (!WorkerPermissions::safePath($backup) || !is_dir($backup)) throw new \RuntimeException('Unsafe backup directory');
         $rows = $this->inventory($source,true,true);
@@ -47,6 +47,13 @@ final class DependencySnapshot
         foreach ($linked as $entries) $bytes += array_sum(array_column($entries,'bytes'));
         $free = disk_free_space($backup);
         if ($free === false || $free < $bytes * 1.2 + 67108864) throw new \RuntimeException('Insufficient snapshot disk space');
+        return [$rows, $linked];
+    }
+
+    public function create(string $source, string $backup): void
+    {
+        if (!WorkerPermissions::safePath($backup) || !is_dir($backup)) throw new \RuntimeException('Unsafe backup directory');
+        [$rows, $linked] = $this->preflight($source, $backup);
         $target = $backup.'/vendor';
         if (!mkdir($target,0700)) throw new \RuntimeException('Snapshot directory creation failed');
         foreach ($rows as $name=>$row) {
