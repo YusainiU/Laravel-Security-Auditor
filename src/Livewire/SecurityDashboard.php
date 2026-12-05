@@ -116,6 +116,16 @@ final class SecurityDashboard extends Component
                 : [$binary, 'audit', 'fix', '--ignore-scripts', '--dry-run', '--json'];
             $process = new \Symfony\Component\Process\Process($args, base_path(), $env, null, 180);
             $process->run();
+            if ($scanner === 'composer' && !$process->isSuccessful()) {
+                $category = \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::classify(
+                    $process->getErrorOutput()."\n".$process->getOutput()
+                );
+                $this->preview = [
+                    'status' => 'Composer dry-run failed.',
+                    'output' => \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category),
+                ];
+                return;
+            }
             // Expose only recognized Composer package operations, never arbitrary process diagnostics.
             $lines = preg_split('/\R/', $process->getOutput()."\n".$process->getErrorOutput());
             $operations = [];
@@ -137,6 +147,10 @@ final class SecurityDashboard extends Component
                 'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
                 'output' => $operations ? implode("\n", array_slice(array_unique($operations), 0, 200)) : 'No recognized package operations to display. Use the terminal preview for full solver output.',
             ];
+        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+            $this->previewFingerprint = null;
+            $this->previewNonce = null;
+            $this->preview = ['status' => 'Preview timed out.', 'output' => 'Dependency preview timed out. Check repository connectivity before retrying.'];
         } catch (\Throwable $e) {
             $this->previewFingerprint = null;
             $this->previewNonce = null;
