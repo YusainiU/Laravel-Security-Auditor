@@ -109,6 +109,14 @@ final class SecurityDashboard extends Component
                 $env[$key] = config('security-auditor.environment.'.$key) ?: $default;
             }
             if ($scanner === 'composer') {
+                $auth = \Simplydigital\SecurityAuditor\Reporting\ComposerAuthentication::inspect($env['COMPOSER_HOME']);
+                if (!in_array($auth, ['absent', 'configured'], true)) {
+                    $this->preview = [
+                        'status' => 'Composer authentication configuration unsafe.',
+                        'output' => 'Check dedicated authentication file permissions and JSON format before retrying.',
+                    ];
+                    return;
+                }
                 $env['COMPOSER_NO_DEV'] = \Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode::detect(base_path()) ? '0' : '1';
             }
             $args = $scanner === 'composer'
