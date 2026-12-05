@@ -29,8 +29,8 @@ final class ComposerRuntime
             if (preg_match('/Checking Composer and its dependencies for vulnerabilities:\s*(?:FAIL|WARNING)/i', $output)) {
                 return 'security_review_required';
             }
-            if ($process->isSuccessful() && preg_match('/Checking Composer and its dependencies for vulnerabilities:\s*OK\b/i', $output)) {
-                return 'reported_clean';
+            if (!$process->hasBeenSignaled() && preg_match('/Checking Composer and its dependencies for vulnerabilities:\s*OK\b/i', $output)) {
+                return $process->isSuccessful() ? 'reported_clean' : 'reported_clean_with_warnings';
             }
         } catch (\Throwable) {
             // An unavailable check must never be treated as clean.
