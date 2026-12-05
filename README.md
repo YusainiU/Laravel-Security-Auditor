@@ -1169,3 +1169,33 @@ INT-14G passed. The second successful operation establishes that the earlier pen
 Operator-supplied saved evidence confirms operation 15d7d6a3-2d2d-48f5-a70f-433599a2dbd7: independent inspection returned verified_backup; finalization returned restored_marker_cleared with live_changed=false and preserved transaction/original evidence; subsequent external reconciliation inspection returned verified_restored_snapshot, no_unique_match with an empty matches array, history rolled_back, inspection_only, queue_changed=false, history_changed=false, cache_changed=false and temporary_audit_lock_acquired=false.
 
 This closes the previously outstanding INT-14F evidence. INT-14A–G passed on the disposable SQLite application. The subsequent successful remediation is documented above. Preserve both operation histories, backups and saved evidence. This acceptance does not establish Livewire, MySQL or production readiness; production mutation remains disabled.
+
+
+### INT15 — Dashboard security acceptance
+
+Operator evidence dated 2026-12-04 records 15 tests and 291 assertions passing on the disposable SQLite integration host. Both Composer manifests remained unchanged, Twig v3.31.0 remained installed, maintenance mode remained active, and jobs, failed jobs and remediation records were empty. The isolated Composer dry-run succeeded after dedicated GitHub authentication was provisioned. These results predate INT16 changes; rerun the integration suite before release. Production mutation remains disabled.
+
+### Dedicated Composer authentication (INT16 development)
+
+The auditor removes inherited COMPOSER_AUTH from Composer subprocesses. Use a dedicated auth.json in the configured COMPOSER_HOME (default storage/app/security-auditor/composer), not a copy of a personal authentication file. Public repositories may work without credentials. If authentication is necessary, provision a dedicated minimally privileged token with repository read access only as needed. Use a private directory (0700) and a regular auth.json (0600), owned by the account executing Composer. Do not put credentials in the public directory, source control, Composer manifests, vendor or linked package trees. Configure web and worker identities deliberately; do not broaden file permissions to solve account access failures.
+
+Enter credentials using a trusted local editor or secure provisioning mechanism, never as command-line arguments or in shared logs. The JSON structure for GitHub OAuth is:
+
+```json
+{"github-oauth":{"github.com":"REPLACE_WITH_DEDICATED_TOKEN"}}
+```
+
+The installation doctor checks file safety and JSON structure, not token validity. Run the existing read-only audit and an authorized dry-run under the actual execution account to verify repository access. Do not disable TLS, security blocking or process isolation to resolve authentication failures.
+
+For rotation, stop competing audit and worker processes, provision the replacement token in a private temporary file in the same directory, validate JSON and permissions, atomically rename it to auth.json, and verify read-only repository access. Revoke the old token after successful verification; revoke immediately if compromise is suspected. Restart services if required by the deployment. Never archive or share the old credential.
+
+Dependency snapshots reject recognized credential filenames (auth.json, .env, .npmrc, .netrc, .git-credentials). This is a conservative filename check, not a comprehensive secret scanner. Review linked packages and manifests for embedded secrets. Legitimate files with these names can block remediation; do not bypass the guard by deleting files required for recovery. Existing backups containing such names may also fail verification and require independent recovery review.
+
+Run from the standalone package checkout:
+
+```bash
+php tests/composer-failure-regression.php
+php tests/composer-authentication-regression.php
+```
+
+These development checks are not yet acceptance-tested. System Composer executable security is a separate operator responsibility; use a trusted installation method and verify its own security diagnostics before deployment.
