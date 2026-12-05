@@ -25,6 +25,11 @@ final class ComposerDoctorCommand extends Command
             $result = ComposerRuntime::diagnose($binary, base_path(), $environment);
             $this->line('Composer version: '.($version ?? 'unknown'));
             $this->line('Runtime security: '.$result);
+            if ($result === 'reported_clean_with_warnings') {
+                $this->warn('Runtime vulnerability check passed, but overall Composer diagnostics failed. Review diagnose privately before proceeding.');
+            } elseif ($result === 'inconclusive') {
+                $this->warn('Runtime vulnerability status could not be established. Review Composer diagnostics privately.');
+            }
             return $version !== null && $result === 'reported_clean' ? 0 : 1;
         } catch (\Throwable) {
             $this->error('Composer diagnostic unavailable. Review private runtime directories and authentication.');
