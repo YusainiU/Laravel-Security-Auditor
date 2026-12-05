@@ -1217,3 +1217,8 @@ Operator testing with /usr/local/bin/composer 2.11.1 and PHP 8.4.28 reported a b
 ### INT16-C clean runtime acceptance — 2026-12-05
 
 Operator upgraded the standalone root-owned Composer executable from 2.11.1 to 2.11.3 using Composer self-update. The subsequent diagnose reported OK for Composer and its dependencies, and ComposerRuntime returned version 2.11.3 and reported_clean. Both real warning and clean diagnostic paths are now demonstrated. This does not establish dedicated service-account authentication or Artisan command acceptance. Production mutation remains disabled.
+
+
+### Isolated Composer diagnostic readiness
+
+Provision trusted `keys.tags.pub` and `keys.dev.pub` in the dedicated Composer home (copy only verified public keys from a trusted installation, not auth.json). The installation doctor checks file presence and readability, not cryptographic authenticity. `security:composer-doctor` distinguishes `reported_clean_with_warnings` (runtime check OK, overall diagnostic nonzero) from `reported_clean` (runtime check OK and overall exit zero). Mixed results still return exit 1 and do not establish remediation readiness. Review raw diagnose output privately. INT16 integration observed an unrelated unbound @dev dependency warning with runtime OK and exit 1. No host dependency constraint was changed.
