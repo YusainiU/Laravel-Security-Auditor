@@ -11,6 +11,9 @@ final class DependencySnapshot
         foreach ($iterator as $entry) {
             $path = $entry->getPathname();
             $name = substr($path, strlen($root)+1);
+            if (in_array(strtolower($entry->getFilename()), ['auth.json', '.env', '.npmrc', '.netrc', '.git-credentials'], true)) {
+                throw new \RuntimeException('Potential credential file in dependency snapshot; review privately before remediation.');
+            }
             if ($entry->isLink() && $allowLinks) {
                 $rows[$name] = ['type'=>'link', ...(new ComposerPathLinks())->resolve($root,$name)];
                 continue;
