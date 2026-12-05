@@ -18,8 +18,9 @@ final class ComposerEnvironment
         $environment['COMPOSER_AUTH'] = false;
         $environment['COMPOSER'] = false;
         $environment['COMPOSER_NO_INTERACTION'] = '1';
+        $environment['COMPOSER_PROCESS_TIMEOUT'] = '60';
         $environment['GIT_TERMINAL_PROMPT'] = '0';
-        $environment['GIT_SSH_COMMAND'] = 'ssh -o BatchMode=yes';
+        $environment['GIT_SSH_COMMAND'] = 'ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2';
         $environment['SSH_ASKPASS_REQUIRE'] = 'never';
         $environment['GIT_ASKPASS'] = false;
         $environment['SSH_ASKPASS'] = false;
