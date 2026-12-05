@@ -3,7 +3,7 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 
 final class DependencySnapshot
 {
-    private function inventory(string $root, bool $allowLinks = false): array
+    private function inventory(string $root, bool $allowLinks = false, bool $rejectCredentials = false): array
     {
         if (!WorkerPermissions::safePath($root) || !is_dir($root)) throw new \RuntimeException('Unsafe snapshot root');
         $rows = [];
@@ -11,7 +11,7 @@ final class DependencySnapshot
         foreach ($iterator as $entry) {
             $path = $entry->getPathname();
             $name = substr($path, strlen($root)+1);
-            if (in_array(strtolower($entry->getFilename()), ['auth.json', '.env', '.npmrc', '.netrc', '.git-credentials'], true)) {
+            if ($rejectCredentials && in_array(strtolower($entry->getFilename()), ['auth.json', '.env', '.npmrc', '.netrc', '.git-credentials'], true)) {
                 throw new \RuntimeException('Potential credential file in dependency snapshot; review privately before remediation.');
             }
             if ($entry->isLink() && $allowLinks) {
@@ -35,12 +35,12 @@ final class DependencySnapshot
     public function create(string $source, string $backup): void
     {
         if (!WorkerPermissions::safePath($backup) || !is_dir($backup)) throw new \RuntimeException('Unsafe backup directory');
-        $rows = $this->inventory($source,true);
+        $rows = $this->inventory($source,true,true);
         $linked = [];
         foreach ($rows as $name=>$row) {
             if ($row['type'] !== 'link') continue;
             $target = $row['target'];
-            if (!isset($linked[$target])) $linked[$target] = $this->inventory(dirname($source).'/'.$target);
+            if (!isset($linked[$target])) $linked[$target] = $this->inventory(dirname($source).'/'.$target,false,true);
         }
         ksort($linked,SORT_STRING);
         $bytes = array_sum(array_column($rows,'bytes'));
@@ -72,14 +72,14 @@ final class DependencySnapshot
                         if (!mkdir($dest.'/'.$name,0700)) throw new \RuntimeException('Linked directory failed');
                     } elseif (!copy($from,$dest.'/'.$name) || !chmod($dest.'/'.$name,0600)) throw new \RuntimeException('Linked copy failed');
                 }
-                if ($this->inventory(dirname($source).'/'.$path) !== $entries) throw new \RuntimeException('Linked source changed');
+                if ($this->inventory(dirname($source).'/'.$path,false,true) !== $entries) throw new \RuntimeException('Linked source changed');
             }
         }
         $json = json_encode(['version'=>2,'entries'=>$rows,'linked'=>$linked], JSON_THROW_ON_ERROR);
         $manifest = $backup.'/vendor-inventory.json';
         if (file_put_contents($manifest,$json,LOCK_EX) !== strlen($json) || !chmod($manifest,0600)) throw new \RuntimeException('Snapshot inventory failed');
         $this->verify($backup);
-        if ($this->inventory($source,true) !== $rows) throw new \RuntimeException('Source changed during snapshot');
+        if ($this->inventory($source,true,true) !== $rows) throw new \RuntimeException('Source changed during snapshot');
     }
 
     public function verify(string $backup): void
