@@ -1189,7 +1189,7 @@ The installation doctor checks file safety and JSON structure, not token validit
 
 For rotation, stop competing audit and worker processes, provision the replacement token in a private temporary file in the same directory, validate JSON and permissions, atomically rename it to auth.json, and verify read-only repository access. Revoke the old token after successful verification; revoke immediately if compromise is suspected. Restart services if required by the deployment. Never archive or share the old credential.
 
-Dependency snapshots reject recognized credential filenames (auth.json, .env, .npmrc, .netrc, .git-credentials). This is a conservative filename check, not a comprehensive secret scanner. Review linked packages and manifests for embedded secrets. Legitimate files with these names can block remediation; do not bypass the guard by deleting files required for recovery. Existing backups containing such names may also fail verification and require independent recovery review.
+Dependency snapshots reject recognized credential filenames (auth.json, .env, .npmrc, .netrc, .git-credentials). This is a conservative filename check, not a comprehensive secret scanner. Review linked packages and manifests for embedded secrets. Legitimate files with these names can block remediation; do not bypass the guard by deleting files required for recovery. The filename guard applies to new snapshot creation, not verification or restoration of existing backups. Review older backups privately for potential secrets.
 
 Run from the standalone package checkout:
 
@@ -1199,3 +1199,6 @@ php tests/composer-authentication-regression.php
 ```
 
 These development checks are not yet acceptance-tested. System Composer executable security is a separate operator responsibility; use a trusted installation method and verify its own security diagnostics before deployment.
+
+
+Run `php artisan security:composer-doctor` explicitly as the intended Composer account with private runtime directories provisioned. The command can access the network and update caches but does not request installation or self-update. A reported_clean result is limited to Composer's own diagnostic; an inconclusive result is not a pass. Run `php tests/composer-environment-regression.php` from the package checkout to check inherited credential overrides. Worker pre-mutation dry-run failures now use fixed diagnostic categories. The authorized package-specific dry-run remains the repository access check; a successful advisory audit alone does not establish private repository access.
