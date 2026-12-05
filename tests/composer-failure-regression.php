@@ -9,6 +9,11 @@ $cases = [
     'Permission denied (publickey)' => 'authentication',
     'API rate limit exceeded' => 'rate_limit',
     'HTTP 429' => 'rate_limit',
+    '[429]' => 'rate_limit',
+    'X-RateLimit-Remaining: 0' => 'rate_limit',
+    '[403]' => 'access_denied',
+    'Could not authenticate against github.com [403]' => 'authentication',
+    'Process exceeded the timeout' => 'timeout',
     'Could not resolve host' => 'network',
     'Your requirements could not be resolved to an installable set' => 'dependency',
     'Unexpected process failure' => 'unknown',
@@ -23,4 +28,4 @@ foreach ($cases as $input => $expected) {
 if (!str_contains(ComposerFailure::message('timeout'), 'timed out')) {
     throw new RuntimeException('Timeout diagnostic regression.');
 }
-echo "Composer failure classification: 7 checks passed.\n";
+echo "Composer failure classification: 12 checks passed.\n";
