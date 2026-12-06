@@ -1,6 +1,6 @@
 {
     "name": "simplydigital/laravel-security-auditor",
-    "description": "Read-only security auditing for Laravel applications",
+    "description": "Security auditing and controlled non-production dependency remediation and recovery for Laravel applications",
     "type": "library",
     "license": "GPL-3.0-or-later",
     "require": {
