@@ -21,6 +21,8 @@ $migration = require __DIR__.'/../database/migrations/2026_12_07_000001_create_s
 $migration->up();
 $slotMigration = require __DIR__.'/../database/migrations/2026_12_07_000002_add_orchestration_active_slot.php';
 $slotMigration->up();
+$approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
+$approvalMigration->up();
 $repo = new OrchestrationRepository();
 $id = '11111111-1111-4111-8111-111111111111';
 $remediation = '22222222-2222-4222-8222-222222222222';
@@ -29,7 +31,13 @@ $check = function (bool $ok, string $message) use (&$count): void {
     if (!$ok) throw new RuntimeException($message);
     $count++;
 };
-$repo->create($id, $remediation, '1');
+$approval = new \Simplydigital\SecurityAuditor\Reporting\ApprovedOrchestrationPayload(str_repeat('a',64),str_repeat('b',64),str_repeat('c',64),time()+240);
+$repo->create($id, $remediation, '1', $approval);
+$check($repo->nextRequest()->approved_payload === $approval->encode(), 'Approval persistence mismatch');
+$check(\Simplydigital\SecurityAuditor\Reporting\ApprovedOrchestrationPayload::decode($approval->encode())->encode() === $approval->encode(), 'Approval round trip mismatch');
+$expired = false;
+try { $approval->assertFresh($approval->expiresAt); } catch (RuntimeException) { $expired = true; }
+$check($expired, 'Expired approval accepted');
 $second = '33333333-3333-4333-8333-333333333333';
 $repo->create($second, '44444444-4444-4444-8444-444444444444', '1');
 $check($repo->nextRequest()->id === $id, 'Pending order mismatch');
