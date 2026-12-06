@@ -47,7 +47,7 @@ final class RemediateComposer implements ShouldQueue
         $status = function ($message) use ($key) {
             try { Cache::put($key, $message, 86400); } catch (\Throwable $e) { report($e); }
         };
-        if (!Remediation::claim($this->id, $this->userId)) return;
+        if (!Remediation::claim($this->id, $this->userId, $guard !== null)) return;
         $finish = function (string $state, string $message) use ($status): void {
             try { Remediation::finish($this->id, $state, $message); }
             catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
