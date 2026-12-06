@@ -21,3 +21,7 @@ Status: partial source review, not release acceptance. Production remediation an
 ## Evidence and scope
 
 See INT17-RELEASE-READINESS.md for operator-reported INT16–INT18 regression evidence. PHP 8.5 integration is deferred. No further full matrix runs are planned for documentation changes. Targeted regression is required for executable fixes. Full changed-file review, remaining documentation and explicit release approval are still outstanding.
+
+## Worker hardening checkpoint — 2026-12-06
+
+Commits fba55ba and 5e5e622 reload and reauthorize the requesting user immediately before the recovery marker and dependency mutation; the rollback main catch no longer explicitly reports the raw exception. Operator reported clean source synchronization at 16d8561, both worker PHP syntax checks, strict Composer validation, 544 rollback authorization combinations, Composer environment and subprocess credential isolation regressions, 12 failure classification checks and git diff --check all passed (exit 0). These checks do not independently exercise revocation during worker preflight or prove that every host logging path is free of sensitive diagnostics. Targeted behavioral verification remains open; no full compatibility rerun requested. Production mutation remains unsupported. Full source review and release approval remain outstanding.
