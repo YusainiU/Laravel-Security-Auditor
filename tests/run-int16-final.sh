@@ -3,7 +3,19 @@ set -euo pipefail
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="$(cd "${1:?Specify disposable integration host}" && pwd)"
 run_php_test() {
-    php -r 'try { require $argv[1]; } catch (Throwable $e) { fwrite(STDERR, "Test failed: ".get_class($e).PHP_EOL); exit(1); }' "$1"
+    echo "=== Running $(basename "$1") ==="
+    timeout --kill-after=5s 120s php -r '
+        $script = $argv[1];
+        array_shift($argv);
+        $argc = count($argv);
+        $_SERVER["argv"] = $argv;
+        $_SERVER["argc"] = $argc;
+        try { require $script; }
+        catch (Throwable $e) {
+            fwrite(STDERR, "Test failed: ".get_class($e).PHP_EOL);
+            exit(1);
+        }
+    ' "$1"
 }
 cd "$SOURCE"
 composer validate
