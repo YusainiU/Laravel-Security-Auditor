@@ -22,6 +22,17 @@ final class OrchestrationRepository
         ]);
     }
 
+    // Call only under host-wide exclusive coordination. This is not a lock.
+    public function nextRequest(): ?object
+    {
+        if (DB::table(self::TABLE)->whereNotIn('state', ['requested', 'completed', 'refused'])->exists()) {
+            throw new \RuntimeException('Unresolved orchestration requires independent review.');
+        }
+        return DB::table(self::TABLE)->where('state', 'requested')
+            ->orderBy('created_at')->orderBy('id')
+            ->first(['id', 'remediation_id', 'user_id', 'revision']);
+    }
+
     public function claim(string $id): ?string
     {
         $token = bin2hex(random_bytes(32));
