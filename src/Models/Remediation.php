@@ -11,23 +11,32 @@ final class Remediation extends Model
     protected $guarded = ['*'];
     protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array', 'verification'=>'array'];
 
-    public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null): void
+    public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null, ?\Closure $afterInsert = null): void
     {
+        $connection = (new self())->getConnection();
+        if ($connection->transactionLevel() !== 0) {
+            throw new \RuntimeException('Submission requires an independent transaction.');
+        }
         // Serialize cooperating submissions across remediation and rollback.
         $lock = \Illuminate\Support\Facades\Cache::lock('security-auditor:submission', 60);
         if (!$lock->get()) throw new \RuntimeException('Another submission is in progress');
         try {
+            $connection->transaction(function () use ($id, $userId, $scanner, $source, $afterInsert, $lock): void {
             if (self::query()->whereIn('status',['queued','running','interrupted','recovery_failed','recovered'])->exists()) {
                 throw new \RuntimeException('An active or unresolved operation already exists');
             }
             $record = new self();
             $record->forceFill(['id'=>$id, 'user_id'=>$userId, 'scanner'=>$scanner, 'status'=>'queued', 'source_backup_id'=>$source])->saveOrFail();
+            if ($afterInsert !== null) $afterInsert();
+            if (!$lock->isOwnedByCurrentProcess()) throw new \RuntimeException('Submission ownership expired.');
+            });
         } finally { $lock->release(); }
     }
 
-    public static function claim(string $id, string $userId, bool $orchestrated = false): bool
+    public static function claim(string $id, string $userId, bool $orchestrated = false, bool $rollback = false): bool
     {
         return self::query()->whereKey($id)->where('user_id',$userId)->where('scanner', $orchestrated ? 'composer-orchestrated' : 'composer')->where('status','queued')
+            ->when($rollback, fn ($query) => $query->whereNotNull('source_backup_id'), fn ($query) => $query->whereNull('source_backup_id'))
             ->update(['status'=>'running','started_at'=>now()]) === 1;
     }
 
