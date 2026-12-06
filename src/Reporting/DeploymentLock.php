@@ -4,6 +4,7 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 final class DeploymentLock
 {
     private $handle = null;
+    private ?string $heldPath = null;
 
     public static function path(): string
     {
@@ -35,7 +36,21 @@ final class DeploymentLock
             throw new \RuntimeException('Deployment locking failed');
         }
         $this->handle = $handle;
+        $this->heldPath = $path;
         return true;
+    }
+
+    public function held(string $path): bool
+    {
+        if (!is_resource($this->handle) || $this->heldPath !== $path) return false;
+        clearstatcache(true);
+        if (!WorkerPermissions::safePath($path)) return false;
+        $open = fstat($this->handle);
+        $current = @lstat($path);
+        return $open !== false && $current !== false
+            && $open['dev'] === $current['dev'] && $open['ino'] === $current['ino']
+            && ($current['mode'] & 0170000) === 0100000
+            && $open['nlink'] === 1 && $current['nlink'] === 1;
     }
 
     public function release(): void
@@ -45,6 +60,7 @@ final class DeploymentLock
             fclose($this->handle);
         }
         $this->handle = null;
+        $this->heldPath = null;
     }
 
     public function __destruct()
