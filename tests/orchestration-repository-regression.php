@@ -49,7 +49,17 @@ $check(!$repo->transition($id,$token,2,'preparing','refused'), 'Unsafe refusal a
 $check(!$repo->transition($id,$token,1,'preparing','quiesced'), 'Stale transition accepted');
 $check($repo->transition($id,$token,2,'preparing','quiesced'), 'Valid transition refused');
 $check(!$repo->transition($id,$token,2,'preparing','quiesced'), 'Duplicate transition accepted');
-$check($repo->transition($id,$token,3,'quiesced','review_required'), 'Review transition refused');
+$digest = str_repeat('b',64);
+$check(!$repo->ownsExecution($id,$token,3,$remediation,'1',$digest), 'Quiesced state authorized execution');
+$check($repo->transition($id,$token,3,'quiesced','executing'), 'Execution transition refused');
+$check($repo->ownsExecution($id,$token,4,$remediation,'1',$digest), 'Valid execution ownership refused');
+$check(!$repo->ownsExecution($id,$token,3,$remediation,'1',$digest), 'Stale execution revision accepted');
+$check(!$repo->ownsExecution($id,str_repeat('a',64),4,$remediation,'1',$digest), 'Wrong execution token accepted');
+$check(!$repo->ownsExecution($id,$token,4,$second,'1',$digest), 'Wrong remediation accepted');
+$check(!$repo->ownsExecution($id,$token,4,$remediation,'2',$digest), 'Wrong user accepted');
+$check(!$repo->ownsExecution($id,$token,4,$remediation,'1',str_repeat('c',64)), 'Wrong maintenance digest accepted');
+$check($repo->transition($id,$token,4,'executing','review_required'), 'Review transition refused');
+$check(!$repo->ownsExecution($id,$token,5,$remediation,'1',$digest), 'Review state authorized execution');
 $check($repo->claim($second) === null, 'Review state released active slot');
 $check((int) DB::table('security_auditor_orchestrations')->where('id',$id)->value('active_slot') === 1, 'Review evidence lost');
 $blocked = false;
