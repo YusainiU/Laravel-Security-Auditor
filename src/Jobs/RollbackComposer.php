@@ -112,6 +112,12 @@ final class RollbackComposer implements ShouldQueue
             if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
                 throw new \RuntimeException('Manifests changed before mutation');
             }
+            // Recheck current permissions after potentially lengthy preflight.
+            $currentUser = auth()->guard()->getProvider()->retrieveById($this->userId);
+            if (!app(\Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization::class)->allows($currentUser)) {
+                $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
+                return;
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             ManifestRestore::write(base_path(),$target);
@@ -140,7 +146,7 @@ final class RollbackComposer implements ShouldQueue
                 throw $clearError;
             }
         } catch (\Throwable $e) {
-            report($e);
+            // Do not report raw process exceptions or repository diagnostics.
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
                 // Never claim that no changes occurred without checking recovery evidence.
