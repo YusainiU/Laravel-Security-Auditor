@@ -25,9 +25,9 @@ final class Remediation extends Model
         } finally { $lock->release(); }
     }
 
-    public static function claim(string $id, string $userId): bool
+    public static function claim(string $id, string $userId, bool $orchestrated = false): bool
     {
-        return self::query()->whereKey($id)->where('user_id',$userId)->where('status','queued')
+        return self::query()->whereKey($id)->where('user_id',$userId)->where('scanner', $orchestrated ? 'composer-orchestrated' : 'composer')->where('status','queued')
             ->update(['status'=>'running','started_at'=>now()]) === 1;
     }
 
