@@ -87,6 +87,15 @@ final class OrchestrationRepository
             ->where('maintenance_digest', $digest)->exists();
     }
 
+    // Evidence only: caller must still establish live host and lock ownership.
+    public function ownsRelease(string $id, string $token, int $revision, string $remediationId, string $userId, string $digest): bool
+    {
+        return $this->owned($id, $token, $revision)
+            ->where('state', 'release_pending')->where('remediation_id', $remediationId)
+            ->where('user_id', $userId)->where('owns_maintenance', true)
+            ->where('maintenance_digest', $digest)->exists();
+    }
+
     public function transition(string $id, string $token, int $revision, string $from, string $to): bool
     {
         OrchestrationState::assertTransition($from, $to);
