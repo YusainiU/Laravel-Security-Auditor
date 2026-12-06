@@ -26,21 +26,16 @@ final class OrchestrationCoordinator
             $request = $repository->nextRequest();
             if ($request === null) return 'no_request';
             $refuse = fn () => $repository->refuseRequested($request) ? 'request_refused' : 'review_required';
-            if (!is_string($request->approved_payload)) return $refuse();
-            try {
-                $approval = ApprovedOrchestrationPayload::decode($request->approved_payload);
-                $approval->assertFresh(time());
-            } catch (\InvalidArgumentException|\JsonException|\RuntimeException) {
-                return $refuse();
-            }
+            $approval = OrchestrationRequestApproval::validate(
+                $request->approved_payload, time(),
+                fn () => RemediateComposer::fingerprint(),
+                fn () => app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($request->user_id))
+            );
+            if ($approval === null) return $refuse();
             $record = Remediation::query()->whereKey($request->remediation_id)
                 ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
                 ->where('status', 'queued')->first();
-            if (!$record || $record->source_backup_id !== null
-                || !hash_equals($approval->fingerprint, RemediateComposer::fingerprint())
-                || !app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($request->user_id))) {
-                return $refuse();
-            }
+            if (!$record || $record->source_backup_id !== null) return $refuse();
             $token = $repository->claim($request->id);
             if ($token === null) return 'claim_unavailable';
             $revision = 1;
