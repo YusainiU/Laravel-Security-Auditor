@@ -12,6 +12,8 @@ BEFORE="$(sha256sum composer.json composer.lock)"
 php "$SOURCE/tests/int16-host-security.php"
 php "$SOURCE/tests/int16-final-negative.php"
 php "$SOURCE/tests/int16-operational-negative.php"
+php "$SOURCE/tests/int16-http-security.php"
+php "$SOURCE/tests/int16-concurrent-approval.php"
 php artisan security:backup-check
 php artisan security:doctor
 test "$BEFORE" = "$(sha256sum composer.json composer.lock)"
