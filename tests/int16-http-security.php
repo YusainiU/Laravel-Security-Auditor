@@ -18,7 +18,7 @@ $app->instance(\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaint
     public function handle($request,$next) { return $next($request); }
 });
 function check(bool $ok,string $label): void {
-    if (!$ok) throw new RuntimeException('FAIL: '.$label);
+    if (!$ok) { fwrite(STDERR,'FAIL: '.$label.PHP_EOL); exit(1); }
     echo 'PASS: '.$label.PHP_EOL;
 }
 $counts=fn()=>array_map(fn($table)=>\Illuminate\Support\Facades\DB::table($table)->count(),['jobs','failed_jobs','security_auditor_remediations']);
@@ -34,10 +34,12 @@ $user=new \Illuminate\Auth\GenericUser(['id'=>987654321]);
 Gate::define('run-security-audit',fn()=>false);
 Gate::define('run-security-remediation',fn()=>false);
 foreach (['/security-auditor','/security-auditor/history','/security-auditor/backups'] as $uri) {
-    auth()->forgetGuards(); auth()->setUser($user);
+    auth()->forgetGuards();
+    auth()->shouldUse('web');
+    auth()->guard('web')->setUser($user);
     $request=Request::create($uri,'GET',[],[],[],['HTTP_ACCEPT'=>'application/json']);
     $response=$kernel->handle($request);
-    check($response->getStatusCode()===403,'Unauthorized HTTP denied '.$uri);
+    check($response->getStatusCode()===403,'Unauthorized HTTP denied '.$uri.' (HTTP '.$response->getStatusCode().')');
     $kernel->terminate($request,$response);
 }
 check($counts()===$before,'HTTP denials create no jobs or remediation records');
