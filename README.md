@@ -595,7 +595,7 @@ php artisan security:fix --composer
 php artisan security:fix --npm
 ```
 
-Select exactly one scanner. --apply is refused. The legacy CLI preview streams raw diagnostics and does not isolate Composer credentials; review privately and prefer the isolated repository diagnostic or protected web preview. Background Composer mutation is restricted to non-production; npm apply is unsupported.
+Select exactly one scanner. --apply is refused. The CLI Composer preview uses the dedicated sanitized environment and preserves installation mode. Composer and npm previews suppress raw subprocess diagnostics; use the protected web preview for recognized Composer operations. Background Composer mutation is restricted to non-production; npm apply is unsupported.
 
 ### Web remediation preview
 
