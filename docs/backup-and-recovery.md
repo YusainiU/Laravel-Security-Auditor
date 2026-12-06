@@ -1,4 +1,11 @@
-# Backup management and manual rollback (SA-30 / SA-31)
+# Backup and recovery
+
+## Current v0.3.0 candidate guidance
+
+Full dependency snapshots include Composer manifests and vendor contents with supported linked packages. They are not application source, database or npm backups. Use security:backup-check, security:backup-create and security:backup-verify ID; offline staging uses security:backup-restore ID --stage-only outside production. Never execute staged code. Current workers require acceptable baseline verification when enabled, including rollback, and attempt verified snapshot restoration after caught mutation failures. Preserve pending recovery markers and original components; follow independent review and reconciliation before returning to service. Guarded deletion and retention exist; preview cleanup before applying. Production remediation and rollback are unsupported. See [CLI reference](cli-reference.md) and [security architecture](security-architecture.md).
+
+The following historical milestone notes are retained for development evidence; older limitations and workflows may be superseded by the current guidance and later milestones.
+
 
 Development/testing only. Back up the entire application and database separately. Composer manifest backups do not include source, database, vendor or npm assets.
 
