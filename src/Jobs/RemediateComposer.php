@@ -154,6 +154,12 @@ final class RemediateComposer implements ShouldQueue
                 throw new \RuntimeException('Manifests changed before mutation');
             }
             if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
+            // Recheck current permissions after potentially lengthy preflight.
+            $currentUser = auth()->guard()->getProvider()->retrieveById($this->userId);
+            if (!app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows($currentUser)) {
+                $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
+                return;
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run([...$update, '--no-install']);
