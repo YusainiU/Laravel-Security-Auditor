@@ -13,6 +13,10 @@ A reusable Laravel package for security auditing of Composer and NPM dependencie
 - Internet access to configured advisory services
 - A Composer lock file and, for NPM auditing, a package-lock.json
 
+## Tested compatibility (v0.3.0 development candidate)
+
+Operator integration evidence covers Laravel 12.75.0 on PHP 8.3.37 and 8.4.28, and Laravel 13.45.0 on PHP 8.4.28, with Composer 2.11.3 and Livewire 4.4.11. PHP 8.5 is permitted by the package constraint subject to host dependencies, but formal testing is deferred. Production remediation and rollback are unsupported. See [release readiness](docs/INT17-RELEASE-READINESS.md) for scope and limitations.
+
 ## Complete installation guide
 
 Run every command below from the **host Laravel application root** (where artisan and composer.json reside), not from the package checkout. Back up the application and database first. Use a development copy to prepare and test the dependency lock file before production deployment.
@@ -70,13 +74,13 @@ ls -ld vendor/simplydigital/laravel-security-auditor
 php artisan list security
 ```
 
-Expected: installed and locked version v0.1.0 (or 0.1.0), an existing vendor directory (assuming Composer's default vendor-dir), and the security:audit and security:fix commands. **Do not proceed to configuration, migrations or worker setup until these checks pass.**
+Expected: installed and locked version satisfying the requested ^0.2.0 constraint, an existing vendor directory (assuming Composer's default vendor-dir), and the security:audit and security:fix commands. **Do not proceed to configuration, migrations or worker setup until these checks pass.**
 
 If the package is missing:
 
 - Inspect the original require output. Do not assume a repository configuration entry means installation succeeded.
 - Run composer config repositories and composer show --all simplydigital/laravel-security-auditor to check repository selection and available versions. Remove any obsolete local path entry for this package only; preserve unrelated repositories.
-- If the requested version is unavailable, verify the public release tag and repository URL. For dependency conflicts, use composer why-not simplydigital/laravel-security-auditor 0.1.0. Do not bypass platform or security checks.
+- If the requested version is unavailable, verify the public release tag and repository URL. For dependency conflicts, use composer why-not simplydigital/laravel-security-auditor 0.2.0. Do not bypass platform or security checks.
 - Check whether the package is under require-dev rather than require. Production composer install --no-dev excludes development dependencies.
 - If the package is locked but not installed, check the deployment's Composer install output and install the tested lock file using composer install --no-dev --optimize-autoloader for production (composer install for development). Do not resolve new dependencies on production merely to repair an incomplete deployment.
 - If installed but commands are missing, check composer.json for extra.laravel.dont-discover exclusions, then run composer dump-autoload, php artisan package:discover and php artisan config:clear. Recheck php artisan list security. Investigate any discovery errors before continuing.
