@@ -1,0 +1,37 @@
+<?php
+
+namespace Simplydigital\SecurityAuditor\Reporting;
+
+final class OrchestrationPreflight
+{
+    public function inspect(): string
+    {
+        if (config('security-auditor.orchestration.enabled') !== true
+            || config('security-auditor.remediation.enabled') !== true) {
+            return 'disabled';
+        }
+        if (!app()->runningInConsole() || app()->environment('production')
+            || !function_exists('posix_geteuid') || posix_geteuid() <= 0) {
+            return 'environment_refused';
+        }
+        $lock = new DeploymentLock();
+        try {
+            if (!app()->bound(HostQuiescence::class)
+                || !app(HostQuiescence::class)->supported()) {
+                return 'quiescence_unsupported';
+            }
+            if (!$lock->acquire(DeploymentLock::path())) {
+                return 'deployment_busy';
+            }
+            (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
+            if (in_array(false, (new WorkerPermissions())->inspect(), true)) {
+                return 'permissions_failed';
+            }
+            return 'preflight_passed';
+        } catch (\Throwable) {
+            return 'preflight_unavailable';
+        } finally {
+            $lock->release();
+        }
+    }
+}
