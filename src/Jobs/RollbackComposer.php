@@ -23,7 +23,7 @@ final class RollbackComposer implements ShouldQueue
 
     public function handle(BackupInventory $inventory, DependencyScanner $scanner): void
     {
-        if (!Remediation::claim($this->id,$this->userId)) return;
+        if (!Remediation::claim($this->id,$this->userId,false,true)) return;
         $finish = fn($state,$message) => Remediation::finish($this->id,$state,$message);
         $user = auth()->guard()->getProvider()->retrieveById($this->userId);
         if (!app()->runningInConsole() || !(new \Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization())->allows($user)) {
