@@ -14,9 +14,9 @@ cd "$HOST"
 php -r '
 require "vendor/autoload.php";
 $app=require "bootstrap/app.php";
-$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if (!$app->environment("local") || !$app->isDownForMaintenance() || config("security-auditor.remediation.enabled")!==false || config("database.default")!=="sqlite") exit(1);
-foreach (["jobs","failed_jobs","security_auditor_remediations"] as $table) if (Illuminate\\Support\\Facades\\DB::table($table)->count()!==0) exit(1);
+foreach (["jobs","failed_jobs","security_auditor_remediations"] as $table) if (Illuminate\Support\Facades\DB::table($table)->count()!==0) exit(1);
 echo "PASS: Disposable host, remediation disabled, empty job and remediation tables\n";
 ' | tee "$DEST/01-safety-before.txt"
 sha256sum composer.json composer.lock > "$DEST/02-manifests-before.txt"
@@ -38,9 +38,9 @@ cmp "$DEST/02-manifests-before.txt" "$DEST/09-manifests-after.txt"
 php -r '
 require "vendor/autoload.php";
 $app=require "bootstrap/app.php";
-$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if (!$app->environment("local") || !$app->isDownForMaintenance() || config("security-auditor.remediation.enabled")!==false || config("database.default")!=="sqlite") exit(1);
-foreach (["jobs","failed_jobs","security_auditor_remediations"] as $table) if (Illuminate\\Support\\Facades\\DB::table($table)->count()!==0) exit(1);
+foreach (["jobs","failed_jobs","security_auditor_remediations"] as $table) if (Illuminate\Support\Facades\DB::table($table)->count()!==0) exit(1);
 echo "PASS: Final safety state and empty job/remediation tables\n";
 ' | tee "$DEST/10-safety-after.txt"
 printf '%s\n' 'Evidence collection completed; operator review required. Production remediation remains unsupported.' > "$DEST/INT16-ACCEPTANCE.txt"
