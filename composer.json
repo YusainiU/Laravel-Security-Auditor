@@ -11,7 +11,8 @@
         "ramsey/uuid": "^4.7"
     },
     "require-dev": {
-        "illuminate/database": "^12.0 || ^13.0"
+        "illuminate/database": "^12.0 || ^13.0",
+        "illuminate/cache": "^12.0 || ^13.0"
     },
     "autoload": {
         "psr-4": {
