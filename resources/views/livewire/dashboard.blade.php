@@ -21,6 +21,26 @@
     @can('run-security-remediation')
         <p><a href="{{ route('security-auditor.history') }}">Remediation History</a> · <a href="{{ route('security-auditor.backups') }}">Backup Management</a></p>
     @endcan
+    @can('run-security-remediation')
+        <section class="lsa-card">
+            <h2>Remediation readiness</h2>
+            @if (!app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
+                <p>Remediation is disabled or not permitted in this environment.</p>
+            @else
+                @php($readiness = app(\Simplydigital\SecurityAuditor\Reporting\RemediationReadiness::class)->inspect())
+                <p role="status">{{ match ($readiness) {
+                    'recently_verified' => 'Worker responded recently; all nine permission checks passed.',
+                    'permission_failed' => 'Worker responded, but permission checks failed or are incomplete.',
+                    'configuration_required' => 'Queue or shared cache configuration requires administrator attention.',
+                    'stale' => 'Worker evidence is stale or invalid.',
+                    'unavailable' => 'Worker diagnostics are unavailable.',
+                    default => 'No recent worker verification is available.',
+                } }}</p>
+                <p>Refresh the page to recheck cached evidence. A recent response does not establish current worker availability or safe maintenance conditions.</p>
+                <p>Ask your infrastructure administrator to verify the dedicated worker. Manual maintenance and execution preparation remain required.</p>
+            @endif
+        </section>
+    @endcan
     <p>Read-only dependency audits. PHP runtime CVE verification is not yet available.</p>
     <div class="lsa-actions">
         @foreach (['all' => 'Run all audits', 'composer' => 'Audit Composer', 'npm' => 'Audit NPM', 'php' => 'Inspect PHP'] as $key => $label)
