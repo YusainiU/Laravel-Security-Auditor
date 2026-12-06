@@ -36,10 +36,14 @@ final class OrchestrationRepository
     public function claim(string $id): ?string
     {
         $token = bin2hex(random_bytes(32));
+        try {
         $changed = DB::table(self::TABLE)->where('id', $id)
-            ->where('state', 'requested')->where('revision', 0)->whereNull('owner_digest')
-            ->update(['state' => 'preparing', 'revision' => 1,
+            ->where('state', 'requested')->where('revision', 0)->whereNull('owner_digest')->whereNull('active_slot')
+            ->update(['state' => 'preparing', 'revision' => 1, 'active_slot' => 1,
                 'owner_digest' => hash('sha256', $token), 'updated_at' => Carbon::now()]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            return null;
+        }
         return $changed === 1 ? $token : null;
     }
 
@@ -49,7 +53,7 @@ final class OrchestrationRepository
             throw new \InvalidArgumentException('Invalid orchestration ownership.');
         }
         return DB::table(self::TABLE)->where('id', $id)
-            ->where('owner_digest', hash('sha256', $token))->where('revision', $revision);
+            ->where('owner_digest', hash('sha256', $token))->where('revision', $revision)->where('active_slot', 1);
     }
 
     public function transition(string $id, string $token, int $revision, string $from, string $to): bool
@@ -61,6 +65,7 @@ final class OrchestrationRepository
             $query->where('owns_maintenance', false);
         }
         return $query->update(['state' => $to, 'revision' => $revision + 1,
+            'active_slot' => in_array($to, ['completed', 'refused'], true) ? null : 1,
             'updated_at' => Carbon::now()]) === 1;
     }
 
