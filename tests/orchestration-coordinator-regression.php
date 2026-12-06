@@ -1,0 +1,77 @@
+<?php
+
+// Run from the package checkout after installing its Composer dependencies.
+require __DIR__.'/../vendor/autoload.php';
+
+// Standalone process only: substitute infrastructure classes before autoload.
+// Never load this fixture inside a host application.
+require __DIR__.'/fixtures/orchestration-coordinator-runtime.php';
+
+use Illuminate\Container\Container;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationRepository;
+
+$container = new Container();
+Container::setInstance($container);
+$capsule = new Manager($container);
+$capsule->addConnection(['driver'=>'sqlite','database'=>':memory:','prefix'=>'']);
+$capsule->bootEloquent();
+$container->instance('cache', new \Illuminate\Cache\Repository(new \Illuminate\Cache\ArrayStore()));
+$container->instance('db', $capsule->getDatabaseManager());
+$container->bind('db.schema', fn () => $capsule->getConnection()->getSchemaBuilder());
+Facade::setFacadeApplication($container);
+$migration = require __DIR__.'/../database/migrations/2026_12_07_000001_create_security_auditor_orchestrations_table.php';
+$migration->up();
+$slotMigration = require __DIR__.'/../database/migrations/2026_12_07_000002_add_orchestration_active_slot.php';
+$slotMigration->up();
+$approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
+$approvalMigration->up();
+
+// Minimal history fixture: no host application or dependency mutation.
+Schema::create('security_auditor_remediations', function ($table) {
+    $table->uuid('id')->primary();
+    $table->string('user_id');
+    $table->string('scanner');
+    $table->string('status');
+    $table->uuid('source_backup_id')->nullable();
+    $table->text('message')->nullable();
+    $table->timestamp('finished_at')->nullable();
+    $table->timestamp('started_at')->nullable();
+    $table->timestamps();
+});
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationCoordinator;
+use Simplydigital\SecurityAuditor\Reporting\ApprovedOrchestrationPayload;
+use Illuminate\Support\Str;
+$repo = new OrchestrationRepository();
+$count = 0;
+$check = function (bool $ok, string $message) use (&$count): void {
+    if (!$ok) throw new RuntimeException($message);
+    $count++;
+};
+foreach (['missing','changed','denied','host','revoked','recovery','maintenance','execution','verification','success'] as $scenario) {
+    CoordinatorFixture::$scenario = $scenario;
+    CoordinatorFixture::$events = [];
+    CoordinatorFixture::$authCalls = 0;
+    CoordinatorFixture::$recoveryCalls = 0;
+    $id = (string) Str::uuid();
+    $op = (string) Str::uuid();
+    $digest = str_repeat('a',64);
+    $repo->create($op,$id,'1',$scenario === 'missing' ? null : new ApprovedOrchestrationPayload($digest,$digest,$digest,time()+240));
+    DB::table('security_auditor_remediations')->insert(['id'=>$id,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'queued']);
+    $result = (new OrchestrationCoordinator())->runOne();
+    $row = DB::table('security_auditor_orchestrations')->where('id',$op)->first();
+    $refused = in_array($scenario,['missing','changed','denied'],true);
+    $check($result === ($refused ? 'request_refused' : ($scenario === 'success' ? 'completed_offline_review' : 'review_required')), 'Unexpected result: '.$scenario);
+    $check($row->state === ($refused ? 'refused' : 'review_required'), 'Unexpected state: '.$scenario);
+    $check($refused ? $row->active_slot === null : (int)$row->active_slot === 1,'Unexpected slot: '.$scenario);
+    $check(!in_array('host_release',CoordinatorFixture::$events,true),'Host released');
+    $check(in_array('lock_release',CoordinatorFixture::$events,true),'Lock not released');
+    $check(in_array('host',CoordinatorFixture::$events,true) === !$refused,'Unexpected host access');
+    $check(in_array('execute',CoordinatorFixture::$events,true) === in_array($scenario,['execution','verification','success'],true),'Unexpected execution');
+    DB::table('security_auditor_orchestrations')->delete();
+    DB::table('security_auditor_remediations')->delete();
+}
+echo "PASS: ".$count." integrated coordinator control-flow assertions\n";
