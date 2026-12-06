@@ -26,8 +26,10 @@ final class OrchestrationSubmission
         $id = (string) Str::uuid();
         $operation = (string) Str::uuid();
         // Both records must use the default application database connection.
-        DB::transaction(function () use ($id, $operation, $userId, $approval): void {
-            Remediation::enqueue($id, $userId, 'composer-orchestrated');
+        if ((new Remediation())->getConnection() !== DB::connection()) {
+            throw new \RuntimeException('Submission database mismatch.');
+        }
+        Remediation::enqueue($id, $userId, 'composer-orchestrated', null, function () use ($id, $operation, $userId, $approval): void {
             app(OrchestrationRepository::class)->create($operation, $id, $userId, $approval);
         });
         return $id;
