@@ -1,0 +1,93 @@
+<?php
+
+// Run from the package checkout after installing its Composer dependencies.
+require __DIR__.'/../vendor/autoload.php';
+
+use Illuminate\Container\Container;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationRepository;
+
+$container = new Container();
+Container::setInstance($container);
+$capsule = new Manager($container);
+$capsule->addConnection(['driver'=>'sqlite','database'=>':memory:','prefix'=>'']);
+$container->instance('db', $capsule->getDatabaseManager());
+$container->bind('db.schema', fn () => $capsule->getConnection()->getSchemaBuilder());
+Facade::setFacadeApplication($container);
+$migration = require __DIR__.'/../database/migrations/2026_12_07_000001_create_security_auditor_orchestrations_table.php';
+$migration->up();
+$slotMigration = require __DIR__.'/../database/migrations/2026_12_07_000002_add_orchestration_active_slot.php';
+$slotMigration->up();
+$approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
+$approvalMigration->up();
+
+// Minimal history fixture: no host application or dependency mutation.
+Schema::create('security_auditor_remediations', function ($table) {
+    $table->uuid('id')->primary();
+    $table->string('user_id');
+    $table->string('scanner');
+    $table->string('status');
+    $table->uuid('source_backup_id')->nullable();
+    $table->text('message')->nullable();
+    $table->timestamp('finished_at')->nullable();
+    $table->timestamps();
+});
+$repo = new OrchestrationRepository();
+$count = 0;
+$check = function (bool $ok, string $message) use (&$count): void {
+    if (!$ok) throw new RuntimeException($message);
+    $count++;
+};
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationQueueSettlement;
+use Illuminate\Support\Str;
+function config($key) { return $GLOBALS['settlementConfig'][$key] ?? null; }
+$GLOBALS['settlementConfig'] = [
+    'security-auditor.remediation.connection'=>'dedicated',
+    'queue.connections'=>['dedicated'=>['driver'=>'database','table'=>'fixture_jobs','connection'=>null]],
+    'queue.failed'=>['driver'=>'database-uuids','table'=>'fixture_failed','database'=>null],
+];
+Schema::create('fixture_jobs',function ($t) {
+    $t->increments('id'); $t->string('queue'); $t->integer('available_at'); $t->integer('reserved_at')->nullable();
+});
+Schema::create('fixture_failed',function ($t) {
+    $t->increments('id'); $t->string('queue'); $t->string('connection');
+});
+$id = (string) Str::uuid();
+DB::table('security_auditor_remediations')->insert(['id'=>$id,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'completed']);
+$service = new OrchestrationQueueSettlement();
+$settled = fn () => $service->settled($id,'1');
+$check($settled(),'Empty queue rejected');
+foreach ([[time(),null],[time()+3600,null],[time(),time()]] as [$available,$reserved]) {
+    DB::table('fixture_jobs')->insert(['queue'=>'security-remediation','available_at'=>$available,'reserved_at'=>$reserved]);
+    $check(!$settled(),'Unsettled job accepted');
+    $check(DB::table('fixture_jobs')->count()===1,'Job modified');
+    DB::table('fixture_jobs')->delete();
+}
+DB::table('fixture_jobs')->insert(['queue'=>'other','available_at'=>time()]);
+$check($settled(),'Unrelated queue blocked');
+DB::table('fixture_failed')->insert(['queue'=>'security-remediation','connection'=>'old-alias']);
+$check(!$settled(),'Failed remediation accepted');
+$check(DB::table('fixture_failed')->count()===1,'Failure modified');
+DB::table('fixture_failed')->delete();
+$check(!$service->settled($id,'2'),'Wrong user accepted');
+foreach (['queued','running','interrupted','recovery_failed','recovered','unknown'] as $status) {
+    $other = (string) Str::uuid();
+    DB::table('security_auditor_remediations')->insert(['id'=>$other,'user_id'=>'1','scanner'=>'composer','status'=>$status]);
+    $check(!$settled(),'Conflicting history accepted: '.$status);
+    DB::table('security_auditor_remediations')->where('id',$other)->delete();
+}
+$GLOBALS['settlementConfig']['queue.connections']['dedicated']['driver']='redis';
+$check(!$settled(),'Unsupported driver accepted');
+$GLOBALS['settlementConfig']['queue.connections']['dedicated']['driver']='database';
+$GLOBALS['settlementConfig']['queue.failed']['driver']='null';
+$check(!$settled(),'Nonpersistent failures accepted');
+$GLOBALS['settlementConfig']['queue.failed']['driver']='database-uuids';
+$GLOBALS['settlementConfig']['queue.connections']['dedicated']['connection']='missing-connection';
+$check(!$settled(),'Unavailable connection accepted');
+$GLOBALS['settlementConfig']['queue.connections']['dedicated']['connection']=null;
+Schema::drop('fixture_failed');
+$check(!$settled(),'Missing failed table accepted');
+echo "PASS: ".$count." queue settlement assertions\n";
