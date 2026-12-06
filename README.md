@@ -40,7 +40,7 @@ Run every command below from the **host Laravel application root** (where artisa
 Before running any Composer installation commands, change to the directory containing the host application's artisan and composer.json files. For example, on Ubuntu:
 
 ```bash
-cd /var/www/legal-desk-assistance
+cd /var/www/your-laravel-app
 pwd
 ls -l composer.json artisan
 ```
@@ -146,7 +146,7 @@ ls -ld storage storage/app storage/app/security-auditor
 namei -l storage/app/security-auditor
 ```
 
-The following example assumes Ubuntu, deployment user yusdeploy, PHP workers www-data, and parent directories owned by yusdeploy:www-data. Adapt these to your host; do not blindly change unrelated directory ownership. If the auditor parent does not exist, create it as the deployment user first.
+The following example assumes Ubuntu, deployment user deploy, PHP workers www-data, and parent directories owned by deploy:www-data. Adapt these to your host; do not blindly change unrelated directory ownership. If the auditor parent does not exist, create it as the deployment user first.
 
 ```bash
 mkdir -p storage/app/security-auditor
@@ -164,9 +164,9 @@ Group execute allows traversal, not directory listing or writing. An uppercase S
 Set the following in the host .env, replacing the example absolute application path:
 
 ```dotenv
-SECURITY_AUDITOR_COMPOSER_HOME=/var/www/legal-desk-assistance/storage/app/security-auditor/web/composer
-SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/var/www/legal-desk-assistance/storage/app/security-auditor/web/composer-cache
-SECURITY_AUDITOR_NPM_CACHE=/var/www/legal-desk-assistance/storage/app/security-auditor/web/npm-cache
+SECURITY_AUDITOR_COMPOSER_HOME=/var/www/your-laravel-app/storage/app/security-auditor/web/composer
+SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/var/www/your-laravel-app/storage/app/security-auditor/web/composer-cache
+SECURITY_AUDITOR_NPM_CACHE=/var/www/your-laravel-app/storage/app/security-auditor/web/npm-cache
 ```
 
 Verify actual access as the web account:
@@ -349,13 +349,13 @@ This updates the package within the existing version constraint. If Composer rep
 
 ### Option B: Local path installation
 
-First update the package checkout. The following example assumes sibling directories and a local checkout of main:
+First update the package checkout. The following example assumes you start in the host Laravel application root, with the package checkout in a sibling directory. Adjust the checkout path as needed; `cd -` returns to the host application:
 
 ```bash
 cd ../Laravel-Security-Auditor
 git switch main
 git pull --ff-only origin main
-cd ../Legal-Desk-Assistance
+cd -
 ```
 
 If Composer installed the package as a symbolic link, source changes are immediately available. If it mirrored the package, or package metadata/dependencies changed, run:
@@ -735,9 +735,9 @@ After=network.target mysql.service
 
 [Service]
 Type=simple
-User=yusdeploy
+User=deploy
 Group=www-data
-WorkingDirectory=/var/www/legal-desk-assistance
+WorkingDirectory=/var/www/your-laravel-app
 ExecStart=/usr/bin/php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1 --sleep=3
 Restart=always
 RestartSec=5
