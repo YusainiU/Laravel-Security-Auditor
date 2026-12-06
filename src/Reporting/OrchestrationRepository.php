@@ -56,6 +56,14 @@ final class OrchestrationRepository
             ->where('owner_digest', hash('sha256', $token))->where('revision', $revision)->where('active_slot', 1);
     }
 
+    public function ownsExecution(string $id, string $token, int $revision, string $remediationId, string $userId, string $digest): bool
+    {
+        return $this->owned($id, $token, $revision)
+            ->where('state', 'executing')->where('remediation_id', $remediationId)
+            ->where('user_id', $userId)->where('owns_maintenance', true)
+            ->where('maintenance_digest', $digest)->exists();
+    }
+
     public function transition(string $id, string $token, int $revision, string $from, string $to): bool
     {
         OrchestrationState::assertTransition($from, $to);
