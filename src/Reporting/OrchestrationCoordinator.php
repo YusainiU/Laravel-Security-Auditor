@@ -25,16 +25,21 @@ final class OrchestrationCoordinator
             $host = app(HostQuiescence::class);
             $request = $repository->nextRequest();
             if ($request === null) return 'no_request';
-            if (!is_string($request->approved_payload)) return 'approval_missing';
-            $approval = ApprovedOrchestrationPayload::decode($request->approved_payload);
-            $approval->assertFresh(time());
+            $refuse = fn () => $repository->refuseRequested($request) ? 'request_refused' : 'review_required';
+            if (!is_string($request->approved_payload)) return $refuse();
+            try {
+                $approval = ApprovedOrchestrationPayload::decode($request->approved_payload);
+                $approval->assertFresh(time());
+            } catch (\InvalidArgumentException|\JsonException|\RuntimeException) {
+                return $refuse();
+            }
             $record = Remediation::query()->whereKey($request->remediation_id)
                 ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
                 ->where('status', 'queued')->first();
             if (!$record || $record->source_backup_id !== null
                 || !hash_equals($approval->fingerprint, RemediateComposer::fingerprint())
                 || !app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($request->user_id))) {
-                return 'request_invalid';
+                return $refuse();
             }
             $token = $repository->claim($request->id);
             if ($token === null) return 'claim_unavailable';
