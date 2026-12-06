@@ -71,8 +71,7 @@ final class OrchestrationCoordinator
             return 'completed_offline_review';
         } catch (\Throwable) {
             if ($token !== null) {
-                try { $repository->transition($request->id, $token, $revision, $state, 'review_required'); }
-                catch (\Throwable) { /* Retain unresolved durable claim. */ }
+                return OrchestrationFailure::retain($repository, $request->id, $token, $revision, $state);
             }
             return 'review_required';
         } finally {
