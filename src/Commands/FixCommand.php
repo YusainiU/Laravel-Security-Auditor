@@ -5,6 +5,8 @@ namespace Simplydigital\SecurityAuditor\Commands;
 use Illuminate\Console\Command;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Simplydigital\SecurityAuditor\Reporting\{ComposerInstallMode, ComposerFailure};
 use Symfony\Component\Process\ExecutableFinder;
 
 final class FixCommand extends Command
@@ -41,9 +43,9 @@ final class FixCommand extends Command
             return $result['code'];
         }
         try {
-            $runtime = $name === 'npm' ? app(\Simplydigital\SecurityAuditor\Scanners\NpmRuntime::class)->resolve() : null;
+            $runtime = $name === 'npm' ? app(\Simplydigital\SecurityAuditor\Scanners\NpmRuntime::class)->resolve() : ['environment' => ComposerInstallMode::environment(ComposerInstallMode::detect(base_path()))];
         } catch (\Throwable $e) {
-            $this->error('Node/npm runtime unavailable. Check configured executable paths.');
+            $this->error('Preview runtime unavailable. Check executable paths, installation metadata and private Composer directories.');
             return 2;
         }
         $binary = $runtime['binary'] ?? (config('security-auditor.executables.'.$name) ?: (new ExecutableFinder())->find($name));
@@ -52,18 +54,26 @@ final class FixCommand extends Command
             ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction']
             : [$binary, 'audit', 'fix', '--ignore-scripts'];
         $this->line('Previewing proposed changes:');
-        if (!$this->runProcess([...$args, '--dry-run'], $runtime['environment'] ?? null)) return 2;
+        if (!$this->runProcess([...$args, '--dry-run'], $runtime['environment'] ?? null, $name)) return 2;
         return 0;
     }
 
-    private function runProcess(array $args, ?array $environment = null): bool
+    private function runProcess(array $args, ?array $environment, string $name): bool
     {
         try {
             $process = new Process($args, base_path(), $environment, null, 600);
-            $process->run(fn ($type, $buffer) => $this->output->write($buffer, false, \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW));
-            return $process->isSuccessful();
+            $process->run();
+            if (!$process->isSuccessful()) {
+                $this->error($name === 'composer' ? ComposerFailure::message(ComposerFailure::classify($process->getOutput().' '.$process->getErrorOutput())) : 'NPM preview failed. Review repository and runtime configuration privately.');
+                return false;
+            }
+            $this->info('Dependency resolution dry-run passed; no update applied. Review a protected web preview for recognized Composer operations.');
+            return true;
+        } catch (ProcessTimedOutException) {
+            $this->error('Dependency preview timed out.');
+            return false;
         } catch (\Throwable $e) {
-            $this->error('Remediation process failed: '.get_class($e));
+            $this->error('Dependency preview failed. Review configuration privately.');
             return false;
         }
     }
