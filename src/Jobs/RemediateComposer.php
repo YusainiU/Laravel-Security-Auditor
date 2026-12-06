@@ -27,6 +27,22 @@ final class RemediateComposer implements ShouldQueue
 
     public function handle(DependencyScanner $scanner): void
     {
+        $this->execute($scanner);
+    }
+
+    // Explicit console-only entry point; never serialize the retained lock or guard.
+    public function executeOrchestrated(
+        DependencyScanner $scanner,
+        \Simplydigital\SecurityAuditor\Reporting\OrchestrationExecutionGuard $guard
+    ): void {
+        $guard->assertReady($this->id, $this->userId);
+        $this->execute($scanner, $guard);
+    }
+
+    private function execute(
+        DependencyScanner $scanner,
+        ?\Simplydigital\SecurityAuditor\Reporting\OrchestrationExecutionGuard $guard = null
+    ): void {
         $key = 'security-auditor:job:'.$this->id;
         $status = function ($message) use ($key) {
             try { Cache::put($key, $message, 86400); } catch (\Throwable $e) { report($e); }
@@ -51,10 +67,15 @@ final class RemediateComposer implements ShouldQueue
         if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
         $backup = null;
         $changed = false;
-        $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
+        $deployment = $guard === null ? new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock() : null;
         try {
             try {
-                $acquired = $deployment->acquire($deployment::path());
+                if ($guard !== null) {
+                    $guard->assertReady($this->id, $this->userId);
+                    $acquired = true;
+                } else {
+                    $acquired = $deployment->acquire($deployment::path());
+                }
             } catch (\Throwable) {
                 $finish('stopped', 'Deployment lock unavailable; no dependency changes applied.');
                 return;
@@ -160,6 +181,7 @@ final class RemediateComposer implements ShouldQueue
                 $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
                 return;
             }
+            $guard?->assertReady($this->id, $this->userId);
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run([...$update, '--no-install']);
@@ -224,7 +246,7 @@ final class RemediateComposer implements ShouldQueue
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
             }
         } finally {
-            try { $deployment->release(); } finally { $lock->release(); }
+            try { $deployment?->release(); } finally { $lock->release(); }
         }
     }
 
