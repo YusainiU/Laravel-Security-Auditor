@@ -3,6 +3,7 @@
 namespace Simplydigital\SecurityAuditor\Reporting;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 final class OrchestrationRepository
@@ -17,7 +18,7 @@ final class OrchestrationRepository
         DB::table(self::TABLE)->insert([
             'id' => $id, 'remediation_id' => $remediationId, 'user_id' => $userId,
             'state' => 'requested', 'revision' => 0,
-            'created_at' => now(), 'updated_at' => now(),
+            'created_at' => Carbon::now(), 'updated_at' => Carbon::now(),
         ]);
     }
 
@@ -27,7 +28,7 @@ final class OrchestrationRepository
         $changed = DB::table(self::TABLE)->where('id', $id)
             ->where('state', 'requested')->where('revision', 0)->whereNull('owner_digest')
             ->update(['state' => 'preparing', 'revision' => 1,
-                'owner_digest' => hash('sha256', $token), 'updated_at' => now()]);
+                'owner_digest' => hash('sha256', $token), 'updated_at' => Carbon::now()]);
         return $changed === 1 ? $token : null;
     }
 
@@ -49,7 +50,7 @@ final class OrchestrationRepository
             $query->where('owns_maintenance', false);
         }
         return $query->update(['state' => $to, 'revision' => $revision + 1,
-            'updated_at' => now()]) === 1;
+            'updated_at' => Carbon::now()]) === 1;
     }
 
     // Records evidence only; caller must independently establish ownership of
@@ -62,6 +63,6 @@ final class OrchestrationRepository
         return $this->owned($id, $token, $revision)->where('state', 'preparing')
             ->where('owns_maintenance', false)->whereNull('maintenance_digest')
             ->update(['owns_maintenance' => true, 'maintenance_digest' => $digest,
-                'revision' => $revision + 1, 'updated_at' => now()]) === 1;
+                'revision' => $revision + 1, 'updated_at' => Carbon::now()]) === 1;
     }
 }
