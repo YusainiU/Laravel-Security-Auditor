@@ -4,6 +4,20 @@ A reusable Laravel package for security auditing of Composer and NPM dependencie
 
 **Release status:** v0.3.0 development branch (unreleased). The stable v0.2.0 release supports production auditing; production remediation and rollback remain restricted until the new safeguards are implemented and validated. PHP CVE matching and npm apply are not implemented.
 
+## Documentation
+
+- [Installation and upgrade](docs/installation-and-upgrade.md)
+- [CLI reference](docs/cli-reference.md)
+- [Web dashboard and worker](docs/web-dashboard.md)
+- [Environment configuration](docs/environment.md)
+- [Backup and recovery](docs/backup-and-recovery.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Compatibility](docs/compatibility.md)
+- [Security architecture](docs/security-architecture.md)
+- [Security policy](SECURITY.md) and [changelog](CHANGELOG.md)
+
+The historical development checkpoints below are retained as evidence, not current operating instructions. Prefer the current guides when older milestones differ.
+
 ## Requirements
 
 - PHP 8.3 or later, subject to the host Laravel framework's requirements
@@ -574,17 +588,14 @@ php tests/report-smoke.php
 
 ## Remediation (development environments)
 
-Run from the host application root. Commit or back up your project first; stop concurrent deployments and dependency operations. Use a Composer version supporting --minimal-changes.
+Direct CLI mutation is disabled in this candidate. Use preview only:
 
 ```bash
 php artisan security:fix --composer
-php artisan security:fix --composer --apply
 php artisan security:fix --npm
 ```
 
-The default is preview only. Composer apply requires interactive confirmation, creates a private manifest/lock backup under storage/app/security-auditor/backups, runs a targeted update with plugins and scripts disabled, then re-audits. The solver can change additional dependencies. The preview is not a pinned transaction. NPM apply is not implemented. The CLI apply command has no automatic rollback; optional background Composer remediation and recovery are described below. Do not run apply on a live production deployment. Private registries may require credentials in the CLI environment; audit and update environments can differ.
-
-After applying, review git diff, run composer check-platform-reqs, php artisan test and any necessary build/deployment steps. If an update fails or tests regress, restore composer.json and composer.lock from the printed backup directory and run composer install in a controlled environment. This is manual recovery, not a full application backup. The command does not automatically execute application tests or restore vendor files.
+Select exactly one scanner. --apply is refused. The legacy CLI preview streams raw diagnostics and does not isolate Composer credentials; review privately and prefer the isolated repository diagnostic or protected web preview. Background Composer mutation is restricted to non-production; npm apply is unsupported.
 
 ### Web remediation preview
 
