@@ -30,7 +30,13 @@ foreach (['/security-auditor','/security-auditor/history','/security-auditor/bac
     check($response->getStatusCode()===401,'Guest HTTP denied '.$uri);
     $kernel->terminate($request,$response);
 }
-$user=new \Illuminate\Auth\GenericUser(['id'=>987654321]);
+$model=config('auth.providers.users.model');
+if (!is_string($model) || !is_subclass_of($model,\Illuminate\Database\Eloquent\Model::class)) {
+    fwrite(STDERR,"FAIL: Host Eloquent user model unavailable\n"); exit(1);
+}
+$user=new $model();
+$user->forceFill(['id'=>987654321,'demo_expires_at'=>null,'is_super_admin'=>false,'is_admin'=>false]);
+// Unsaved fixture: no user account is created or persisted.
 Gate::define('run-security-audit',fn()=>false);
 Gate::define('run-security-remediation',fn()=>false);
 foreach (['/security-auditor','/security-auditor/history','/security-auditor/backups'] as $uri) {
