@@ -19,6 +19,8 @@ $container->bind('db.schema', fn () => $capsule->getConnection()->getSchemaBuild
 Facade::setFacadeApplication($container);
 $migration = require __DIR__.'/../database/migrations/2026_12_07_000001_create_security_auditor_orchestrations_table.php';
 $migration->up();
+$slotMigration = require __DIR__.'/../database/migrations/2026_12_07_000002_add_orchestration_active_slot.php';
+$slotMigration->up();
 $repo = new OrchestrationRepository();
 $id = '11111111-1111-4111-8111-111111111111';
 $remediation = '22222222-2222-4222-8222-222222222222';
@@ -28,9 +30,16 @@ $check = function (bool $ok, string $message) use (&$count): void {
     $count++;
 };
 $repo->create($id, $remediation, '1');
+$second = '33333333-3333-4333-8333-333333333333';
+$repo->create($second, '44444444-4444-4444-8444-444444444444', '1');
+$check($repo->nextRequest()->id === $id, 'Pending order mismatch');
 $token = $repo->claim($id);
 $check(is_string($token), 'Initial claim failed');
 $check($repo->claim($id) === null, 'Duplicate claim accepted');
+$check($repo->claim($second) === null, 'Second active operation accepted');
+$blocked = false;
+try { $repo->nextRequest(); } catch (RuntimeException) { $blocked = true; }
+$check($blocked, 'Active request selection not blocked');
 $check(DB::table('security_auditor_orchestrations')->where('id',$id)->value('owner_digest') === hash('sha256',$token), 'Ownership digest mismatch');
 $check(!$repo->recordMaintenance($id, str_repeat('a',64), 1, str_repeat('b',64)), 'Wrong owner accepted');
 $check(!$repo->recordMaintenance($id, $token, 2, str_repeat('b',64)), 'Wrong revision accepted');
@@ -41,6 +50,11 @@ $check(!$repo->transition($id,$token,1,'preparing','quiesced'), 'Stale transitio
 $check($repo->transition($id,$token,2,'preparing','quiesced'), 'Valid transition refused');
 $check(!$repo->transition($id,$token,2,'preparing','quiesced'), 'Duplicate transition accepted');
 $check($repo->transition($id,$token,3,'quiesced','review_required'), 'Review transition refused');
+$check($repo->claim($second) === null, 'Review state released active slot');
+$check((int) DB::table('security_auditor_orchestrations')->where('id',$id)->value('active_slot') === 1, 'Review evidence lost');
+$blocked = false;
+try { $slotMigration->down(); } catch (RuntimeException) { $blocked = true; }
+$check($blocked, 'Active slot migration rollback accepted');
 $blocked = false;
 try { $migration->down(); } catch (RuntimeException) { $blocked = true; }
 $check($blocked && Schema::hasTable('security_auditor_orchestrations'), 'Evidence deletion not blocked');
