@@ -29,7 +29,7 @@ final class OrchestrationCoordinator
             $approval = ApprovedOrchestrationPayload::decode($request->approved_payload);
             $approval->assertFresh(time());
             $record = Remediation::query()->whereKey($request->remediation_id)
-                ->where('user_id', $request->user_id)->where('scanner', 'composer')
+                ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
                 ->where('status', 'queued')->first();
             if (!$record || $record->source_backup_id !== null
                 || !hash_equals($approval->fingerprint, RemediateComposer::fingerprint())
