@@ -32,6 +32,11 @@ return [
         // Host queue.failed must use a valid persistent driver; e.g. QUEUE_FAILED_DRIVER=database-uuids.
     ],
 
+    // Experimental coordinator; no automatic execution until integration is complete.
+    'orchestration' => [
+        'enabled' => env('SECURITY_AUDITOR_ORCHESTRATION_ENABLED', false),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Manual rollback
