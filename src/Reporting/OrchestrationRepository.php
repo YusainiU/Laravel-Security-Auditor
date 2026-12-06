@@ -35,6 +35,27 @@ final class OrchestrationRepository
             ->first(['id', 'remediation_id', 'user_id', 'revision', 'approved_payload']);
     }
 
+    // Only before claiming or touching host state; both records change atomically.
+    public function refuseRequested(object $request): bool
+    {
+        return DB::transaction(function () use ($request): bool {
+            $changed = DB::table(self::TABLE)->where('id', $request->id)
+                ->where('remediation_id', $request->remediation_id)->where('user_id', $request->user_id)
+                ->where('state', 'requested')->where('revision', 0)
+                ->whereNull('owner_digest')->whereNull('active_slot')
+                ->where('owns_maintenance', false)->whereNull('maintenance_digest')
+                ->update(['state' => 'refused', 'revision' => 1, 'updated_at' => Carbon::now()]);
+            if ($changed !== 1) return false;
+            $history = DB::table('security_auditor_remediations')->where('id', $request->remediation_id)
+                ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
+                ->whereNull('source_backup_id')->where('status', 'queued')
+                ->update(['status' => 'refused', 'message' => 'Approval invalid or no longer authorized. Run a fresh preview.',
+                    'finished_at' => Carbon::now(), 'updated_at' => Carbon::now()]);
+            if ($history !== 1) throw new \RuntimeException('Request history mismatch; independent review required.');
+            return true;
+        });
+    }
+
     public function claim(string $id): ?string
     {
         $token = bin2hex(random_bytes(32));
