@@ -10,14 +10,16 @@ final class OrchestrationRepository
 {
     private const TABLE = 'security_auditor_orchestrations';
 
-    public function create(string $id, string $remediationId, string $userId): void
+    public function create(string $id, string $remediationId, string $userId, ?ApprovedOrchestrationPayload $approval = null): void
     {
         if (!Str::isUuid($id) || !Str::isUuid($remediationId) || $userId === '' || strlen($userId) > 191) {
             throw new \InvalidArgumentException('Invalid orchestration identity.');
         }
+        $approval?->assertFresh(time());
         DB::table(self::TABLE)->insert([
             'id' => $id, 'remediation_id' => $remediationId, 'user_id' => $userId,
             'state' => 'requested', 'revision' => 0,
+            'approved_payload' => $approval?->encode(),
             'created_at' => Carbon::now(), 'updated_at' => Carbon::now(),
         ]);
     }
@@ -30,7 +32,7 @@ final class OrchestrationRepository
         }
         return DB::table(self::TABLE)->where('state', 'requested')
             ->orderBy('created_at')->orderBy('id')
-            ->first(['id', 'remediation_id', 'user_id', 'revision']);
+            ->first(['id', 'remediation_id', 'user_id', 'revision', 'approved_payload']);
     }
 
     public function claim(string $id): ?string
