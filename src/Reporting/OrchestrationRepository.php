@@ -1,0 +1,67 @@
+<?php
+
+namespace Simplydigital\SecurityAuditor\Reporting;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class OrchestrationRepository
+{
+    private const TABLE = 'security_auditor_orchestrations';
+
+    public function create(string $id, string $remediationId, string $userId): void
+    {
+        if (!Str::isUuid($id) || !Str::isUuid($remediationId) || $userId === '' || strlen($userId) > 191) {
+            throw new \InvalidArgumentException('Invalid orchestration identity.');
+        }
+        DB::table(self::TABLE)->insert([
+            'id' => $id, 'remediation_id' => $remediationId, 'user_id' => $userId,
+            'state' => 'requested', 'revision' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function claim(string $id): ?string
+    {
+        $token = bin2hex(random_bytes(32));
+        $changed = DB::table(self::TABLE)->where('id', $id)
+            ->where('state', 'requested')->where('revision', 0)->whereNull('owner_digest')
+            ->update(['state' => 'preparing', 'revision' => 1,
+                'owner_digest' => hash('sha256', $token), 'updated_at' => now()]);
+        return $changed === 1 ? $token : null;
+    }
+
+    private function owned(string $id, string $token, int $revision)
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $token) || $revision < 1) {
+            throw new \InvalidArgumentException('Invalid orchestration ownership.');
+        }
+        return DB::table(self::TABLE)->where('id', $id)
+            ->where('owner_digest', hash('sha256', $token))->where('revision', $revision);
+    }
+
+    public function transition(string $id, string $token, int $revision, string $from, string $to): bool
+    {
+        OrchestrationState::assertTransition($from, $to);
+        // Refusal is only safe before maintenance ownership has been recorded.
+        $query = $this->owned($id, $token, $revision)->where('state', $from);
+        if ($to === 'refused') {
+            $query->where('owns_maintenance', false);
+        }
+        return $query->update(['state' => $to, 'revision' => $revision + 1,
+            'updated_at' => now()]) === 1;
+    }
+
+    // Records evidence only; caller must independently establish ownership of
+    // the actual maintenance transition under the deployment coordination lock.
+    public function recordMaintenance(string $id, string $token, int $revision, string $digest): bool
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $digest)) {
+            throw new \InvalidArgumentException('Invalid maintenance evidence.');
+        }
+        return $this->owned($id, $token, $revision)->where('state', 'preparing')
+            ->where('owns_maintenance', false)->whereNull('maintenance_digest')
+            ->update(['owns_maintenance' => true, 'maintenance_digest' => $digest,
+                'revision' => $revision + 1, 'updated_at' => now()]) === 1;
+    }
+}
