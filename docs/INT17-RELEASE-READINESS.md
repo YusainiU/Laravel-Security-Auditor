@@ -42,3 +42,8 @@ Production remediation remains unsupported. Local integration acceptance is not 
 
 ## Compatibility
 PHP ^8.3, Illuminate console/support ^12 or ^13, Symfony Process ^7.2 or ^8.0. INT16 tested Laravel 13/PHP 8.4. Test Laravel 12/PHP 8.3 separately and record actual resolved versions. Livewire web functionality requires a compatible host installation; test independently from CLI discovery.
+
+
+## INT17 compatibility evidence — 2026-12-06
+
+Operator transcripts report 17/17 defined compatibility checks passed on Laravel 12.75.0 and 13.45.0, PHP 8.4.28, Livewire 4.4.11, Composer 2.11.3. Both installed reference 11170cd635f75299a13f406d50efcb88b3c91f07; src, config, resources, database, bin and composer.json matched clean local source. Composer and npm audits passed, backup verification and offline staging passed, worker probes and nine permission checks passed, doctor exit 0 with optional authentication warning only. Livewire component tests passed guest and unauthorized denial, authorized PHP audit, nine locked properties, disabled remediation with permission granted, revoked audit permission, unchanged manifests and empty job/remediation tables. Source validation reported Gitleaks 508 commits, zero findings, strict Composer validation and syntax checks passed. Evidence is operator-supplied, not independently executed. Backups predate Livewire installation. Component tests do not establish external HTTP/browser security. PHP 8.3 and full source review remain outstanding. Production remediation remains unsupported; no merge or publication approved.
