@@ -6,6 +6,7 @@ all competing workloads and independently authorize release.
 import re
 import subprocess
 from topology import validate
+from restoration import Restoration
 
 UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
 
@@ -27,7 +28,7 @@ class Systemd:
                 and p.get("ControlGroup")=="")
 
 class Backend:
-    def __init__(self,units,admission,systemd,lease,expected):
+    def __init__(self,units,admission,systemd,lease,expected,restoration=None):
         if not units or len(set(units))!=len(units) or any(not UNIT.fullmatch(u) or u.startswith("-") for u in units):
             raise ValueError("Invalid dedicated units")
         self.units=tuple(units)
@@ -35,6 +36,7 @@ class Backend:
         self.systemd=systemd
         self.lease=lease
         self.expected=expected
+        self.restoration=restoration
 
     def topology_valid(self):
         return validate(self.units,self.systemd.properties,self.expected)
@@ -62,15 +64,27 @@ class Backend:
         return self.topology_valid() and self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
 
     def may_release(self,op):
-        return self.held(op) and self.admission.authorized_release(op) is True
+        return self.held(op) and (self.restoration is not None or self.admission.authorized_release(op) is True)
 
     def release(self,op):
         if not self.may_release(op):
             return False
         # Admission remains closed while the lease is dropped. The provider
         # must independently enforce durable release sequencing.
+        if self.restoration is not None:
+            previous = self.restoration.begin(op, self.units)
+            if not self.held(op):
+                return False
+            self.lease.release()
+            if self.admission.restore(op,self.units) is not True:
+                return False
+            self.restoration.finish(op, previous, lambda states: self.topology_valid() and all(
+                self.systemd.properties(unit).get("ActiveState") == state
+                for unit, state in states.items()))
+            return self.released(op)
         self.lease.release()
         return self.admission.restore(op,self.units) is True and self.released(op)
 
     def released(self,op):
-        return self.admission.restored(op,self.units) is True
+        return (self.admission.restored(op,self.units) is True
+                and (self.restoration is None or self.restoration.confirmed(op,self.units)))
