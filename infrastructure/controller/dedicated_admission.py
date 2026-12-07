@@ -5,8 +5,9 @@ from admission_state import AdmissionState
 from startup import Startup
 
 class DedicatedAdmission(Admission):
-    def __init__(self, directory, systemd, units, startup=None, identities=None):
+    def __init__(self, directory, systemd, units, startup=None, identities=None, enabled=False):
         super().__init__(directory)
+        self.enabled = enabled is True
         self.systemd = systemd
         self.units = tuple(units)
         self.evidence = Restoration(self)
@@ -42,8 +43,7 @@ class DedicatedAdmission(Admission):
             return False
 
     def supported(self, units):
-        # Live activation still requires explicit host acceptance.
-        return False
+        return getattr(self, "enabled", False) is True and self.provisioned(units)
 
     def close(self, op, previous):
         current = self.state.read()
