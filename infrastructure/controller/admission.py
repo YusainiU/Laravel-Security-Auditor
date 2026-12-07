@@ -12,9 +12,10 @@ from journal import UUID
 class Admission:
     def __init__(self, directory):
         self.directory = Path(directory)
-        info = self.directory.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            raise RuntimeError("Unsafe admission directory")
+        for path in (self.directory, *self.directory.parents):
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                raise RuntimeError("Unsafe admission directory")
 
     def read(self, name):
         fd = os.open(self.directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -42,6 +43,7 @@ class Admission:
             return False
         fd = os.open(self.directory / "blocked.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
         with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o644)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
