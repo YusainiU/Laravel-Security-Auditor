@@ -21,10 +21,10 @@ EXPECTED={u:{"User":"app","FragmentPath":"/etc/systemd/system/"+u,"ExecStart":"g
 class Systemd:
     def __init__(self,a): self.a=a; self.active=set(UNITS)
     def properties(self,u): return dict(EXPECTED[u],LoadState="loaded",ActiveState="active" if u in self.active else "inactive",NeedDaemonReload="no",KillMode="control-group",Delegate="no",TriggeredBy="",Triggers="")
-    def call(self,action,separator,u):
-        assert self.a.blocked
-        self.a.events.append(("stop",u))
-        self.active.remove(u)
+    def call(self,action,separator,*units):
+        assert self.a.blocked and action == "stop" and separator == "--"
+        self.a.events.append(("stop",units))
+        self.active.difference_update(units)
     def stopped(self,u): return u not in self.active
 
 class Lease:
@@ -42,6 +42,7 @@ class Tests(unittest.TestCase):
     def test_order_and_release(self):
         self.assertTrue(self.b.acquire(OP))
         self.assertEqual(self.a.events[0],("close",dict.fromkeys(UNITS,"active")))
+        self.assertEqual(self.a.events[1:], [("stop", UNITS)])
         self.assertTrue(self.b.held(OP))
         self.assertFalse(self.b.release(OP))
         self.a.approved=True
