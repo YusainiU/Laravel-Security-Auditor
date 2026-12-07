@@ -26,6 +26,14 @@
             <h2>Remediation readiness</h2>
             @if (!app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
                 <p>Remediation is disabled or not permitted in this environment.</p>
+            @elseif (config('security-auditor.orchestration.enabled') === true)
+                @php($automated = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationServiceReadiness::class)->inspect())
+                <p role="status">{{ match ($automated) {
+                    'recently_verified' => 'Automated service recently verified; execution checks still required.',
+                    'review_required' => 'An active or unresolved operation requires attention.',
+                    default => 'Automated remediation unavailable. Contact your infrastructure administrator.',
+                } }}</p>
+                <p>No automatic fallback to manual execution. Refresh to check recent service evidence.</p>
             @else
                 @php($readiness = app(\Simplydigital\SecurityAuditor\Reporting\RemediationReadiness::class)->inspect())
                 <p role="status">{{ match ($readiness) {
@@ -95,7 +103,11 @@
                 <pre>{{ $preview['output'] }}</pre>
                 @if ($previewFingerprint && app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
                     @can('run-security-remediation')
+                        @if (config('security-auditor.orchestration.enabled') === true)
+                            <button type="button" wire:click="applyRemediation" wire:confirm="Submit approved Composer updates for automated execution? The application may become temporarily unavailable." wire:loading.attr="disabled" @disabled(app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationServiceReadiness::class)->inspect() !== 'recently_verified')>Submit automated remediation</button>
+                        @else
                         <button type="button" wire:click="applyRemediation" wire:confirm="Queue Composer updates? Stop the dedicated worker before submission, quiesce application processes and enter file-based maintenance mode before execution." wire:loading.attr="disabled">Apply Composer remediation</button>
+                        @endif
                     @endcan
                 @endif
                 <p>Preview does not apply updates. Review changes before applying.</p>
@@ -104,7 +116,11 @@
         @if ($remediationId)
             <section class="lsa-card" wire:poll.5s>
                 <h3>Background remediation</h3>
+                @if (config('security-auditor.orchestration.enabled') === true)
+                <p>Request submitted. Consult remediation history for the recorded outcome. The dashboard may be unavailable during maintenance.</p>
+                @else
                 <p>{{ \Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$remediationId, 'Status unavailable; check worker and backup.') }}</p>
+                @endif
                 <p>Job ID: {{ $remediationId }}</p>
                 <p>Run a new audit after the job finishes.</p>
             </section>
