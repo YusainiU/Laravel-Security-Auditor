@@ -5,7 +5,10 @@ use Illuminate\Container\Container;
 use Simplydigital\SecurityAuditor\Commands\RemediateCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
-$container = new Container();
+$container = new class extends Container {
+    public function runningUnitTests(): bool { return true; }
+    public function runningInConsole(): bool { return true; }
+};
 Container::setInstance($container);
 $count=0;
 $check=function(bool $ok,string $label) use (&$count) {
