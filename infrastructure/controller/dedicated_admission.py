@@ -81,6 +81,8 @@ class DedicatedAdmission(Admission):
         try:
             if tuple(units) != self.units:
                 return False
+            if self.state.read() != {"state": "ready", "operation_id": op}:
+                return False
             try:
                 (self.directory / "blocked.json").lstat()
                 return False
