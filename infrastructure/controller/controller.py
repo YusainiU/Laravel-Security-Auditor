@@ -3,6 +3,7 @@ import json
 import re
 import socket
 import struct
+import time
 from journal import UUID
 
 def request(data):
@@ -62,9 +63,13 @@ def exchange(peer,uid,controller):
     _,actual,_=struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
     if actual!=uid:
         return
-    peer.settimeout(5)
+    deadline=time.monotonic()+5
     data=bytearray()
     while True:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:
+            return
+        peer.settimeout(remaining)
         chunk=peer.recv(4097-len(data))
         if not chunk:
             break
