@@ -55,8 +55,7 @@ class Backend:
         # Provider must persist prior state and close admission before stop.
         if self.admission.close(op,previous) is not True:
             return False
-        for unit in self.units:
-            self.systemd.call("stop","--",unit)
+        self.systemd.call("stop","--",*self.units)
         if self.lease.acquire() is not True or not self.held(op):
             return False
         if self.restoration is not None:
