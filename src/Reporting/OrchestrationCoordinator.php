@@ -10,8 +10,9 @@ use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 final class OrchestrationCoordinator
 {
     // Experimental single-request execution. Unsupported adapters refuse before claiming.
-    public function runOne(): string
+    public function runOne(?OrchestrationShutdown $shutdown = null): string
     {
+        if ($shutdown?->requested()) return 'shutdown_requested';
         if (!OrchestrationServiceIdentity::allowed()) return 'identity_refused';
         $preflight = app(OrchestrationPreflight::class)->inspect();
         if ($preflight !== 'preflight_passed') return $preflight;
@@ -42,10 +43,12 @@ final class OrchestrationCoordinator
                 ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
                 ->where('status', 'queued')->first();
             if (!$record || $record->source_backup_id !== null) return $refuse();
+            if ($shutdown?->requested()) return 'shutdown_requested';
             $token = $repository->claim($request->id);
             if ($token === null) return $observe('claim_unavailable');
             $revision = 1;
             $state = 'preparing';
+            $shutdown?->assertRunning();
             $host->acquire($request->id);
             $approval->assertFresh(time());
             if (!app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($request->user_id))) {
@@ -64,15 +67,18 @@ final class OrchestrationCoordinator
             };
             $advance('quiesced');
             $approval->assertFresh(time());
+            $shutdown?->assertRunning();
             $advance('executing');
             $guard = new OrchestrationExecutionGuard($lock, $host, $repository, $request->id, $token, $revision, $digest);
             (new RemediateComposer($request->remediation_id, $request->user_id, $approval->fingerprint, $approval->scope, $approval->plan))
                 ->executeOrchestrated(app(DependencyScanner::class), $guard);
+            $shutdown?->assertRunning();
             $guard->assertReady($request->remediation_id, $request->user_id);
             $advance('verifying');
             $record = Remediation::query()->useWritePdo()->findOrFail($request->remediation_id);
             if ($record->status !== 'completed') throw new \RuntimeException('Remediation requires review.');
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
+            $shutdown?->assertRunning();
             $advance('release_pending');
             app(OrchestrationRelease::class)->release($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest);
             return $observe(app(OrchestrationHostFinalization::class)->finish($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest));
