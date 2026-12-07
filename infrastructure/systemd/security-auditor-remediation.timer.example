@@ -1,0 +1,12 @@
+# Development template only. Do not enable before host acceptance.
+[Unit]
+Description=Check for approved Security Auditor remediation requests
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+Unit=security-auditor-remediation.service
+
+[Install]
+WantedBy=timers.target
