@@ -1,0 +1,56 @@
+"""Candidate only: requires independently accepted dedicated host topology."""
+from admission import Admission
+from restoration import Restoration
+
+class DedicatedAdmission(Admission):
+    def __init__(self, directory, systemd, units):
+        super().__init__(directory)
+        self.systemd = systemd
+        self.units = tuple(units)
+        self.evidence = Restoration(self)
+
+    def supported(self, units):
+        # Activation remains deliberately disabled pending host acceptance.
+        return False
+
+    def restore(self, op, units):
+        if tuple(units) != self.units or not self.closed(op, units):
+            return False
+        previous = self.read("blocked.json")["previous"]
+        if self.read(self.evidence.name(op, "restoring")) != {
+            "operation_id": op, "previous": previous
+        }:
+            return False
+        if not all(self.systemd.stopped(unit) for unit in units):
+            return False
+        # The controller has already persisted release intent and dropped
+        # its lease. Removing the barrier is the irreversible release point.
+        (self.directory / "blocked.json").unlink()
+        self.sync()
+        for unit in units:
+            if previous[unit] == "active":
+                self.systemd.call("start", "--", unit)
+        return self.matches(previous)
+
+    def matches(self, previous):
+        return all(
+            self.systemd.properties(unit).get("ActiveState") == state
+            for unit, state in previous.items()
+        )
+
+    def restored(self, op, units):
+        try:
+            if tuple(units) != self.units:
+                return False
+            try:
+                (self.directory / "blocked.json").lstat()
+                return False
+            except FileNotFoundError:
+                pass
+            intent = self.read(self.evidence.name(op, "restoring"))
+            return (intent["operation_id"] == op
+                    and set(intent["previous"]) == set(units)
+                    and all(s in ("active", "inactive") for s in intent["previous"].values())
+                    and self.matches(intent["previous"]))
+        except Exception:
+            return False
