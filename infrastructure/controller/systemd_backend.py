@@ -6,7 +6,6 @@ all competing workloads and independently authorize release.
 import re
 import subprocess
 from topology import validate
-from restoration import Restoration
 
 UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
 
@@ -58,7 +57,11 @@ class Backend:
             return False
         for unit in self.units:
             self.systemd.call("stop","--",unit)
-        return self.lease.acquire() is True and self.held(op)
+        if self.lease.acquire() is not True or not self.held(op):
+            return False
+        if self.restoration is not None:
+            self.admission.mark_held(op)
+        return self.held(op)
 
     def held(self,op):
         return self.topology_valid() and self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
