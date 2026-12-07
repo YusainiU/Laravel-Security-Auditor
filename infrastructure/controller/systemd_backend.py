@@ -5,6 +5,7 @@ all competing workloads and independently authorize release.
 """
 import re
 import subprocess
+from topology import validate
 
 UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
 
@@ -16,7 +17,7 @@ class Systemd:
         ).stdout.strip()
 
     def properties(self,unit):
-        raw=self.call("show","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState","--",unit)
+        raw=self.call("show","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState,NeedDaemonReload,KillMode,Delegate,User,FragmentPath,ExecStart,ExecCondition,TriggeredBy,Triggers","--",unit)
         return dict(line.split("=",1) for line in raw.splitlines())
 
     def stopped(self,unit):
@@ -26,16 +27,20 @@ class Systemd:
                 and p.get("ControlGroup")=="")
 
 class Backend:
-    def __init__(self,units,admission,systemd,lease):
+    def __init__(self,units,admission,systemd,lease,expected):
         if not units or len(set(units))!=len(units) or any(not UNIT.fullmatch(u) or u.startswith("-") for u in units):
             raise ValueError("Invalid dedicated units")
         self.units=tuple(units)
         self.admission=admission
         self.systemd=systemd
         self.lease=lease
+        self.expected=expected
+
+    def topology_valid(self):
+        return validate(self.units,self.systemd.properties,self.expected)
 
     def supported(self):
-        return self.admission.supported(self.units) is True
+        return self.admission.supported(self.units) is True and self.topology_valid()
 
     def acquire(self,op):
         if not self.supported():
@@ -54,7 +59,7 @@ class Backend:
         return self.lease.acquire() is True and self.held(op)
 
     def held(self,op):
-        return self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
+        return self.topology_valid() and self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
 
     def may_release(self,op):
         return self.held(op) and self.admission.authorized_release(op) is True
