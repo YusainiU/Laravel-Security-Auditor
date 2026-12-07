@@ -2,6 +2,7 @@
 import json
 import os
 import re
+from pathlib import Path
 from journal import UUID
 
 UNIT = re.compile(r"[a-zA-Z0-9_.-]+\.service")
@@ -37,7 +38,12 @@ class Startup:
             return True
         if os.geteuid() != 0 or any(type(self.identities.get(u)) is not int or self.identities[u] <= 0 for u in active):
             return False
-        data = json.dumps({"operation_id": op, "units": {u: self.identities[u] for u in active}}, separators=(",", ":")).encode()
+        data = json.dumps({
+            "operation_id": op, "units": {u: self.identities[u] for u in active},
+            "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+            "controller_pid": os.getpid(),
+            "controller_start": Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19],
+        }, separators=(",", ":")).encode()
         if len(data) > 4096:
             return False
         fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
