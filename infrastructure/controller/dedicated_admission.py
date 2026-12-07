@@ -52,9 +52,9 @@ class DedicatedAdmission(Admission):
         (self.directory / "blocked.json").unlink()
         try:
             self.sync()
-            for unit in units:
-                if previous[unit] == "active":
-                    self.systemd.call("start", "--", unit)
+            active = [unit for unit in units if previous[unit] == "active"]
+            if active:
+                self.systemd.call("start", "--", *active)
             if self.matches(previous):
                 return True
         except Exception:
@@ -65,11 +65,10 @@ class DedicatedAdmission(Admission):
             self.close(op, previous)
         except Exception:
             pass
-        for unit in units:
-            try:
-                self.systemd.call("stop", "--", unit)
-            except Exception:
-                pass
+        try:
+            self.systemd.call("stop", "--", *units)
+        except Exception:
+            pass
         return False
 
     def matches(self, previous):
