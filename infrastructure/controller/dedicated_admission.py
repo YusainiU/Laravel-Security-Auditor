@@ -85,6 +85,9 @@ class DedicatedAdmission(Admission):
                 raise RuntimeError("Controlled startup unavailable")
             if not self.matches(previous) or self.startup.closed(op) is not True:
                 raise RuntimeError("Restoration not verified")
+            self.evidence.finish(op, previous, self.matches)
+            if not self.evidence.confirmed(op, units):
+                raise RuntimeError("Missing durable restoration evidence")
             (self.directory / "blocked.json").unlink()
             self.sync()
             self.state.transition(op, "ready")
