@@ -4,6 +4,8 @@ import os
 import stat
 from pathlib import Path
 from admission_state import AdmissionState
+from admission import Admission
+from startup_authorization import current_workload_authorized
 
 def allowed():
     try:
@@ -23,7 +25,7 @@ def allowed():
             (directory / "blocked.json").lstat()
         except FileNotFoundError:
             return AdmissionState(directory).allowed()
-        return False
+        return current_workload_authorized(Admission(directory), AdmissionState(directory))
     except Exception:
         return False
 
