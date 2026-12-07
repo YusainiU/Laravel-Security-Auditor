@@ -82,6 +82,7 @@ namespace Simplydigital\SecurityAuditor\Authorization {
     final class RemediationAuthorization {
         public function allows($user) {
             \CoordinatorFixture::$authCalls++;
+            if (\CoordinatorFixture::$scenario === 'shutdown_approval') \CoordinatorFixture::$shutdown?->request();
             return \CoordinatorFixture::$scenario !== 'denied' && !(\CoordinatorFixture::$scenario === 'revoked' && \CoordinatorFixture::$authCalls > 1);
         }
     }
@@ -93,6 +94,7 @@ namespace Simplydigital\SecurityAuditor\Jobs {
         public static function fingerprint() { return str_repeat(\CoordinatorFixture::$scenario === 'changed' ? 'b' : 'a',64); }
         public function executeOrchestrated($scanner,$guard) {
             \CoordinatorFixture::$events[] = 'execute';
+            if (\CoordinatorFixture::$scenario === 'shutdown_execute') \CoordinatorFixture::$shutdown?->request();
             if (\CoordinatorFixture::$scenario === 'execution') throw new \RuntimeException('Injected execution failure');
             \Illuminate\Support\Facades\DB::table('security_auditor_remediations')->where('id',$this->id)->update(['status'=>'completed','verification'=>json_encode(['baseline'=>['status'=>'passed'],'after'=>['status'=>'passed']])]);
         }
