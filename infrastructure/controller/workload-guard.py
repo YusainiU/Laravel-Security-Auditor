@@ -42,5 +42,5 @@ def main():
 if __name__=="__main__":
     try:
         raise SystemExit(main())
-    except (OSError,ValueError):
+    except (OSError,ValueError,RuntimeError):
         raise SystemExit(2)
