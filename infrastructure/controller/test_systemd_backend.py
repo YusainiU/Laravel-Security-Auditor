@@ -16,9 +16,11 @@ class Admission:
     def restore(self,op,units): self.blocked=False; return True
     def restored(self,op,units): return not self.blocked
 
+EXPECTED={u:{"User":"app","FragmentPath":"/etc/systemd/system/"+u,"ExecStart":"guard app","ExecCondition":"check"} for u in UNITS}
+
 class Systemd:
     def __init__(self,a): self.a=a; self.active=set(UNITS)
-    def properties(self,u): return {"LoadState":"loaded","ActiveState":"active" if u in self.active else "inactive"}
+    def properties(self,u): return dict(EXPECTED[u],LoadState="loaded",ActiveState="active" if u in self.active else "inactive",NeedDaemonReload="no",KillMode="control-group",Delegate="no",TriggeredBy="",Triggers="")
     def call(self,action,separator,u):
         assert self.a.blocked
         self.a.events.append(("stop",u))
@@ -36,7 +38,7 @@ class Tests(unittest.TestCase):
         self.a=Admission()
         self.s=Systemd(self.a)
         self.lease=Lease()
-        self.b=Backend(UNITS,self.a,self.s,self.lease)
+        self.b=Backend(UNITS,self.a,self.s,self.lease,EXPECTED)
     def test_order_and_release(self):
         self.assertTrue(self.b.acquire(OP))
         self.assertEqual(self.a.events[0],("close",dict.fromkeys(UNITS,"active")))
@@ -52,7 +54,7 @@ class Tests(unittest.TestCase):
         self.assertFalse(self.b.release(OP))
     def test_invalid_units(self):
         for units in [(),("bad.timer",),("-bad.service",),("a.service","a.service")]:
-            with self.assertRaises(ValueError): Backend(units,self.a,self.s,self.lease)
+            with self.assertRaises(ValueError): Backend(units,self.a,self.s,self.lease,EXPECTED)
 
     def test_lease_contention(self):
         self.lease.available=False
@@ -63,6 +65,15 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.b.acquire(OP))
         self.lease.release()
         self.a.approved=True
+        self.assertFalse(self.b.release(OP))
+        self.assertTrue(self.a.blocked)
+
+    def test_topology_change(self):
+        self.assertTrue(self.b.acquire(OP))
+        self.a.approved=True
+        original=self.s.properties
+        self.s.properties=lambda u: dict(original(u),NeedDaemonReload="yes")
+        self.assertFalse(self.b.held(OP))
         self.assertFalse(self.b.release(OP))
         self.assertTrue(self.a.blocked)
 
