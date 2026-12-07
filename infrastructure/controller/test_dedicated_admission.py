@@ -21,6 +21,7 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a.close = Mock(return_value=True)
         a.matches = Mock(return_value=True)
         a.supported = Mock(return_value=True)
+        a.restoration_allowed = Mock(return_value=True)
         a.state = Mock()
         a.startup = Mock()
         a.startup.start.return_value = True
@@ -57,7 +58,7 @@ class DedicatedAdmissionTest(unittest.TestCase):
 
     def test_unsupported_restore_refused(self):
         a = self.fixture()
-        a.supported.return_value = False
+        a.restoration_allowed.return_value = False
         self.assertFalse(a.restore(OP, a.units))
         a.systemd.call.assert_not_called()
 
