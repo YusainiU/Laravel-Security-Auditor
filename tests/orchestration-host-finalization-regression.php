@@ -110,6 +110,16 @@ foreach (['success','ownership','stale','still_down','denied','lock','host','rec
         try { $repo->nextRequest(); } catch (RuntimeException) { $blocked = true; }
         $check($blocked,'Next request not blocked');
     }
+    if ($success || $interrupted) {
+        $before = (array)$row;
+        $calls = $host->calls;
+        $retry = (new OrchestrationHostFinalization())->finish(new DeploymentLock(),$host,$repo,$op,$token,(int)$row->revision,$id,'1',$digest);
+        $check($retry === 'review_required','Duplicate finalization outcome');
+        $check($host->calls === $calls,'Duplicate release attempted');
+        $after = DB::table('security_auditor_orchestrations')->where('id',$op)->first();
+        $check($success ? (array)$after === $before : ($after->state === 'review_required' && (int)$after->active_slot === 1 && (bool)$after->host_release_intent),'Duplicate finalization lost evidence');
+        $row = $after;
+    }
     if ($interrupted) {
         $before = (array)$row;
         $check((new OrchestrationReleaseInspection())->inspect(new DeploymentLock(),$host,$op) === ($host->done?'release_evidence_present':'release_uncertain'),'Inspection '.$scenario);
