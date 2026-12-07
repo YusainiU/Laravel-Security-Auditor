@@ -14,6 +14,7 @@ final class OrchestrationPreflight
             || !function_exists('posix_geteuid') || posix_geteuid() <= 0) {
             return 'environment_refused';
         }
+        if (!OrchestrationServiceIdentity::allowed()) return 'identity_refused';
         $lock = new DeploymentLock();
         try {
             if (!app()->bound(HostQuiescence::class)) {
