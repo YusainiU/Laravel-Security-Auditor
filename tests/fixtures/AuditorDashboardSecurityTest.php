@@ -192,6 +192,30 @@ final class AuditorDashboardSecurityTest extends TestCase
         $component->set('previewFingerprint', str_repeat('a',64));
     }
 
+    public function test_unavailable_automation_does_not_dispatch_manual_job(): void
+    {
+        config(['security-auditor.orchestration.enabled'=>true]);
+        Livewire::actingAs($this->user('administrator'))->test(SecurityDashboard::class)
+            ->call('applyRemediation')->assertStatus(422);
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, Remediation::count());
+    }
+
+    public function test_audit_only_user_cannot_submit_automation(): void
+    {
+        config(['security-auditor.orchestration.enabled'=>true]);
+        Livewire::actingAs($this->user('auditor'))->test(SecurityDashboard::class)
+            ->call('applyRemediation')->assertForbidden();
+    }
+
+    public function test_status_reader_denies_audit_only_user(): void
+    {
+        $this->actingAs($this->user('auditor'));
+        $reader = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationDashboardStatus::class);
+        $this->assertNull($reader->latestId());
+        $this->assertSame($reader::message(null), $reader->inspect((string) \Illuminate\Support\Str::uuid()));
+    }
+
     public function test_invalid_retry_after_denied(): void
     {
         $component = $this->preview();
