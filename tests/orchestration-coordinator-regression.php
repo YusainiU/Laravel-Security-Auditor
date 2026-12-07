@@ -29,6 +29,7 @@ $slotMigration = require __DIR__.'/../database/migrations/2026_12_07_000002_add_
 $slotMigration->up();
 $approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
 $approvalMigration->up();
+(require __DIR__.'/../database/migrations/2026_12_07_000004_add_host_release_intent.php')->up();
 
 // Minimal history fixture: no host application or dependency mutation.
 Schema::create('security_auditor_remediations', function ($table) {
@@ -40,6 +41,7 @@ Schema::create('security_auditor_remediations', function ($table) {
     $table->text('message')->nullable();
     $table->timestamp('finished_at')->nullable();
     $table->timestamp('started_at')->nullable();
+    $table->text('verification')->nullable();
     $table->timestamps();
 });
 use Simplydigital\SecurityAuditor\Reporting\OrchestrationCoordinator;
@@ -51,9 +53,10 @@ $check = function (bool $ok, string $message) use (&$count): void {
     if (!$ok) throw new RuntimeException($message);
     $count++;
 };
-foreach (['missing','changed','denied','host','revoked','recovery','maintenance','execution','verification','success'] as $scenario) {
+foreach (['missing','changed','denied','host','revoked','recovery','maintenance','execution','verification','success','unsupported','deactivate','host_release','contradictory','intent_failure','completion_failure'] as $scenario) {
     CoordinatorFixture::$scenario = $scenario;
     CoordinatorFixture::$events = [];
+    CoordinatorFixture::$down = false;
     CoordinatorFixture::$authCalls = 0;
     CoordinatorFixture::$recoveryCalls = 0;
     $id = (string) Str::uuid();
@@ -61,16 +64,33 @@ foreach (['missing','changed','denied','host','revoked','recovery','maintenance'
     $digest = str_repeat('a',64);
     $repo->create($op,$id,'1',$scenario === 'missing' ? null : new ApprovedOrchestrationPayload($digest,$digest,$digest,time()+240));
     DB::table('security_auditor_remediations')->insert(['id'=>$id,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'queued']);
+    if ($scenario === 'intent_failure') DB::unprepared("CREATE TRIGGER reject_intent BEFORE UPDATE ON security_auditor_orchestrations WHEN NEW.host_release_intent = 1 BEGIN SELECT RAISE(ABORT, 'Injected'); END");
+    if ($scenario === 'completion_failure') DB::unprepared("CREATE TRIGGER reject_completion BEFORE UPDATE ON security_auditor_orchestrations WHEN NEW.state = 'completed' BEGIN SELECT RAISE(ABORT, 'Injected'); END");
     $result = (new OrchestrationCoordinator())->runOne();
     $row = DB::table('security_auditor_orchestrations')->where('id',$op)->first();
     $refused = in_array($scenario,['missing','changed','denied'],true);
-    $check($result === ($refused ? 'request_refused' : ($scenario === 'success' ? 'completed_offline_review' : 'review_required')), 'Unexpected result: '.$scenario);
-    $check($row->state === ($refused ? 'refused' : 'review_required'), 'Unexpected state: '.$scenario);
-    $check($refused ? $row->active_slot === null : (int)$row->active_slot === 1,'Unexpected slot: '.$scenario);
-    $check(!in_array('host_release',CoordinatorFixture::$events,true),'Host released');
-    $check(in_array('lock_release',CoordinatorFixture::$events,true),'Lock not released');
-    $check(in_array('host',CoordinatorFixture::$events,true) === !$refused,'Unexpected host access');
-    $check(in_array('execute',CoordinatorFixture::$events,true) === in_array($scenario,['execution','verification','success'],true),'Unexpected execution');
+    $success = $scenario === 'success';
+    $unsupported = $scenario === 'unsupported';
+    $attempt = in_array($scenario,['success','host_release','contradictory','completion_failure'],true);
+    $check($result === ($unsupported?'quiescence_unsupported':($refused?'request_refused':($success?'completed':'review_required'))),'Result '.$scenario);
+    $check($row->state === ($unsupported?'requested':($refused?'refused':($success?'completed':'review_required'))),'State '.$scenario);
+    $check(($refused || $success || $unsupported) ? $row->active_slot === null : (int)$row->active_slot === 1,'Slot '.$scenario);
+    $check(in_array('host_release',CoordinatorFixture::$events,true) === $attempt,'Release '.$scenario);
+    $check(in_array('lock_release',CoordinatorFixture::$events,true),'Lock cleanup');
+    $check(in_array('host',CoordinatorFixture::$events,true) === (!$refused && !$unsupported),'Host access '.$scenario);
+    $check(in_array('execute',CoordinatorFixture::$events,true) === in_array($scenario,['execution','verification','success','deactivate','host_release','contradictory','intent_failure','completion_failure'],true),'Execution '.$scenario);
+    $check((bool)$row->host_release_intent === $attempt,'Intent '.$scenario);
+    if ($success) {
+        $check((int)$row->revision === 8,'Completion revision');
+        $check($repo->nextRequest() === null,'Completed operation blocks requests');
+        $check((new OrchestrationCoordinator())->runOne() === 'no_request','Duplicate execution');
+    } elseif (!$refused && !$unsupported) {
+        $blocked = false;
+        try { $repo->nextRequest(); } catch (RuntimeException) { $blocked = true; }
+        $check($blocked,'Unresolved operation did not block');
+    }
+    DB::unprepared('DROP TRIGGER IF EXISTS reject_intent');
+    DB::unprepared('DROP TRIGGER IF EXISTS reject_completion');
     DB::table('security_auditor_orchestrations')->delete();
     DB::table('security_auditor_remediations')->delete();
 }
