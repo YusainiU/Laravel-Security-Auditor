@@ -4,12 +4,13 @@ from restoration import Restoration
 from admission_state import AdmissionState
 
 class DedicatedAdmission(Admission):
-    def __init__(self, directory, systemd, units):
+    def __init__(self, directory, systemd, units, startup=None):
         super().__init__(directory)
         self.systemd = systemd
         self.units = tuple(units)
         self.evidence = Restoration(self)
         self.state = AdmissionState(directory)
+        self.startup = startup
 
     def supported(self, units):
         # Activation remains deliberately disabled pending host acceptance.
@@ -47,22 +48,24 @@ class DedicatedAdmission(Admission):
         # live restoration rather than opening admission prematurely.
         if not self.supported(units):
             return False
-        # The controller has already persisted release intent and dropped
-        # its lease. Removing the barrier is the irreversible release point.
-        (self.directory / "blocked.json").unlink()
+        # Keep general admission closed during controlled startup.
+        self.state.transition(op, "restoring")
         try:
+            active = tuple(unit for unit in units if previous[unit] == "active")
+            if self.startup is None or self.startup.start(op, active) is not True:
+                raise RuntimeError("Controlled startup unavailable")
+            if not self.matches(previous) or self.startup.closed(op) is not True:
+                raise RuntimeError("Restoration not verified")
+            (self.directory / "blocked.json").unlink()
             self.sync()
-            active = [unit for unit in units if previous[unit] == "active"]
-            if active:
-                self.systemd.call("start", "--", *active)
-            if self.matches(previous):
-                return True
+            self.state.transition(op, "ready")
+            return True
         except Exception:
             pass
         # Best effort containment, never a successful release. The durable
         # controller journal remains releasing even if containment fails.
         try:
-            self.close(op, previous)
+            self.mark_review(op)
         except Exception:
             pass
         try:
