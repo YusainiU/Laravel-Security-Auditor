@@ -20,8 +20,8 @@ class DisabledBackend:
 
 def configured_backend():
     directory = Path("/var/lib/security-auditor-admission")
-    admission = DedicatedAdmission(directory, Systemd(), ())
     try:
+        admission = DedicatedAdmission(directory, Systemd(), ())
         profile = admission.read("profile.json")
     except FileNotFoundError:
         return DisabledBackend()
