@@ -32,3 +32,9 @@ A: protocol contract and pure validation. B: authenticated local transport and a
 ## Acceptance
 
 Actual HTTP drain, scheduler and queue exclusion, restart prevention, durable recovery, peer authentication, service ownership and release evidence must be demonstrated on a disposable host. Unit tests and Laravel maintenance mode cannot establish these guarantees.
+
+## Experimental PHP transport (OR-04.11B)
+
+One request per Unix stream connection. The client sends compact JSON followed by LF and half-closes its write side. The controller must return one compact JSON response followed by LF and close the connection. Maximum response 4096 bytes. Request fields: version, action, operation_id, nonce. Response adds state and echoes the nonce (64 lowercase hexadecimal characters). No duplicate keys or trailing data.
+
+The client requires Linux sockets and a PHP SO_PEERCRED implementation returning an array with integer uid. Availability varies by PHP build; unsupported builds refuse all exchanges. A root-owned controller and socket under a protected /run directory are required. Controller-side peer authentication is not yet implemented. No default binding is installed. A successful authenticated exchange and real service exclusion have not yet been validated.
