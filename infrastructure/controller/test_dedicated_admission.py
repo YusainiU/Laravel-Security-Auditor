@@ -20,6 +20,7 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a.sync = Mock()
         a.close = Mock(return_value=True)
         a.matches = Mock(return_value=True)
+        a.supported = Mock(return_value=True)
         return a
 
     def test_only_previously_active_service_started(self):
@@ -40,9 +41,15 @@ class DedicatedAdmissionTest(unittest.TestCase):
         self.assertFalse(a.restore(OP, a.units))
         a.systemd.call.assert_not_called()
 
+    def test_unsupported_restore_refused(self):
+        a = self.fixture()
+        a.supported.return_value = False
+        self.assertFalse(a.restore(OP, a.units))
+        a.systemd.call.assert_not_called()
+
     def test_live_activation_disabled(self):
         a = self.fixture()
-        self.assertFalse(a.supported(a.units))
+        self.assertFalse(DedicatedAdmission.supported(a, a.units))
 
 if __name__ == "__main__":
     unittest.main()
