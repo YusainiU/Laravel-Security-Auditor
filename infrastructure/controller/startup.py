@@ -7,10 +7,11 @@ from journal import UUID
 UNIT = re.compile(r"[a-zA-Z0-9_.-]+\.service")
 
 class Startup:
-    def __init__(self, admission, systemd, units):
+    def __init__(self, admission, systemd, units, identities=None):
         self.admission = admission
         self.systemd = systemd
         self.units = tuple(units)
+        self.identities = dict(identities or {})
         self.path = admission.directory / "startup.json"
 
     def closed(self, op):
@@ -32,8 +33,23 @@ class Startup:
         previous = self.admission.read("blocked.json")["previous"]
         if set(active) != {u for u in self.units if previous[u] == "active"}:
             return False
-        # A concrete guard must independently authenticate the systemd
-        # invocation before consuming this record. No guard is enabled yet.
-        if active:
+        if not active:
+            return True
+        if os.geteuid() != 0 or any(type(self.identities.get(u)) is not int or self.identities[u] <= 0 for u in active):
             return False
-        return True
+        data = json.dumps({"operation_id": op, "units": {u: self.identities[u] for u in active}}, separators=(",", ":")).encode()
+        if len(data) > 4096:
+            return False
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                os.fchmod(stream.fileno(), 0o644)
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.admission.sync()
+            self.systemd.call("start", "--", *active)
+            return True
+        finally:
+            self.path.unlink()
+            self.admission.sync()
