@@ -25,11 +25,18 @@ class Systemd:
         self.active.remove(u)
     def stopped(self,u): return u not in self.active
 
+class Lease:
+    def __init__(self): self.active=False; self.available=True
+    def acquire(self): self.active=self.available; return self.active
+    def held(self): return self.active
+    def release(self): self.active=False
+
 class Tests(unittest.TestCase):
     def setUp(self):
         self.a=Admission()
         self.s=Systemd(self.a)
-        self.b=Backend(UNITS,self.a,self.s)
+        self.lease=Lease()
+        self.b=Backend(UNITS,self.a,self.s,self.lease)
     def test_order_and_release(self):
         self.assertTrue(self.b.acquire(OP))
         self.assertEqual(self.a.events[0],("close",dict.fromkeys(UNITS,"active")))
@@ -45,6 +52,18 @@ class Tests(unittest.TestCase):
         self.assertFalse(self.b.release(OP))
     def test_invalid_units(self):
         for units in [(),("bad.timer",),("-bad.service",),("a.service","a.service")]:
-            with self.assertRaises(ValueError): Backend(units,self.a,self.s)
+            with self.assertRaises(ValueError): Backend(units,self.a,self.s,self.lease)
+
+    def test_lease_contention(self):
+        self.lease.available=False
+        self.assertFalse(self.b.acquire(OP))
+        self.assertTrue(self.a.blocked)
+        self.assertFalse(self.b.held(OP))
+    def test_lease_loss(self):
+        self.assertTrue(self.b.acquire(OP))
+        self.lease.release()
+        self.a.approved=True
+        self.assertFalse(self.b.release(OP))
+        self.assertTrue(self.a.blocked)
 
 if __name__=="__main__": unittest.main()
