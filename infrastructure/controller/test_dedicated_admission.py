@@ -1,0 +1,48 @@
+import unittest
+from unittest.mock import Mock
+from pathlib import Path
+from dedicated_admission import DedicatedAdmission
+
+OP = "12345678-1234-1234-1234-123456789abc"
+STATES = {"web.service": "active", "queue.service": "inactive"}
+
+class DedicatedAdmissionTest(unittest.TestCase):
+    def fixture(self):
+        a = DedicatedAdmission.__new__(DedicatedAdmission)
+        a.units = tuple(STATES)
+        a.directory = __import__("unittest.mock", fromlist=["MagicMock"]).MagicMock(spec=Path)
+        a.directory.__truediv__.return_value = Mock()
+        a.systemd = Mock()
+        a.systemd.stopped.return_value = True
+        a.closed = Mock(return_value=True)
+        a.read = Mock(return_value={"operation_id": OP, "previous": STATES})
+        a.evidence = Mock()
+        a.sync = Mock()
+        a.close = Mock(return_value=True)
+        a.matches = Mock(return_value=True)
+        return a
+
+    def test_only_previously_active_service_started(self):
+        a = self.fixture()
+        self.assertTrue(a.restore(OP, a.units))
+        a.systemd.call.assert_called_once_with("start", "--", "web.service")
+
+    def test_failed_start_attempts_containment(self):
+        a = self.fixture()
+        a.systemd.call.side_effect = [RuntimeError("start failed"), None, None]
+        self.assertFalse(a.restore(OP, a.units))
+        a.close.assert_called_once_with(OP, STATES)
+        self.assertEqual(a.systemd.call.call_count, 3)
+
+    def test_wrong_intent_refused(self):
+        a = self.fixture()
+        a.read.side_effect = [{"previous": STATES}, {"operation_id": "wrong"}]
+        self.assertFalse(a.restore(OP, a.units))
+        a.systemd.call.assert_not_called()
+
+    def test_live_activation_disabled(self):
+        a = self.fixture()
+        self.assertFalse(a.supported(a.units))
+
+if __name__ == "__main__":
+    unittest.main()
