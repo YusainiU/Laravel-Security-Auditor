@@ -61,7 +61,10 @@ def scenario(mode, server_uid=0, client_uid=10001, action="capability", php_mode
             sock.rename(directory/"real.sock")
             sock.symlink_to(directory/"real.sock")
         if php_mode is not None:
-            return subprocess.run(["/usr/bin/php","/fixtures/native-php-integration.php",php_mode],capture_output=True,timeout=45,preexec_fn=identity(client_uid))
+            result = subprocess.run(["/usr/bin/php","/fixtures/native-php-integration.php",php_mode],capture_output=True,timeout=45,preexec_fn=identity(client_uid))
+            if result.returncode or result.stderr:
+                print("PHP fixture diagnostic:", result.returncode, repr(result.stderr[:2048]), flush=True)
+            return result
         return exchange(client_uid,action)
     finally:
         if server.poll() is None:
