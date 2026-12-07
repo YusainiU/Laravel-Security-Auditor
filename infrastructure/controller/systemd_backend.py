@@ -1,0 +1,68 @@
+"""Candidate backend. Not wired to daemon until host acceptance.
+
+The admission provider must enforce a durable boot-safe barrier, enumerate
+all competing workloads and independently authorize release.
+"""
+import re
+import subprocess
+
+UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
+
+class Systemd:
+    def call(self,*args):
+        return subprocess.run(
+            ["/usr/bin/systemctl",*args], check=True, capture_output=True,
+            text=True, timeout=20, cwd="/", env={"PATH":"/usr/bin:/bin","LANG":"C"}
+        ).stdout.strip()
+
+    def properties(self,unit):
+        raw=self.call("show","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState","--",unit)
+        return dict(line.split("=",1) for line in raw.splitlines())
+
+    def stopped(self,unit):
+        p=self.properties(unit)
+        return (p.get("ActiveState")=="inactive" and p.get("SubState")=="dead"
+                and p.get("MainPID")=="0" and p.get("ControlPID")=="0"
+                and p.get("ControlGroup")=="")
+
+class Backend:
+    def __init__(self,units,admission,systemd):
+        if not units or len(set(units))!=len(units) or any(not UNIT.fullmatch(u) or u.startswith("-") for u in units):
+            raise ValueError("Invalid dedicated units")
+        self.units=tuple(units)
+        self.admission=admission
+        self.systemd=systemd
+
+    def supported(self):
+        return self.admission.supported(self.units) is True
+
+    def acquire(self,op):
+        if not self.supported():
+            return False
+        previous={}
+        for unit in self.units:
+            p=self.systemd.properties(unit)
+            if p.get("LoadState")!="loaded" or p.get("ActiveState") not in ("active","inactive"):
+                return False
+            previous[unit]=p["ActiveState"]
+        # Provider must persist prior state and close admission before stop.
+        if self.admission.close(op,previous) is not True:
+            return False
+        for unit in self.units:
+            self.systemd.call("stop","--",unit)
+        return self.held(op)
+
+    def held(self,op):
+        return self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
+
+    def may_release(self,op):
+        return self.held(op) and self.admission.authorized_release(op) is True
+
+    def release(self,op):
+        if not self.may_release(op):
+            return False
+        # Provider owns restoration sequencing and durable evidence.
+        return self.admission.restore(op,self.units) is True and self.released(op)
+
+    def released(self,op):
+        return self.admission.restored(op,self.units) is True
