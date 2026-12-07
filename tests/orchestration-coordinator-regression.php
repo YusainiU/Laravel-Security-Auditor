@@ -103,4 +103,30 @@ foreach (['missing','changed','denied','host','revoked','recovery','maintenance'
     DB::table('security_auditor_orchestrations')->delete();
     DB::table('security_auditor_remediations')->delete();
 }
+foreach (['approval','host','maintenance','execute'] as $point) {
+    CoordinatorFixture::$scenario = 'shutdown_'.$point;
+    CoordinatorFixture::$events = [];
+    CoordinatorFixture::$down = false;
+    CoordinatorFixture::$authCalls = 0;
+    CoordinatorFixture::$recoveryCalls = 0;
+    CoordinatorFixture::$shutdown = new \Simplydigital\SecurityAuditor\Reporting\OrchestrationShutdown();
+    $id = (string)Str::uuid();
+    $op = (string)Str::uuid();
+    $digest = str_repeat('a',64);
+    $repo->create($op,$id,'1',new ApprovedOrchestrationPayload($digest,$digest,$digest,time()+240));
+    DB::table('security_auditor_remediations')->insert(['id'=>$id,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'queued']);
+    $result = (new OrchestrationCoordinator())->runOne(CoordinatorFixture::$shutdown);
+    $row = DB::table('security_auditor_orchestrations')->where('id',$op)->first();
+    $unclaimed = $point === 'approval';
+    $check($result === ($unclaimed?'shutdown_requested':'review_required'),'Shutdown outcome '.$point);
+    $check($row->state === ($unclaimed?'requested':'review_required'),'Shutdown state '.$point);
+    $check($unclaimed ? $row->active_slot === null : (int)$row->active_slot === 1,'Shutdown slot '.$point);
+    $check(!in_array('host_release',CoordinatorFixture::$events,true),'No host release '.$point);
+    $check(!in_array('deactivate',CoordinatorFixture::$events,true),'No maintenance release '.$point);
+    $check(in_array('execute',CoordinatorFixture::$events,true) === ($point==='execute'),'Execution boundary '.$point);
+    $check(in_array('lock_release',CoordinatorFixture::$events,true),'Lock cleanup '.$point);
+    $check(!(bool)$row->host_release_intent,'No release intent '.$point);
+    DB::table('security_auditor_orchestrations')->delete();
+    DB::table('security_auditor_remediations')->delete();
+}
 echo "PASS: ".$count." integrated coordinator control-flow assertions\n";
