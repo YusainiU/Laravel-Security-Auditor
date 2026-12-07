@@ -8,6 +8,7 @@ import os
 import stat
 import sys
 from pathlib import Path
+from admission_state import AdmissionState
 
 def main():
     if len(sys.argv)<2 or not os.path.isabs(sys.argv[1]):
@@ -33,6 +34,8 @@ def main():
         info=os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_nlink!=1 or info.st_mode&0o022 or stream.read(4097)!=b'{"version":1}\n':
             return 2
+    if not AdmissionState(directory).allowed():
+        return 2
     os.set_inheritable(fd,True)
     os.execv(sys.argv[1],sys.argv[1:])
 
