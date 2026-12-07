@@ -22,7 +22,7 @@ namespace {
             public function deactivate() { CoordinatorFixture::step('deactivate'); CoordinatorFixture::$down = false; }
         };
     }
-    function config($key,$default=null) { return $key === 'app.maintenance.driver' ? 'file' : true; }
+    function config($key,$default=null) { return $key === 'security-auditor.orchestration.service_uid' ? 1000 : ($key === 'app.maintenance.driver' ? 'file' : true); }
     function auth() { return new class {
         public function guard() { return $this; }
         public function getProvider() { return $this; }
