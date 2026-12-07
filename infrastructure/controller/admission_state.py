@@ -34,6 +34,8 @@ class AdmissionState:
         if len(raw) > 4096:
             raise RuntimeError("Oversized state")
         record = json.loads(raw)
+        if json.dumps(record, separators=(",", ":")).encode() != raw:
+            raise RuntimeError("Noncanonical admission state")
         if (not isinstance(record, dict) or set(record) != {"state", "operation_id"}
                 or record["state"] not in TRANSITIONS
                 or (record["operation_id"] is None and record["state"] != "ready")
