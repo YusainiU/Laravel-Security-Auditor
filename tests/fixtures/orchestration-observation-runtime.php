@@ -10,6 +10,7 @@ namespace {
         };
     }
     function config($key) {
+        if ($key === 'security-auditor.orchestration.service_uid') return ObservationFixture::$scenario === 'wrong_uid' ? 1001 : 1000;
         return !($key === 'security-auditor.orchestration.enabled' && ObservationFixture::$scenario === 'disabled')
             && !($key === 'security-auditor.remediation.enabled' && ObservationFixture::$scenario === 'remediation_disabled');
     }
