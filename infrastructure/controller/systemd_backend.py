@@ -26,12 +26,13 @@ class Systemd:
                 and p.get("ControlGroup")=="")
 
 class Backend:
-    def __init__(self,units,admission,systemd):
+    def __init__(self,units,admission,systemd,lease):
         if not units or len(set(units))!=len(units) or any(not UNIT.fullmatch(u) or u.startswith("-") for u in units):
             raise ValueError("Invalid dedicated units")
         self.units=tuple(units)
         self.admission=admission
         self.systemd=systemd
+        self.lease=lease
 
     def supported(self):
         return self.admission.supported(self.units) is True
@@ -50,10 +51,10 @@ class Backend:
             return False
         for unit in self.units:
             self.systemd.call("stop","--",unit)
-        return self.held(op)
+        return self.lease.acquire() is True and self.held(op)
 
     def held(self,op):
-        return self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
+        return self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
 
     def may_release(self,op):
         return self.held(op) and self.admission.authorized_release(op) is True
@@ -61,7 +62,9 @@ class Backend:
     def release(self,op):
         if not self.may_release(op):
             return False
-        # Provider owns restoration sequencing and durable evidence.
+        # Admission remains closed while the lease is dropped. The provider
+        # must independently enforce durable release sequencing.
+        self.lease.release()
         return self.admission.restore(op,self.units) is True and self.released(op)
 
     def released(self,op):
