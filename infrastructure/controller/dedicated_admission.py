@@ -2,15 +2,16 @@
 from admission import Admission
 from restoration import Restoration
 from admission_state import AdmissionState
+from startup import Startup
 
 class DedicatedAdmission(Admission):
-    def __init__(self, directory, systemd, units, startup=None):
+    def __init__(self, directory, systemd, units, startup=None, identities=None):
         super().__init__(directory)
         self.systemd = systemd
         self.units = tuple(units)
         self.evidence = Restoration(self)
         self.state = AdmissionState(directory)
-        self.startup = startup
+        self.startup = startup if startup is not None else Startup(self, systemd, self.units, identities)
 
     def supported(self, units):
         # Activation remains deliberately disabled pending host acceptance.
