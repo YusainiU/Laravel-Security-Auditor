@@ -40,7 +40,7 @@ class RestorationTest(unittest.TestCase):
         previous = self.restore.begin(OP, PREVIOUS)
         with self.assertRaises(RuntimeError):
             self.restore.finish(OP, previous, lambda states: False)
-        self.assertTrue((self.admission.directory / "restoring.json").exists())
+        self.assertTrue((self.admission.directory / f"{OP}.restoring.json").exists())
         self.assertFalse(self.restore.confirmed(OP, PREVIOUS))
 
     def test_wrong_owner_refused(self):
@@ -57,8 +57,14 @@ class RestorationTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.restore.finish(OP, {"web.service": "inactive"}, lambda _: True)
 
+    def test_distinct_operation_records(self):
+        self.restore.begin(OP, PREVIOUS)
+        self.restore.record(self.restore.name(OTHER, "restoring"), OTHER, PREVIOUS)
+        self.assertEqual(self.admission.read(self.restore.name(OP, "restoring"))["operation_id"], OP)
+        self.assertEqual(self.admission.read(self.restore.name(OTHER, "restoring"))["operation_id"], OTHER)
+
     def test_symlink_refused(self):
-        (self.admission.directory / "restoring.json").symlink_to("blocked.json")
+        (self.admission.directory / f"{OP}.restoring.json").symlink_to("blocked.json")
         with self.assertRaises(FileExistsError):
             self.restore.begin(OP, PREVIOUS)
 
