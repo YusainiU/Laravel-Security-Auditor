@@ -7,4 +7,5 @@ COPY tests/fixtures/native-php-integration.php /fixtures/
 COPY composer.json /package/composer.json
 COPY src /package/src
 COPY vendor /package/vendor
+RUN chown -R root:root /package && chmod -R a+rX,go-w /package
 ENTRYPOINT ["/usr/bin/python3","/fixtures/native-controller-integration.py"]
