@@ -24,6 +24,22 @@ final class OrchestrationDashboardStatus
         };
     }
 
+    public function latestId(): ?string
+    {
+        if (!config('security-auditor.web_enabled') || !auth()->check()
+            || !Gate::allows('run-security-audit') || !Gate::allows('run-security-remediation')) {
+            return null;
+        }
+        try {
+            $id = DB::table('security_auditor_orchestrations')->useWritePdo()
+                ->where('user_id', (string) auth()->id())
+                ->orderByDesc('created_at')->orderByDesc('id')->value('remediation_id');
+            return is_string($id) && Str::isUuid($id) ? $id : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function inspect(string $id): string
     {
         if (!config('security-auditor.web_enabled') || !auth()->check()
