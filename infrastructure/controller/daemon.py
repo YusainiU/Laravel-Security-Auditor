@@ -7,11 +7,43 @@ import sys
 from pathlib import Path
 from controller import Controller, exchange
 from journal import Journal
+from dedicated_admission import DedicatedAdmission
+from systemd_backend import Backend, Systemd
+from workload_lock import WorkloadLock
+import pwd
+import re
 
 class DisabledBackend:
     def supported(self): return False
     def held(self,op): return False
     def released(self,op): return False
+
+def configured_backend():
+    directory = Path("/var/lib/security-auditor-admission")
+    admission = DedicatedAdmission(directory, Systemd(), ())
+    try:
+        profile = admission.read("profile.json")
+    except FileNotFoundError:
+        return DisabledBackend()
+    if set(profile) != {"version", "units"} or profile["version"] != 1:
+        raise RuntimeError("Invalid dedicated profile")
+    expected = profile["units"]
+    if not isinstance(expected, dict) or not 1 <= len(expected) <= 8:
+        raise RuntimeError("Invalid service inventory")
+    identities = {}
+    for unit, properties in expected.items():
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+\\.service", unit) or unit.startswith("-"):
+            raise RuntimeError("Invalid unit")
+        if not isinstance(properties, dict) or set(properties) != {"User", "FragmentPath", "ExecStart", "ExecCondition"}:
+            raise RuntimeError("Invalid service properties")
+        uid = pwd.getpwnam(properties["User"]).pw_uid
+        if uid <= 0:
+            raise RuntimeError("Root workload forbidden")
+        identities[unit] = uid
+    systemd = Systemd()
+    admission = DedicatedAdmission(directory, systemd, tuple(expected), identities=identities, enabled=True)
+    return Backend(tuple(expected), admission, systemd,
+                   WorkloadLock(directory / "workloads.lock"), expected, admission.evidence)
 
 def main():
     if os.geteuid()!=0 or len(sys.argv)!=3:
@@ -39,7 +71,7 @@ def main():
             os.chown(path,0,gid)
             os.chmod(path,0o660)
             listener.listen(8)
-            controller=Controller(journal,DisabledBackend())
+            controller=Controller(journal,configured_backend())
             try:
                 while True:
                     peer,_=listener.accept()
