@@ -9,8 +9,7 @@ use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 
 final class OrchestrationCoordinator
 {
-    // Deliberately not exposed as a command until submission and host integration
-    // are verified. Unsupported adapters must refuse before claiming.
+    // Experimental single-request execution. Unsupported adapters refuse before claiming.
     public function runOne(): string
     {
         $preflight = app(OrchestrationPreflight::class)->inspect();
@@ -19,14 +18,19 @@ final class OrchestrationCoordinator
         $token = null;
         $revision = 0;
         $state = 'requested';
+        $observe = static function (string $result) use ($lock): string {
+            // Reporting failure cannot change the execution outcome.
+            try { (new OrchestrationServiceObservation())->publish($lock,$result); } catch (\Throwable) {}
+            return $result;
+        };
         try {
             if (!$lock->acquire(DeploymentLock::path())) return 'deployment_busy';
             $repository = app(OrchestrationRepository::class);
             $host = app(HostQuiescence::class);
             if (!$host instanceof ConfirmableHostQuiescence || !$host->supported()) return 'quiescence_unsupported';
             $request = $repository->nextRequest();
-            if ($request === null) return 'no_request';
-            $refuse = fn () => $repository->refuseRequested($request) ? 'request_refused' : 'review_required';
+            if ($request === null) return $observe('no_request');
+            $refuse = fn () => $observe($repository->refuseRequested($request) ? 'request_refused' : 'review_required');
             $approval = OrchestrationRequestApproval::validate(
                 $request->approved_payload, time(),
                 fn () => RemediateComposer::fingerprint(),
@@ -38,7 +42,7 @@ final class OrchestrationCoordinator
                 ->where('status', 'queued')->first();
             if (!$record || $record->source_backup_id !== null) return $refuse();
             $token = $repository->claim($request->id);
-            if ($token === null) return 'claim_unavailable';
+            if ($token === null) return $observe('claim_unavailable');
             $revision = 1;
             $state = 'preparing';
             $host->acquire($request->id);
@@ -70,12 +74,12 @@ final class OrchestrationCoordinator
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
             $advance('release_pending');
             app(OrchestrationRelease::class)->release($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest);
-            return app(OrchestrationHostFinalization::class)->finish($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest);
+            return $observe(app(OrchestrationHostFinalization::class)->finish($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest));
         } catch (\Throwable) {
             if ($token !== null) {
-                return OrchestrationFailure::retain($repository, $request->id, $token, $revision, $state);
+                return $observe(OrchestrationFailure::retain($repository, $request->id, $token, $revision, $state));
             }
-            return 'review_required';
+            return $observe('review_required');
         } finally {
             // Never release host protection from a finally block.
             $lock->release();
