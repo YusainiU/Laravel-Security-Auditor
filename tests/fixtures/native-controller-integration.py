@@ -38,7 +38,7 @@ def check(condition, label):
 def refused(result):
     return result.returncode == 2 and not result.stdout and not result.stderr
 
-def scenario(mode, server_uid=0, client_uid=10001, action="capability"):
+def scenario(mode, server_uid=0, client_uid=10001, action="capability", php_mode=None, unsafe=None):
     if server_uid:
         os.chown(directory, server_uid, 10001)
     server = subprocess.Popen([sys.executable, "/fixtures/native-controller.py", mode],
@@ -53,12 +53,23 @@ def scenario(mode, server_uid=0, client_uid=10001, action="capability"):
         os.chown(directory,0,0)
         os.chown(sock,0,10001)
         os.chmod(sock,0o660)
+        if unsafe=="socket":
+            os.chmod(sock,0o666)
+        if unsafe=="executable":
+            os.chmod(helper,0o775)
+        if unsafe=="symlink":
+            sock.rename(directory/"real.sock")
+            sock.symlink_to(directory/"real.sock")
+        if php_mode is not None:
+            return subprocess.run(["/usr/bin/php","/fixtures/native-php-integration.php",php_mode],capture_output=True,timeout=45,preexec_fn=identity(client_uid))
         return exchange(client_uid,action)
     finally:
         if server.poll() is None:
             server.terminate()
         server.wait(timeout=5)
         sock.unlink(missing_ok=True)
+        (directory/"real.sock").unlink(missing_ok=True)
+        os.chmod(helper,0o755)
         os.chown(directory,0,0)
 
 for action,state in [("capability","supported"),("acquire","held"),("inspect","held"),("release","released")]:
@@ -72,3 +83,20 @@ check(refused(exchange(data=b"x"*4097)), "installed helper oversized request ref
 check(refused(exchange(data=b"invalid\n")), "installed helper malformed request refused")
 check(refused(exchange()), "missing controller refused")
 print(f"PASS: {count} installed native transport assertions")
+
+for mode in ["capability","acquire","inspect","release"]:
+    result=scenario("normal",php_mode=mode)
+    check(result.returncode==0 and result.stdout==b"yes" and not result.stderr,"PHP adapter "+mode)
+for mode,server_mode,uid,unsafe in [
+    ("capability","nonce",10001,None),
+    ("capability","disconnect",10001,None),
+    ("capability","normal",10002,None),
+    ("production","normal",10001,None),
+    ("disabled","normal",10001,None),
+    ("capability","normal",10001,"socket"),
+    ("capability","normal",10001,"executable"),
+    ("capability","normal",10001,"symlink"),
+]:
+    result=scenario(server_mode,client_uid=uid,php_mode=mode,unsafe=unsafe)
+    check(result.returncode==0 and result.stdout==b"no" and not result.stderr,"PHP refusal "+str((mode,server_mode,uid,unsafe)))
+print(f"PASS: {count} combined native and PHP integration assertions")
