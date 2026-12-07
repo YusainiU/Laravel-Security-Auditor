@@ -43,7 +43,7 @@ foreach (['no_request'=>'recently_verified','completed'=>'recently_verified','re
 }
 $check($writer->publish($lock,'completed'),'Restore healthy observation');
 $before = (array)DB::table($table)->first();
-foreach (['root','production','web','disabled','remediation_disabled','lock','invalid'] as $scenario) {
+foreach (['root','production','web','disabled','remediation_disabled','lock','invalid','wrong_uid'] as $scenario) {
     ObservationFixture::$scenario = $scenario;
     $check(!$writer->publish($lock,$scenario==='invalid'?'unknown':'no_request'),'Refuse '.$scenario);
     $check((array)DB::table($table)->first()===$before,'Preserve '.$scenario);
