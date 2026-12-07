@@ -57,6 +57,13 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError): request(frame)
     def test_corrupt_journal(self):
         self.j.path.write_text("invalid")
+        self.j.path.chmod(0o600)
         with self.assertRaises(ValueError): self.c.execute("capability",None)
+
+    def test_unsafe_journal_permissions(self):
+        self.j.write(OP,"acquiring")
+        self.j.path.chmod(0o644)
+        with self.assertRaisesRegex(RuntimeError,"Unsafe journal"):
+            self.c.execute("capability",None)
 
 if __name__=="__main__": unittest.main()
