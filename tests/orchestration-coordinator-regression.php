@@ -55,6 +55,10 @@ $check = function (bool $ok, string $message) use (&$count): void {
     if (!$ok) throw new RuntimeException($message);
     $count++;
 };
+$shutdown = new \Simplydigital\SecurityAuditor\Reporting\OrchestrationShutdown();
+$shutdown->request();
+$check((new OrchestrationCoordinator())->runOne($shutdown)==='shutdown_requested','Shutdown before startup');
+$check(DB::table('security_auditor_orchestrations')->count()===0,'Shutdown leaves operations untouched');
 foreach (['missing','changed','denied','host','revoked','recovery','maintenance','execution','verification','success','unsupported','deactivate','host_release','contradictory','intent_failure','completion_failure'] as $scenario) {
     CoordinatorFixture::$scenario = $scenario;
     CoordinatorFixture::$events = [];
