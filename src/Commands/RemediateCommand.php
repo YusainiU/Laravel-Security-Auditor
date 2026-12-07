@@ -3,6 +3,7 @@
 namespace Simplydigital\SecurityAuditor\Commands;
 
 use Illuminate\Console\Command;
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationShutdown;
 use Simplydigital\SecurityAuditor\Reporting\OrchestrationCoordinator;
 use Simplydigital\SecurityAuditor\Reporting\OrchestrationRequestInspection;
 use Simplydigital\SecurityAuditor\Reporting\OrchestrationPreflight;
@@ -20,7 +21,7 @@ final class RemediateCommand extends Command
         }
         if ($this->option('run-once')) {
             try {
-                $result = app(OrchestrationCoordinator::class)->runOne();
+                $result = (new OrchestrationShutdown())->run(fn ($shutdown) => app(OrchestrationCoordinator::class)->runOne($shutdown));
             } catch (\Throwable) {
                 $result = 'review_required';
             }
@@ -32,7 +33,7 @@ final class RemediateCommand extends Command
                 $this->error('Select only one diagnostic option.');
                 return 2;
             }
-            $result = $inspection->inspect();
+            try { $result = $inspection->inspect(); } catch (\Throwable) { $result = 'request_inspection_unavailable'; }
             $this->line('Orchestration request: '.$result);
             return in_array($result, ['no_request', 'request_inspected'], true) ? 0 : 2;
         }
@@ -40,7 +41,7 @@ final class RemediateCommand extends Command
             $this->error('Use --check for diagnostics.');
             return 2;
         }
-        $result = $preflight->inspect();
+        try { $result = $preflight->inspect(); } catch (\Throwable) { $result = 'preflight_unavailable'; }
         $this->line('Orchestration preflight: '.$result);
         if ($result !== 'preflight_passed') return 2;
         $this->info('Point-in-time prerequisites passed. No operation claimed or executed.');
