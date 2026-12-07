@@ -32,6 +32,15 @@ class DedicatedAdmission(Admission):
         except Exception:
             return False
 
+    def restoration_allowed(self, op, units):
+        try:
+            return (tuple(units) == self.units
+                    and self.state.read() == {"state": "held", "operation_id": op}
+                    and self.closed(op, units)
+                    and self.startup.closed(op) is True)
+        except Exception:
+            return False
+
     def supported(self, units):
         # Live activation still requires explicit host acceptance.
         return False
@@ -66,7 +75,7 @@ class DedicatedAdmission(Admission):
             return False
         # No controlled startup mechanism has been accepted yet. Refuse
         # live restoration rather than opening admission prematurely.
-        if not self.supported(units):
+        if not self.restoration_allowed(op, units):
             return False
         # Keep general admission closed during controlled startup.
         self.state.transition(op, "restoring")
