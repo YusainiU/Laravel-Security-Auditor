@@ -33,3 +33,16 @@ def authorized(admission, state, unit, uid):
         return matches(unit, uid)
     except Exception:
         return False
+
+def current_workload_authorized(admission, state):
+    try:
+        uid = os.getuid()
+        record = admission.read("startup.json")
+        units = record["units"]
+        if not isinstance(units, dict) or len(units) > 64:
+            return False
+        return any(authorized(admission, state, unit, uid)
+                   for unit, expected in units.items()
+                   if type(expected) is int and expected == uid)
+    except Exception:
+        return False
