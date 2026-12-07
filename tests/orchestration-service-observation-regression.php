@@ -67,5 +67,7 @@ $check($reader->inspect()==='review_required','Disabled with unresolved operatio
 ObservationFixture::$scenario = '';
 Schema::drop($table);
 $check(!$writer->publish($lock,'completed'),'Missing table write');
+$check($reader->inspect()==='review_required','Missing observation table with unresolved operation');
+DB::table('security_auditor_orchestrations')->delete();
 $check($reader->inspect()==='unavailable','Missing table read');
 echo "PASS: ".$count." database-backed service observation assertions\n";
