@@ -172,6 +172,10 @@ final class SecurityDashboard extends Component
     {
         $this->authorizeDashboard();
         abort_unless(app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()), 403);
+        if (config('security-auditor.orchestration.enabled') === true) {
+            $this->submitOrchestration();
+            return;
+        }
         $connection = config('security-auditor.remediation.connection', 'database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
         abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
@@ -198,6 +202,25 @@ final class SecurityDashboard extends Component
         } catch (\Throwable $e) {
             \Simplydigital\SecurityAuditor\Models\Remediation::finish($id, 'dispatch_failed', 'Queue submission failed.');
             Cache::put('security-auditor:job:'.$id, 'Queue submission failed.', 86400);
+        }
+    }
+
+    private function submitOrchestration(): void
+    {
+        abort_unless(app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationServiceReadiness::class)->inspect() === 'recently_verified', 422, 'Automated service unavailable; no manual fallback was submitted.');
+        abort_unless($this->previewUser === (string) auth()->id()
+            && $this->previewFingerprint && $this->previewScope && $this->resolutionPlan
+            && $this->previewExpiresAt && $this->previewNonce, 422, 'Run a fresh preview.');
+        try {
+            $approval = new \Simplydigital\SecurityAuditor\Reporting\ApprovedOrchestrationPayload(
+                $this->previewFingerprint, $this->previewScope, $this->resolutionPlan, $this->previewExpiresAt
+            );
+            $this->remediationId = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationSubmission::class)->submit($this->previewNonce, $approval);
+        } catch (\Throwable) {
+            $this->addError('audit', 'Submission could not be confirmed. Check remediation history before running a fresh preview.');
+        } finally {
+            $this->previewFingerprint = null;
+            $this->previewNonce = null;
         }
     }
 
