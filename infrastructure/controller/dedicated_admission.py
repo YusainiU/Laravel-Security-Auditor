@@ -13,8 +13,27 @@ class DedicatedAdmission(Admission):
         self.state = AdmissionState(directory)
         self.startup = startup if startup is not None else Startup(self, systemd, self.units, identities)
 
+    def provisioned(self, units):
+        try:
+            if tuple(units) != self.units or not units:
+                return False
+            if self.read("provisioned.json") != {"version": 1}:
+                return False
+            if not self.state.allowed():
+                return False
+            for name in ("blocked.json", "startup.json"):
+                try:
+                    (self.directory / name).lstat()
+                    return False
+                except FileNotFoundError:
+                    pass
+            return all(type(self.startup.identities.get(u)) is int
+                       and self.startup.identities[u] > 0 for u in units)
+        except Exception:
+            return False
+
     def supported(self, units):
-        # Activation remains deliberately disabled pending host acceptance.
+        # Live activation still requires explicit host acceptance.
         return False
 
     def close(self, op, previous):
