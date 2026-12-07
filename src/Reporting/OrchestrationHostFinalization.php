@@ -24,7 +24,7 @@ final class OrchestrationHostFinalization
                     && !app()->isDownForMaintenance() && !file_exists($path) && !is_link($path)
                     && app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($userId));
             };
-            if (!$ready() || !$repository->ownsRelease($id,$token,$revision,$remediationId,$userId,$digest)) {
+            if (!$ready() || $host->released($id) || !$repository->ownsRelease($id,$token,$revision,$remediationId,$userId,$digest)) {
                 throw new \RuntimeException('Host release prerequisites unavailable.');
             }
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'),base_path()))->assertClear();
@@ -37,7 +37,7 @@ final class OrchestrationHostFinalization
                 throw new \RuntimeException('Host release ownership changed.');
             }
             $host->release($id);
-            if (!$host->released($id) || !$lock->held(DeploymentLock::path())
+            if (!$host->released($id) || $host->held($id) || !$lock->held(DeploymentLock::path())
                 || !$repository->confirmHostRelease($id,$token,$revision)) {
                 throw new \RuntimeException('Host release confirmation unavailable.');
             }
