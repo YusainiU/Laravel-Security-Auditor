@@ -27,10 +27,12 @@ final class OrchestrationRepository
     // Call only under host-wide exclusive coordination. This is not a lock.
     public function nextRequest(): ?object
     {
-        if (DB::table(self::TABLE)->whereNotIn('state', ['requested', 'completed', 'refused'])->exists()) {
+        if (DB::table(self::TABLE)->useWritePdo()->where(function ($query) {
+            $query->whereNotIn('state', ['requested', 'completed', 'refused'])->orWhereNotNull('active_slot');
+        })->exists()) {
             throw new \RuntimeException('Unresolved orchestration requires independent review.');
         }
-        return DB::table(self::TABLE)->where('state', 'requested')
+        return DB::table(self::TABLE)->useWritePdo()->where('state', 'requested')
             ->orderBy('created_at')->orderBy('id')
             ->first(['id', 'remediation_id', 'user_id', 'revision', 'approved_payload']);
     }
@@ -75,7 +77,7 @@ final class OrchestrationRepository
         if (!preg_match('/^[a-f0-9]{64}$/D', $token) || $revision < 1) {
             throw new \InvalidArgumentException('Invalid orchestration ownership.');
         }
-        return DB::table(self::TABLE)->where('id', $id)
+        return DB::table(self::TABLE)->useWritePdo()->where('id', $id)
             ->where('owner_digest', hash('sha256', $token))->where('revision', $revision)->where('active_slot', 1);
     }
 
