@@ -1,0 +1,25 @@
+# Development template only. Do not enable on a live application.
+[Unit]
+Description=Security Auditor infrastructure controller
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=security-auditor
+RuntimeDirectoryMode=0755
+StateDirectory=security-auditor-controller
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/security-auditor/controller-launch.py CLIENT_UID CLIENT_GID
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/security-auditor /var/lib/security-auditor-controller
+RestrictAddressFamilies=AF_UNIX
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
