@@ -30,10 +30,11 @@ class DedicatedAdmissionTest(unittest.TestCase):
 
     def test_failed_start_attempts_containment(self):
         a = self.fixture()
-        a.systemd.call.side_effect = [RuntimeError("start failed"), None, None]
+        a.systemd.call.side_effect = [RuntimeError("start failed"), None]
         self.assertFalse(a.restore(OP, a.units))
         a.close.assert_called_once_with(OP, STATES)
-        self.assertEqual(a.systemd.call.call_count, 3)
+        self.assertEqual(a.systemd.call.call_count, 2)
+        a.systemd.call.assert_called_with("stop", "--", *a.units)
 
     def test_wrong_intent_refused(self):
         a = self.fixture()
