@@ -2,12 +2,14 @@
 namespace {
     final class CoordinatorFixture {
         public static string $scenario = '';
+        public static ?\Simplydigital\SecurityAuditor\Reporting\OrchestrationShutdown $shutdown = null;
         public static array $events = [];
         public static bool $down = false;
         public static int $authCalls = 0;
         public static int $recoveryCalls = 0;
         public static function step(string $name): void {
             self::$events[] = $name;
+            if (self::$scenario === 'shutdown_'.$name) self::$shutdown?->request();
             if (self::$scenario === $name) throw new \RuntimeException('Injected '.$name);
         }
     }
