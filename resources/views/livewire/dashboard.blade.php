@@ -117,7 +117,9 @@
             <section class="lsa-card" wire:poll.5s>
                 <h3>Background remediation</h3>
                 @if (config('security-auditor.orchestration.enabled') === true)
-                <p>Request submitted. Consult remediation history for the recorded outcome. The dashboard may be unavailable during maintenance.</p>
+                @php($progress = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationDashboardStatus::class)->inspect($remediationId))
+                <p role="status">{{ $progress }}</p>
+                <p>The dashboard may be unavailable during maintenance. Consult remediation history after service restoration.</p>
                 @else
                 <p>{{ \Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$remediationId, 'Status unavailable; check worker and backup.') }}</p>
                 @endif
