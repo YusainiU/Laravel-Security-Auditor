@@ -3,6 +3,7 @@ import json
 import os
 import stat
 from pathlib import Path
+from admission_state import AdmissionState
 
 def allowed():
     try:
@@ -21,7 +22,7 @@ def allowed():
         try:
             (directory / "blocked.json").lstat()
         except FileNotFoundError:
-            return True
+            return AdmissionState(directory).allowed()
         return False
     except Exception:
         return False
