@@ -96,9 +96,27 @@ final class OrchestrationRepository
             ->where('maintenance_digest', $digest)->exists();
     }
 
+    // Caller independently verifies maintenance is absent and host exclusion held.
+    public function recordHostReleaseIntent(string $id, string $token, int $revision): bool
+    {
+        return $this->owned($id,$token,$revision)->where('state','release_pending')
+            ->where('owns_maintenance',true)->whereNotNull('maintenance_digest')
+            ->where('host_release_intent',false)
+            ->update(['host_release_intent'=>true,'revision'=>$revision+1,'updated_at'=>Carbon::now()]) === 1;
+    }
+
+    // Only after positive adapter-specific confirmation, never merely !held().
+    public function confirmHostRelease(string $id, string $token, int $revision): bool
+    {
+        return $this->owned($id,$token,$revision)->where('state','release_pending')
+            ->where('host_release_intent',true)
+            ->update(['state'=>'completed','active_slot'=>null,'revision'=>$revision+1,'updated_at'=>Carbon::now()]) === 1;
+    }
+
     public function transition(string $id, string $token, int $revision, string $from, string $to): bool
     {
         OrchestrationState::assertTransition($from, $to);
+        if ($to === 'completed') throw new \LogicException('Host release confirmation required.');
         // Refusal is only safe before maintenance ownership has been recorded.
         $query = $this->owned($id, $token, $revision)->where('state', $from);
         if ($to === 'refused') {
