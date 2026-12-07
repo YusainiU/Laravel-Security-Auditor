@@ -49,6 +49,23 @@
             @endif
         </section>
     @endcan
+    @can('run-security-remediation')
+        @php($statusReader = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationDashboardStatus::class))
+        @php($operationId = $remediationId ?: $statusReader->latestId())
+        @if ($operationId)
+            <section class="lsa-card" wire:poll.5s>
+                <h3>Background remediation</h3>
+                @if (!$remediationId || config('security-auditor.orchestration.enabled') === true)
+                    <p role="status">{{ $statusReader->inspect($operationId) }}</p>
+                    <p>The dashboard may be unavailable during maintenance. Consult remediation history after service restoration.</p>
+                @else
+                    <p>{{ \Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$operationId, 'Status unavailable; check worker and backup.') }}</p>
+                @endif
+                <p>Job ID: {{ $operationId }}</p>
+                <p>Run a new audit after confirmed completion.</p>
+            </section>
+        @endif
+    @endcan
     <p>Read-only dependency audits. PHP runtime CVE verification is not yet available.</p>
     <div class="lsa-actions">
         @foreach (['all' => 'Run all audits', 'composer' => 'Audit Composer', 'npm' => 'Audit NPM', 'php' => 'Inspect PHP'] as $key => $label)
@@ -111,20 +128,6 @@
                     @endcan
                 @endif
                 <p>Preview does not apply updates. Review changes before applying.</p>
-            </section>
-        @endif
-        @if ($remediationId)
-            <section class="lsa-card" wire:poll.5s>
-                <h3>Background remediation</h3>
-                @if (config('security-auditor.orchestration.enabled') === true)
-                @php($progress = app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationDashboardStatus::class)->inspect($remediationId))
-                <p role="status">{{ $progress }}</p>
-                <p>The dashboard may be unavailable during maintenance. Consult remediation history after service restoration.</p>
-                @else
-                <p>{{ \Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$remediationId, 'Status unavailable; check worker and backup.') }}</p>
-                @endif
-                <p>Job ID: {{ $remediationId }}</p>
-                <p>Run a new audit after the job finishes.</p>
             </section>
         @endif
         <h2>Vulnerability details</h2>
