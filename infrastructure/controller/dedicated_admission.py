@@ -45,7 +45,7 @@ class DedicatedAdmission(Admission):
             return False
         # No controlled startup mechanism has been accepted yet. Refuse
         # live restoration rather than opening admission prematurely.
-        if hasattr(self, "state"):
+        if not self.supported(units):
             return False
         # The controller has already persisted release intent and dropped
         # its lease. Removing the barrier is the irreversible release point.
