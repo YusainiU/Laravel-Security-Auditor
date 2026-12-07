@@ -1,6 +1,7 @@
 """Candidate only: requires independently accepted dedicated host topology."""
 from admission import Admission
 from restoration import Restoration
+from admission_state import AdmissionState
 
 class DedicatedAdmission(Admission):
     def __init__(self, directory, systemd, units):
@@ -8,10 +9,29 @@ class DedicatedAdmission(Admission):
         self.systemd = systemd
         self.units = tuple(units)
         self.evidence = Restoration(self)
+        self.state = AdmissionState(directory)
 
     def supported(self, units):
         # Activation remains deliberately disabled pending host acceptance.
         return False
+
+    def close(self, op, previous):
+        current = self.state.read()
+        if current["state"] == "ready":
+            self.state.transition(op, "acquiring")
+        elif current != {"state": "acquiring", "operation_id": op}:
+            return False
+        return super().close(op, previous)
+
+    def mark_held(self, op):
+        self.state.transition(op, "held")
+
+    def mark_review(self, op):
+        current = self.state.read()
+        if current["operation_id"] != op:
+            raise RuntimeError("Operation mismatch")
+        if current["state"] != "review_required":
+            self.state.transition(op, "review_required")
 
     def restore(self, op, units):
         if tuple(units) != self.units or not self.closed(op, units):
@@ -22,6 +42,10 @@ class DedicatedAdmission(Admission):
         }:
             return False
         if not all(self.systemd.stopped(unit) for unit in units):
+            return False
+        # No controlled startup mechanism has been accepted yet. Refuse
+        # live restoration rather than opening admission prematurely.
+        if hasattr(self, "state"):
             return False
         # The controller has already persisted release intent and dropped
         # its lease. Removing the barrier is the irreversible release point.
