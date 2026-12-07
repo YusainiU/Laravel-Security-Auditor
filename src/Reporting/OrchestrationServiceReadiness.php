@@ -34,6 +34,7 @@ final class OrchestrationServiceReadiness
                     $query->whereNotIn('state',['requested','completed','refused'])
                         ->orWhereNotNull('active_slot');
                 })->exists();
+            if ($unresolved) return 'review_required';
             $row = DB::table('security_auditor_service_observations')->useWritePdo()->where('id',1)->first();
             return self::classify(config('security-auditor.orchestration.enabled') === true
                 && config('security-auditor.remediation.enabled') === true,
