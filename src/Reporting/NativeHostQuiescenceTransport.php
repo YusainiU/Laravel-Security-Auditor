@@ -1,8 +1,6 @@
 <?php
 namespace Simplydigital\SecurityAuditor\Reporting;
 
-use Symfony\Component\Process\Process;
-
 final class NativeHostQuiescenceTransport implements HostQuiescenceTransport
 {
     private const EXECUTABLE = '/usr/local/libexec/security-auditor/host-transport';
@@ -25,7 +23,6 @@ final class NativeHostQuiescenceTransport implements HostQuiescenceTransport
 
     public function exchange(string $action, ?string $operationId): ?string
     {
-        $process=null;
         try {
             if (PHP_OS_FAMILY!=='Linux' || !app()->runningInConsole() || app()->environment('production')
                 || config('security-auditor.orchestration.enabled')!==true
@@ -34,29 +31,7 @@ final class NativeHostQuiescenceTransport implements HostQuiescenceTransport
                 || !HostQuiescenceProtocol::validRequest($action,$operationId)
                 || !$this->trustedExecutable()) return null;
             $nonce=bin2hex(random_bytes(32));
-            $request=HostQuiescenceWire::request($action,$operationId,$nonce);
-            // Symfony merges the parent environment; explicitly remove inherited keys.
-            $env=array_fill_keys(array_keys(array_merge(getenv(),$_ENV,$_SERVER)),false);
-            $env['PATH']='/usr/bin:/bin';
-            $env['LANG']='C';
-            $process=new Process([self::EXECUTABLE,'exchange'],'/',$env,$request,40);
-            $output='';
-            $invalid=false;
-            $process->run(function(string $type,string $chunk) use (&$output,&$invalid,$process): void {
-                if ($type!==Process::OUT || strlen($output)+strlen($chunk)>HostQuiescenceWire::MAX_BYTES) {
-                    $invalid=true;
-                    throw new \RuntimeException('Native transport output refused.');
-                }
-                $output.=$chunk;
-                $process->clearOutput();
-            });
-            if ($invalid || !$process->isSuccessful()) return null;
-            return HostQuiescenceWire::response($action,$operationId,$nonce,$output);
+            return NativeTransportProcess::exchange([self::EXECUTABLE,'exchange'],$action,$operationId,$nonce);
         } catch (\Throwable) { return null; }
-        finally {
-            if ($process!==null) {
-                try { if ($process->isRunning()) $process->stop(0); } catch (\Throwable) {}
-            }
-        }
     }
 }
