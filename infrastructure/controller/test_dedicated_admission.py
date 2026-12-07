@@ -21,20 +21,33 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a.close = Mock(return_value=True)
         a.matches = Mock(return_value=True)
         a.supported = Mock(return_value=True)
+        a.state = Mock()
+        a.startup = Mock()
+        a.startup.start.return_value = True
+        a.startup.closed.return_value = True
+        a.mark_review = Mock()
         return a
 
     def test_only_previously_active_service_started(self):
         a = self.fixture()
         self.assertTrue(a.restore(OP, a.units))
-        a.systemd.call.assert_called_once_with("start", "--", "web.service")
+        a.startup.start.assert_called_once_with(OP, ("web.service",))
+        a.state.transition.assert_called_with(OP, "ready")
 
     def test_failed_start_attempts_containment(self):
         a = self.fixture()
-        a.systemd.call.side_effect = [RuntimeError("start failed"), None]
+        a.startup.start.side_effect = RuntimeError("start failed")
         self.assertFalse(a.restore(OP, a.units))
-        a.close.assert_called_once_with(OP, STATES)
-        self.assertEqual(a.systemd.call.call_count, 2)
+        a.mark_review.assert_called_once_with(OP)
+        self.assertEqual(a.systemd.call.call_count, 1)
         a.systemd.call.assert_called_with("stop", "--", *a.units)
+
+    def test_startup_authorization_not_withdrawn(self):
+        a = self.fixture()
+        a.startup.closed.return_value = False
+        self.assertFalse(a.restore(OP, a.units))
+        a.mark_review.assert_called_once_with(OP)
+        a.directory.__truediv__.return_value.unlink.assert_not_called()
 
     def test_wrong_intent_refused(self):
         a = self.fixture()
