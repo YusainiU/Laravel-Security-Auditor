@@ -26,11 +26,27 @@ class DedicatedAdmission(Admission):
         # The controller has already persisted release intent and dropped
         # its lease. Removing the barrier is the irreversible release point.
         (self.directory / "blocked.json").unlink()
-        self.sync()
+        try:
+            self.sync()
+            for unit in units:
+                if previous[unit] == "active":
+                    self.systemd.call("start", "--", unit)
+            if self.matches(previous):
+                return True
+        except Exception:
+            pass
+        # Best effort containment, never a successful release. The durable
+        # controller journal remains releasing even if containment fails.
+        try:
+            self.close(op, previous)
+        except Exception:
+            pass
         for unit in units:
-            if previous[unit] == "active":
-                self.systemd.call("start", "--", unit)
-        return self.matches(previous)
+            try:
+                self.systemd.call("stop", "--", unit)
+            except Exception:
+                pass
+        return False
 
     def matches(self, previous):
         return all(
