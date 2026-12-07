@@ -80,10 +80,7 @@ class Backend:
             self.lease.release()
             if self.admission.restore(op,self.units) is not True:
                 return False
-            self.restoration.finish(op, previous, lambda states: self.topology_valid() and all(
-                self.systemd.properties(unit).get("ActiveState") == state
-                for unit, state in states.items()))
-            return self.released(op)
+            return self.topology_valid() and self.released(op)
         self.lease.release()
         return self.admission.restore(op,self.units) is True and self.released(op)
 
