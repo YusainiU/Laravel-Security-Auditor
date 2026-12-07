@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+pub mod protected;
+pub mod transport;
+
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
