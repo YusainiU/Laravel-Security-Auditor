@@ -31,6 +31,8 @@ $approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_
 $approvalMigration->up();
 (require __DIR__.'/../database/migrations/2026_12_07_000004_add_host_release_intent.php')->up();
 
+(require __DIR__.'/../database/migrations/2026_12_07_000005_create_service_observations.php')->up();
+
 // Minimal history fixture: no host application or dependency mutation.
 Schema::create('security_auditor_remediations', function ($table) {
     $table->uuid('id')->primary();
@@ -66,7 +68,10 @@ foreach (['missing','changed','denied','host','revoked','recovery','maintenance'
     DB::table('security_auditor_remediations')->insert(['id'=>$id,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'queued']);
     if ($scenario === 'intent_failure') DB::unprepared("CREATE TRIGGER reject_intent BEFORE UPDATE ON security_auditor_orchestrations WHEN NEW.host_release_intent = 1 BEGIN SELECT RAISE(ABORT, 'Injected'); END");
     if ($scenario === 'completion_failure') DB::unprepared("CREATE TRIGGER reject_completion BEFORE UPDATE ON security_auditor_orchestrations WHEN NEW.state = 'completed' BEGIN SELECT RAISE(ABORT, 'Injected'); END");
+    DB::table('security_auditor_service_observations')->delete();
     $result = (new OrchestrationCoordinator())->runOne();
+    $observation = DB::table('security_auditor_service_observations')->where('id',1)->first();
+    $check($scenario === 'unsupported' ? $observation === null : ($observation !== null && $observation->result === $result),'Observation '.$scenario);
     $row = DB::table('security_auditor_orchestrations')->where('id',$op)->first();
     $refused = in_array($scenario,['missing','changed','denied'],true);
     $success = $scenario === 'success';
