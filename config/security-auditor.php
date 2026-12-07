@@ -35,6 +35,8 @@ return [
     // Experimental coordinator; no automatic execution until integration is complete.
     'orchestration' => [
         'enabled' => env('SECURITY_AUDITOR_ORCHESTRATION_ENABLED', false),
+        // Explicit effective UID of the dedicated non-root service account.
+        'service_uid' => env('SECURITY_AUDITOR_ORCHESTRATION_SERVICE_UID'),
     ],
 
     /*
