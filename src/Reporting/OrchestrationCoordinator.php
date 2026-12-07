@@ -10,7 +10,7 @@ use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 final class OrchestrationCoordinator
 {
     // Deliberately not exposed as a command until submission and host integration
-    // are verified. All claimed outcomes remain offline for independent review.
+    // are verified. Unsupported adapters must refuse before claiming.
     public function runOne(): string
     {
         $preflight = app(OrchestrationPreflight::class)->inspect();
@@ -23,6 +23,7 @@ final class OrchestrationCoordinator
             if (!$lock->acquire(DeploymentLock::path())) return 'deployment_busy';
             $repository = app(OrchestrationRepository::class);
             $host = app(HostQuiescence::class);
+            if (!$host instanceof ConfirmableHostQuiescence || !$host->supported()) return 'quiescence_unsupported';
             $request = $repository->nextRequest();
             if ($request === null) return 'no_request';
             $refuse = fn () => $repository->refuseRequested($request) ? 'request_refused' : 'review_required';
@@ -67,15 +68,16 @@ final class OrchestrationCoordinator
             $record = Remediation::query()->findOrFail($request->remediation_id);
             if ($record->status !== 'completed') throw new \RuntimeException('Remediation requires review.');
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
-            $advance('review_required');
-            return 'completed_offline_review';
+            $advance('release_pending');
+            app(OrchestrationRelease::class)->release($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest);
+            return app(OrchestrationHostFinalization::class)->finish($lock, $host, $repository, $request->id, $token, $revision, $request->remediation_id, $request->user_id, $digest);
         } catch (\Throwable) {
             if ($token !== null) {
                 return OrchestrationFailure::retain($repository, $request->id, $token, $revision, $state);
             }
             return 'review_required';
         } finally {
-            // Host protection is intentionally retained, including on failure.
+            // Never release host protection from a finally block.
             $lock->release();
         }
     }
