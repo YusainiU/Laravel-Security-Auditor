@@ -12,3 +12,14 @@ php artisan queue:work database --queue=security-remediation --timeout=1800 --tr
 ```
 
 --force allows the dedicated worker to run during maintenance; never use it to bypass production restrictions. Run security:worker-check then security:doctor in a separate terminal. Readiness expires after 300 seconds. Workers reauthorize before mutation and refuse execution without required maintenance and preflight checks. Keep the application offline during recovery and review results independently. Rollback may reintroduce vulnerabilities. Do not retry interrupted jobs blindly. See [backup and recovery](backup-and-recovery.md), [environment](environment.md) and [security architecture](security-architecture.md). No production remediation or rollback.
+
+
+## Experimental automated workflow (v0.4 development branch)
+
+Keep orchestration disabled until the dedicated host controller is implemented and independently validated. The example systemd units are not an installation procedure. Production mutation remains unsupported.
+
+When orchestration is explicitly enabled, the dashboard requires a recent successful service observation before accepting an approved Composer request. This observation is not a liveness guarantee or permission to mutate. The request and remediation history are persisted together; the web request does not dispatch a manual queue job or start the infrastructure controller. Unavailable automation does not silently fall back to manual execution.
+
+The dashboard displays the latest owner-scoped automated request after reload, subject to both audit and remediation gates. Normal maintenance middleware remains in force. A request accepted message does not establish completion. Review-required outcomes require independent recovery inspection; do not reopen services or retry blindly. Completion records are not a substitute for independent recovery evidence.
+
+Manual mode remains the default. Do not switch modes while an operation is unresolved. Automated host restoration and deployment acceptance remain outstanding.
