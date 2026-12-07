@@ -12,6 +12,7 @@ final class OrchestrationCoordinator
     // Experimental single-request execution. Unsupported adapters refuse before claiming.
     public function runOne(): string
     {
+        if (!OrchestrationServiceIdentity::allowed()) return 'identity_refused';
         $preflight = app(OrchestrationPreflight::class)->inspect();
         if ($preflight !== 'preflight_passed') return $preflight;
         $lock = new DeploymentLock();
@@ -37,7 +38,7 @@ final class OrchestrationCoordinator
                 fn () => app(RemediationAuthorization::class)->allows(auth()->guard()->getProvider()->retrieveById($request->user_id))
             );
             if ($approval === null) return $refuse();
-            $record = Remediation::query()->whereKey($request->remediation_id)
+            $record = Remediation::query()->useWritePdo()->whereKey($request->remediation_id)
                 ->where('user_id', $request->user_id)->where('scanner', 'composer-orchestrated')
                 ->where('status', 'queued')->first();
             if (!$record || $record->source_backup_id !== null) return $refuse();
@@ -69,7 +70,7 @@ final class OrchestrationCoordinator
                 ->executeOrchestrated(app(DependencyScanner::class), $guard);
             $guard->assertReady($request->remediation_id, $request->user_id);
             $advance('verifying');
-            $record = Remediation::query()->findOrFail($request->remediation_id);
+            $record = Remediation::query()->useWritePdo()->findOrFail($request->remediation_id);
             if ($record->status !== 'completed') throw new \RuntimeException('Remediation requires review.');
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
             $advance('release_pending');
