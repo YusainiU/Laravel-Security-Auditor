@@ -16,8 +16,11 @@ final class OrchestrationPreflight
         }
         $lock = new DeploymentLock();
         try {
-            if (!app()->bound(HostQuiescence::class)
-                || !app(HostQuiescence::class)->supported()) {
+            if (!app()->bound(HostQuiescence::class)) {
+                return 'quiescence_unsupported';
+            }
+            $host = app(HostQuiescence::class);
+            if (!$host instanceof ConfirmableHostQuiescence || !$host->supported()) {
                 return 'quiescence_unsupported';
             }
             if (!$lock->acquire(DeploymentLock::path())) {
