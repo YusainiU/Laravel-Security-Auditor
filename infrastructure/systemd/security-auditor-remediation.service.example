@@ -1,0 +1,18 @@
+# Development template only; replace placeholders after host acceptance.
+[Unit]
+Description=Security Auditor remediation coordinator
+Requires=security-auditor-controller.service
+After=security-auditor-controller.service
+
+[Service]
+Type=oneshot
+User=SERVICE_USER
+Group=SERVICE_GROUP
+WorkingDirectory=/absolute/application/path
+ExecStart=/usr/bin/php /absolute/application/path/artisan security:remediate --run-once
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+KillMode=control-group
+TimeoutStartSec=45min
+TimeoutStopSec=35min
