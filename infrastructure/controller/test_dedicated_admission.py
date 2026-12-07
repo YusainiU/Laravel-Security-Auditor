@@ -48,6 +48,20 @@ class DedicatedAdmissionTest(unittest.TestCase):
         self.assertFalse(a.restore(OP, a.units))
         a.systemd.call.assert_not_called()
 
+    def test_release_requires_matching_ready_state(self):
+        a = self.fixture()
+        a.state = Mock()
+        a.directory.__truediv__.return_value.lstat.side_effect = FileNotFoundError
+        for state in ("held", "restoring", "review_required"):
+            a.state.read.return_value = {"state": state, "operation_id": OP}
+            self.assertFalse(a.restored(OP, a.units))
+        a.state.read.return_value = {"state": "ready", "operation_id": "wrong"}
+        self.assertFalse(a.restored(OP, a.units))
+        a.state.read.return_value = {"state": "ready", "operation_id": OP}
+        self.assertTrue(a.restored(OP, a.units))
+        a.directory.__truediv__.return_value.lstat.side_effect = None
+        self.assertFalse(a.restored(OP, a.units))
+
     def test_live_activation_disabled(self):
         a = self.fixture()
         self.assertFalse(DedicatedAdmission.supported(a, a.units))
