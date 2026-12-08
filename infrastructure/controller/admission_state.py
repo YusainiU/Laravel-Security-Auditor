@@ -24,6 +24,23 @@ class AdmissionState:
                 raise RuntimeError("Unsafe admission path")
         self.path = self.directory / "state.json"
 
+    def initialize(self):
+        if os.geteuid() != 0:
+            raise RuntimeError("Unauthorized provisioning")
+        if (self.directory / "blocked.json").exists() or (self.directory / "blocked.json").is_symlink():
+            raise RuntimeError("Unresolved admission barrier")
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o644)
+            stream.write(b'{"state":"ready","operation_id":null}')
+            stream.flush()
+            os.fsync(stream.fileno())
+        directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
     def read(self):
         fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
