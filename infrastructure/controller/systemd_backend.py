@@ -80,6 +80,10 @@ class Backend:
             self.lease.release()
             if self.admission.restore(op,self.units) is not True:
                 return False
+            self.restoration.finish(op, previous, lambda states:
+                self.topology_valid() and self.admission.matches(states))
+            if self.admission.finalize(op, self.units) is not True:
+                return False
             return self.topology_valid() and self.released(op)
         self.lease.release()
         return self.admission.restore(op,self.units) is True and self.released(op)
