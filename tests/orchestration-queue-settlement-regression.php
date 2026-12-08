@@ -25,6 +25,7 @@ $approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_
 $approvalMigration->up();
 
 (require __DIR__.'/../database/migrations/2026_12_07_000004_add_host_release_intent.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_08_000001_create_history_acknowledgements.php')->up();
 
 // Minimal history fixture: no host application or dependency mutation.
 Schema::create('security_auditor_remediations', function ($table) {
@@ -103,4 +104,14 @@ $check(!$settled(),'Unavailable connection accepted');
 $GLOBALS['settlementConfig']['queue.connections']['dedicated']['connection']=null;
 Schema::drop('fixture_failed');
 $check(!$settled(),'Missing failed table accepted');
+$legacy = (string) Str::uuid();
+Schema::create('fixture_failed',function ($t) {
+    $t->increments('id'); $t->string('queue'); $t->string('connection');
+});
+DB::table('security_auditor_remediations')->insert(['id'=>$legacy,'user_id'=>'1','scanner'=>'composer-rollback','status'=>'stopped','message'=>'Historical rollback stopped']);
+$check(!$settled(),'Unacknowledged rollback accepted');
+DB::table('security_auditor_history_acknowledgements')->insert(['remediation_id'=>$legacy,'original_message'=>'Historical rollback stopped','baseline_backup_id'=>'manual-fixture','baseline_fingerprint'=>str_repeat('a',64),'reason'=>'Independent review fixture','operator'=>'fixture','acknowledged_at'=>date('Y-m-d H:i:s')]);
+$check($settled(),'Acknowledged rollback blocked');
+DB::table('security_auditor_remediations')->where('id',$legacy)->update(['message'=>'Changed evidence']);
+$check(!$settled(),'Changed evidence accepted');
 echo "PASS: ".$count." queue settlement assertions\n";
