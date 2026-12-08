@@ -19,6 +19,8 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a.evidence = Mock()
         a.sync = Mock()
         a.close = Mock(return_value=True)
+        a.state = Mock()
+        a.mark_review = Mock()
         a.matches = Mock(return_value=True)
         a.supported = Mock(return_value=True)
         a.restoration_allowed = Mock(return_value=True)
