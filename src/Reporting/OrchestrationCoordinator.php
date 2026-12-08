@@ -76,6 +76,14 @@ final class OrchestrationCoordinator
             $guard->assertReady($request->remediation_id, $request->user_id);
             $advance('verifying');
             $record = Remediation::query()->useWritePdo()->findOrFail($request->remediation_id);
+            if ($record->status === 'stopped'
+                && $record->message === 'Baseline application verification failed; no dependency changes applied.'
+                && $record->backup_id === null && $record->source_backup_id === null
+                && $record->package_changes === null && $record->after_count === null) {
+                $advance('release_pending');
+                return $observe((new OrchestrationBaselineRecovery())->release(
+                    $lock, $host, $repository, $request, $token, $revision, $digest, $approval));
+            }
             if ($record->status !== 'completed') throw new \RuntimeException('Remediation requires review.');
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
             $shutdown?->assertRunning();
