@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 from pathlib import Path
 from journal import UUID
 
@@ -21,6 +22,48 @@ class Startup:
         except FileNotFoundError:
             return True
         return False
+
+    def workload_ready(self, unit):
+        """Require the main process to have passed the guard and inherited its lock."""
+        props = self.systemd.properties(unit)
+        if props.get("ActiveState") != "active" or props.get("SubState") != "running":
+            return False
+        try:
+            pid = int(props.get("MainPID", "0"))
+            if pid <= 1:
+                return False
+            proc = Path("/proc") / str(pid)
+            if proc.stat().st_uid != self.identities[unit]:
+                return False
+            if (proc / "cgroup").read_text() != "0::/system.slice/" + unit + "\n":
+                return False
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+            if any(arg.endswith(b"/workload-guard.py") for arg in args):
+                return False
+            lock = (self.admission.directory / "workloads.lock").stat()
+            for fd in (proc / "fd").iterdir():
+                try:
+                    info = fd.stat()
+                    if (info.st_dev, info.st_ino) != (lock.st_dev, lock.st_ino):
+                        continue
+                    records = (proc / "fdinfo" / fd.name).read_text().splitlines()
+                    if any(line.startswith("lock:") and "FLOCK" in line.split()
+                           and "READ" in line.split() for line in records):
+                        return True
+                except OSError:
+                    continue
+        except (OSError, ValueError, KeyError):
+            return False
+        return False
+
+    def wait_ready(self, active, timeout=10):
+        deadline = time.monotonic() + timeout
+        while True:
+            if all(self.workload_ready(unit) for unit in active):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
 
     def start(self, op, active):
         if not UUID.fullmatch(op) or len(set(active)) != len(active):
@@ -55,7 +98,7 @@ class Startup:
                 os.fsync(stream.fileno())
             self.admission.sync()
             self.systemd.call("start", "--", *active)
-            return True
+            return self.wait_ready(active)
         finally:
             self.path.unlink()
             self.admission.sync()
