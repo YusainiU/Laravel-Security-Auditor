@@ -35,7 +35,21 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a = self.fixture()
         self.assertTrue(a.restore(OP, a.units))
         a.startup.start.assert_called_once_with(OP, ("web.service",))
-        a.state.transition.assert_called_with(OP, "ready")
+        a.state.transition.assert_called_once_with(OP, "restoring")
+        a.directory.__truediv__.return_value.unlink.assert_not_called()
+
+    def test_finalize_requires_evidence_before_opening(self):
+        a = self.fixture()
+        a.state.read.return_value = {"state": "restoring", "operation_id": OP}
+        a.evidence.confirmed.return_value = False
+        self.assertFalse(a.finalize(OP, a.units))
+        a.directory.__truediv__.return_value.unlink.assert_not_called()
+        a.state.transition.assert_not_called()
+        a.evidence.confirmed.return_value = True
+        a.restored = Mock(return_value=True)
+        self.assertTrue(a.finalize(OP, a.units))
+        a.directory.__truediv__.return_value.unlink.assert_called_once()
+        a.state.transition.assert_called_once_with(OP, "ready")
 
     def test_failed_start_attempts_containment(self):
         a = self.fixture()
