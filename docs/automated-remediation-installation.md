@@ -14,6 +14,34 @@ sudo bash infrastructure/install.sh /var/www/test-app remediation-user remediati
 
 The installer stages files only. It refuses existing installations and recovery directories; do not delete these to bypass the refusal.
 
+## Private runtime directories
+
+Before preflight, provision these five directories for the dedicated remediation identity. Defaults are relative to the application root, but configured overrides must be absolute paths on the actual host, not paths copied from another deployment.
+
+| Directory under storage/app/security-auditor | Purpose |
+| --- | --- |
+| composer | COMPOSER_HOME |
+| composer-cache | COMPOSER_CACHE_DIR |
+| npm-cache | npm_config_cache |
+| backups | Recovery backups |
+| live-recovery | Durable recovery marker |
+
+Each must be owned by the remediation account, writable and traversable by it, with mode 0700 and no symlink components. Check ancestor traversal. For a fresh installation only, after reviewing the paths:
+
+```bash
+APP=/var/www/test-app
+BASE="$APP/storage/app/security-auditor"
+for name in composer composer-cache npm-cache backups live-recovery; do
+    sudo install -d -o remediation-user -g remediation-group -m 0700 "$BASE/$name"
+done
+```
+
+For an existing installation, stop scheduled remediation and inspect recovery state and existing contents before changing ownership or ACLs. Preserve all recovery evidence; never delete pending.json to pass preflight. Existing ACLs and inherited default ACLs must be reviewed. A successful doctor check alone does not establish that the recovery workspace meets the stricter coordinator requirements.
+
+Dashboard audit and remediation accounts must use separate private Composer and npm runtime directories. Configure SECURITY_AUDITOR_COMPOSER_HOME, SECURITY_AUDITOR_COMPOSER_CACHE_DIR and SECURITY_AUDITOR_NPM_CACHE per execution identity (for example via service environment overrides with uncached Laravel configuration). Verify effective paths under both accounts; a shared cached configuration can defeat these overrides. Do not grant the dashboard access to the remediation account's private directories or credentials. Backup dashboard access must be separately verified; do not weaken backup or recovery permissions to make it work.
+
+Run security:doctor and security:remediate --check as the remediation identity with the service's actual PATH and environment. Verify normal dashboard audits independently before activation.
+
 ## Workload inventory
 
 Configure every competing workload as a dedicated nonroot systemd service in system.slice, with KillMode=control-group, Delegate=no, no socket/timer activation, and no competing unmanaged entry points. Preserve the actual foreground executable and arguments. Example service directives:
