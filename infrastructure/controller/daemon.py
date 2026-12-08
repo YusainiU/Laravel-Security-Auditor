@@ -32,7 +32,7 @@ def configured_backend():
         raise RuntimeError("Invalid service inventory")
     identities = {}
     for unit, properties in expected.items():
-        if not re.fullmatch(r"[a-zA-Z0-9_.-]+\\.service", unit) or unit.startswith("-"):
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+\.service", unit) or unit.startswith("-"):
             raise RuntimeError("Invalid unit")
         if not isinstance(properties, dict) or set(properties) != {"User", "FragmentPath", "ExecStart", "ExecCondition"}:
             raise RuntimeError("Invalid service properties")
