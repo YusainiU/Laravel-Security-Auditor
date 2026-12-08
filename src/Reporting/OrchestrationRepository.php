@@ -115,6 +115,37 @@ final class OrchestrationRepository
             ->update(['state'=>'completed','active_slot'=>null,'revision'=>$revision+1,'updated_at'=>Carbon::now()]) === 1;
     }
 
+    // Administrative reconciliation: no dependency execution or host mutation.
+    public function reconcileStoppedRelease(DeploymentLock $lock, ConfirmableHostQuiescence $host, string $id, int $revision): bool
+    {
+        if (!OrchestrationServiceIdentity::allowed()
+            || !$lock->held(DeploymentLock::path())
+            || (new OrchestrationReleaseInspection())->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
+        return DB::transaction(function () use ($lock, $host, $id, $revision): bool {
+            $query = DB::table(self::TABLE)->where('id', $id)->where('revision', $revision)
+                ->where('state', 'review_required')->where('active_slot', 1)
+                ->where('owns_maintenance', true)->where('host_release_intent', true);
+            $row = (clone $query)->lockForUpdate()->first();
+            if (!$row) return false;
+            $history = DB::table('security_auditor_remediations')->where('id', $row->remediation_id)
+                ->where('user_id', $row->user_id)->where('scanner', 'composer-orchestrated')
+                ->where('status', 'stopped')->whereNull('source_backup_id')->whereNull('backup_id')
+                ->whereNull('package_changes')->whereNull('after_count')
+                ->where('message', 'Baseline application verification failed; no dependency changes applied.')
+                ->lockForUpdate()->first();
+            if (!$history) return false;
+            $approval = ApprovedOrchestrationPayload::decode($row->approved_payload);
+            if (!hash_equals($approval->fingerprint, \\Simplydigital\\SecurityAuditor\\Jobs\\RemediateComposer::fingerprint())) return false;
+            (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
+            $backup = storage_path('app/security-auditor/backups/'.$row->remediation_id);
+            if (file_exists($backup) || is_link($backup)) return false;
+            if (!(new OrchestrationQueueSettlement())->settled($row->remediation_id, $row->user_id, 'stopped')) return false;
+            if ((new OrchestrationReleaseInspection())->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
+            return $query->update(['state'=>'refused','active_slot'=>null,'owns_maintenance'=>false,
+                'revision'=>$revision+1,'updated_at'=>Carbon::now()]) === 1;
+        });
+    }
+
     public function transition(string $id, string $token, int $revision, string $from, string $to): bool
     {
         OrchestrationState::assertTransition($from, $to);
