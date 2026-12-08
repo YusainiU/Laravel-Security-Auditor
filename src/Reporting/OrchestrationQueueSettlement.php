@@ -38,6 +38,13 @@ final class OrchestrationQueueSettlement
             return !$history->where('id','<>',$remediationId)
                 ->whereNotIn('status',['completed','refused','failed','rolled_back'])
                 ->whereNotExists(function ($query) {
+                    $query->selectRaw('1')->from('security_auditor_history_acknowledgements as a')
+                        ->whereColumn('a.remediation_id','security_auditor_remediations.id')
+                        ->whereColumn('a.original_message','security_auditor_remediations.message')
+                        ->where('security_auditor_remediations.status','stopped')
+                        ->where('security_auditor_remediations.scanner','composer-rollback');
+                })
+                ->whereNotExists(function ($query) {
                     $query->selectRaw('1')->from('security_auditor_orchestrations as o')
                         ->whereColumn('o.remediation_id','security_auditor_remediations.id')
                         ->where('o.state','refused')->whereNull('o.active_slot')
