@@ -11,6 +11,14 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/security-auditor.php', 'security-auditor');
+        if (config('security-auditor.orchestration.enabled') === true
+            && $this->app->runningInConsole()
+            && !$this->app->environment('production')
+            && PHP_OS_FAMILY === 'Linux'
+            && !$this->app->bound(Reporting\HostQuiescence::class)) {
+            $this->app->singleton(Reporting\HostQuiescence::class, static fn () =>
+                new Reporting\LocalHostQuiescence(new Reporting\NativeHostQuiescenceTransport()));
+        }
     }
 
     public function boot(): void
