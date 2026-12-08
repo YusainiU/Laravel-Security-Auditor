@@ -106,6 +106,24 @@ class DedicatedAdmission(Admission):
             pass
         return False
 
+    def finalize(self, op, units):
+        if tuple(units) != self.units:
+            return False
+        if self.state.read() != {"state": "restoring", "operation_id": op}:
+            return False
+        if not self.evidence.confirmed(op, units):
+            return False
+        previous = self.read(self.evidence.name(op, "restored"))["previous"]
+        if not self.matches(previous):
+            return False
+        try:
+            (self.directory / "blocked.json").lstat()
+            return False
+        except FileNotFoundError:
+            pass
+        self.state.transition(op, "ready")
+        return self.restored(op, units)
+
     def matches(self, previous):
         return all(
             self.systemd.properties(unit).get("ActiveState") == state
