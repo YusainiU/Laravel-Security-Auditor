@@ -14,6 +14,13 @@ final class OrchestrationCoordinator
     {
         if ($shutdown?->requested()) return 'shutdown_requested';
         if (!OrchestrationServiceIdentity::allowed()) return 'identity_refused';
+        // Report unresolved operations before probing host readiness. The
+        // authoritative request check remains under the deployment lock.
+        try {
+            if (app(OrchestrationRepository::class)->hasUnresolvedOperation()) return 'review_required';
+        } catch (\Throwable) {
+            return 'review_required';
+        }
         $preflight = app(OrchestrationPreflight::class)->inspect();
         if ($preflight !== 'preflight_passed') return $preflight;
         $lock = new DeploymentLock();
@@ -28,6 +35,7 @@ final class OrchestrationCoordinator
         try {
             if (!$lock->acquire(DeploymentLock::path())) return 'deployment_busy';
             $repository = app(OrchestrationRepository::class);
+            if ($repository->hasUnresolvedOperation()) return $observe('review_required');
             $host = app(HostQuiescence::class);
             if (!$host instanceof ConfirmableHostQuiescence || !$host->supported()) return 'quiescence_unsupported';
             $request = $repository->nextRequest();
