@@ -24,12 +24,17 @@ final class OrchestrationRepository
         ]);
     }
 
+    public function hasUnresolvedOperation(): bool
+    {
+        return DB::table(self::TABLE)->useWritePdo()->where(function ($query) {
+            $query->whereNotIn('state', ['requested', 'completed', 'refused'])->orWhereNotNull('active_slot');
+        })->exists();
+    }
+
     // Call only under host-wide exclusive coordination. This is not a lock.
     public function nextRequest(): ?object
     {
-        if (DB::table(self::TABLE)->useWritePdo()->where(function ($query) {
-            $query->whereNotIn('state', ['requested', 'completed', 'refused'])->orWhereNotNull('active_slot');
-        })->exists()) {
+        if ($this->hasUnresolvedOperation()) {
             throw new \RuntimeException('Unresolved orchestration requires independent review.');
         }
         return DB::table(self::TABLE)->useWritePdo()->where('state', 'requested')
