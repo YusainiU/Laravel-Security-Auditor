@@ -24,6 +24,8 @@ $slotMigration->up();
 $approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
 $approvalMigration->up();
 
+(require __DIR__.'/../database/migrations/2026_12_07_000004_add_host_release_intent.php')->up();
+
 // Minimal history fixture: no host application or dependency mutation.
 Schema::create('security_auditor_remediations', function ($table) {
     $table->uuid('id')->primary();
@@ -79,6 +81,17 @@ foreach (['queued','running','interrupted','recovery_failed','recovered','unknow
     $check(!$settled(),'Conflicting history accepted: '.$status);
     DB::table('security_auditor_remediations')->where('id',$other)->delete();
 }
+$other = (string) Str::uuid();
+$op = (string) Str::uuid();
+$repo->create($op,$other,'1');
+DB::table('security_auditor_remediations')->insert(['id'=>$other,'user_id'=>'1','scanner'=>'composer-orchestrated','status'=>'stopped','message'=>'Baseline application verification failed; no dependency changes applied.']);
+$check(!$settled(),'Unreconciled stopped history accepted');
+DB::table('security_auditor_orchestrations')->where('id',$op)->update(['state'=>'refused','host_release_intent'=>true,'owns_maintenance'=>false]);
+$check($settled(),'Reconciled stopped history blocked');
+DB::table('security_auditor_remediations')->where('id',$id)->update(['status'=>'stopped']);
+$check($service->settled($id,'1','stopped'),'Stopped target rejected');
+$check(!$settled(),'Stopped target accepted as completed');
+DB::table('security_auditor_remediations')->where('id',$id)->update(['status'=>'completed']);
 $GLOBALS['settlementConfig']['queue.connections']['dedicated']['driver']='redis';
 $check(!$settled(),'Unsupported driver accepted');
 $GLOBALS['settlementConfig']['queue.connections']['dedicated']['driver']='database';
