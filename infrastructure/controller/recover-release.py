@@ -22,18 +22,31 @@ def recover(journal, backend, op):
     if not isinstance(backend, Backend) or not backend.topology_valid():
         raise RuntimeError("Dedicated topology unavailable")
     a = backend.admission
+    if backend.released(op) is True and a.startup.closed(op) is True:
+        journal.write(op, "released")
+        return
     if a.state.read() != {"state": "restoring", "operation_id": op}:
         raise RuntimeError("Unsupported admission recovery state")
-    if not a.closed(op, backend.units) or not a.startup.closed(op):
+    if not a.startup.closed(op):
+        raise RuntimeError("Startup authorization still present")
+    result = a.directory / a.evidence.name(op, "restored")
+    if result.exists() or result.is_symlink():
+        if not a.evidence.confirmed(op, backend.units):
+            raise RuntimeError("Restoration result does not match intent")
+        previous = a.read(a.evidence.name(op, "restored"))["previous"]
+        active = tuple(u for u in backend.units if previous[u] == "active")
+        if (not a.startup.wait_ready(active) or not backend.topology_valid()
+                or not a.finalize(op, backend.units, resume=True) or not backend.released(op)):
+            raise RuntimeError("Previously restored workloads are not confirmed")
+        journal.write(op, "released")
+        return
+    if not a.closed(op, backend.units):
         raise RuntimeError("Admission evidence mismatch")
     previous = a.read("blocked.json")["previous"]
     if a.read(a.evidence.name(op, "restoring")) != {
         "operation_id": op, "previous": previous
     }:
         raise RuntimeError("Restoration intent mismatch")
-    result = a.directory / a.evidence.name(op, "restored")
-    if result.exists() or result.is_symlink():
-        raise RuntimeError("Existing restoration result requires review")
     backend.systemd.call("stop", "--", *backend.units)
     backend.systemd.call("reset-failed", "--", *backend.units)
     if not all(backend.systemd.stopped(u) for u in backend.units):

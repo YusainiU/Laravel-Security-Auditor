@@ -20,10 +20,19 @@ Before activation, demonstrate:
 - Actual authorized dashboard submission, duplicate refusal, cross-user status isolation and completion reporting.
 - Installation, upgrade and removal refuse unresolved operations and never silently reopen admission.
 
+## Candidate test sequence
+
+1. **Provision and establish a baseline.** Use a disposable systemd host with separate remediation and workload identities, an isolated database, and a reviewed installation of the package, controller and transport from the same revision. Keep the timer disabled. Record the workload inventory, active states, dedicated queue counts, manifest hashes and maintenance ownership before submitting a request.
+2. **Verify dependency access and one successful release.** Start one approved request manually. Verify that every configured workload identity can read newly installed dependencies and traverse their directories, and that private state remains inaccessible to the workload accounts. Confirm only previously active workloads restart, that they hold their shared locks, and that the application responds after the controller and application record release.
+3. **Verify refusal and recovery.** On isolated fixtures, remove read access for one workload identity and confirm that the operation refuses success and retains recovery evidence. Test interruption before release confirmation and after restoration evidence is written. Verify that recovery requires the matching operation and revision and that repeated reconciliation leaves history intact. Confirm a subsequent independent request can complete without removing prior evidence.
+4. **Review the evidence.** Record the candidate revision, observed runtime identities, host and application states, dependency hashes, queue counts and exit codes. Leave the timer disabled until activation is separately approved.
+
+The local suite exercised 59 Python controller tests and 12 Rust transport tests on this candidate. The workload identity tests verify the credentials passed to the probe with test doubles. The deployed UID, GID and group access checks occur in step 2.
+
 ## Recovery
 
 Do not delete admission records, release journals, locks or application recovery markers to force a successful result. Preserve evidence and independently verify dependency integrity, maintenance ownership, queue settlement and workload topology before any manual recovery. A stopped controller is not proof of exclusion.
 
 ## Current blockers
 
-Controlled startup and final admission commit are not implemented. The dedicated provider reports unsupported and the daemon uses a disabled backend. Component tests do not establish host acceptance. No installer may activate these candidates until the above gates are satisfied.
+The configured dedicated provider implements guarded startup, durable admission finalization, and recovery of a previously authorized release. Unprovisioned hosts remain unsupported. The Laravel acceptance run used a disposable application launched through Composer. The dedicated systemd acceptance gates above still require live evidence for the current candidate before activation.

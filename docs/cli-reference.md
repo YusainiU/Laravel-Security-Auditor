@@ -18,7 +18,9 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:backup-delete ID | Interactive permanent deletion |
 | security:backup-cleanup | Retention preview |
 | security:backup-restore ID --stage-only | Offline staging, not live restore |
-| security:recovery-reconcile ID --confirm-quiesced | Inspect interrupted operation |
+| security:recovery-reconcile ID --confirm-quiesced | Inspect interrupted dependency recovery |
+| security:history-acknowledge ID BACKUP --message-sha256=HASH --reason=REASON --confirm-quiesced | Record independent review of a historical stopped rollback |
+| security:orchestration-reconcile OPERATION REVISION --confirm-reviewed | Settle an already confirmed orchestration release |
 
 ## Audits and previews
 Audit accepts --php, --composer and --npm together; no flags selects all. Exit 0 clean/not applicable, 1 findings, 2 incomplete (takes precedence). PHP inspection is incomplete by design, not CVE matching. Fix requires exactly one scanner, is preview-only, and can return 2 for refusal/failure. Composer preview uses the dedicated sanitized environment and preserves installation mode. Both Composer and npm previews suppress raw subprocess output and report fixed diagnostics; use the protected web preview for recognized Composer operations. Dry runs may contact repositories and write caches.
@@ -30,3 +32,10 @@ Doctor exit 0 means no failed checks, not absence of warnings. Composer-doctor e
 Use backup-check before backup-create, then backup-verify with the returned ID. These commands return 0 on success and 1 on refusal/failure. Keep backups private. Delete requires interactive confirmation and may offer a second confirmation for the last verified backup. Cleanup --apply deletes according to enabled retention policy outside production; preview first. Stage-only restore is non-production and does not replace live dependencies. Never execute staged code.
 
 Reconciliation is an advanced operator workflow: --record-recovery records verified history, --remove-job=ID removes an exact matching reserved database job, --finish-review finalizes review. Do not use these as generic retry commands. Follow [backup and recovery](backup-and-recovery.md) and the detailed recovery workflow in the README. Keep the application offline until independent review. Production mutation is unsupported.
+
+
+## Orchestration review
+
+Use the configured non-root orchestration service identity on a non-production host. To acknowledge a stopped rollback, quiesce application processes, retain maintenance mode, and provide the SHA-256 of the exact historical message and the ID of a private, verified dependency backup matching the live baseline. Use a short reason without credentials. The command records the effective UID and preserves the original history. Repeating an identical acknowledgement is safe. A conflicting acknowledgement is refused.
+
+Reconcile an orchestration by using its exact operation ID and current revision after independent review of the controller release evidence. This command changes only orchestration metadata. It requires positive controller release confirmation, settled queues and clear recovery evidence. Completion after successful mutation also requires matching recorded manifest and dependency digests. Older completions without those digests require independent review.

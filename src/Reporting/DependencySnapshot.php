@@ -32,17 +32,38 @@ final class DependencySnapshot
         return $rows;
     }
 
+    private function liveInventory(string $source): array
+    {
+        $rows = $this->inventory($source, true, true);
+        $linked = [];
+        foreach ($rows as $row) {
+            if ($row['type'] !== 'link') continue;
+            $target = $row['target'];
+            if (!isset($linked[$target])) $linked[$target] = $this->inventory(dirname($source).'/'.$target, false, true);
+        }
+        ksort($linked, SORT_STRING);
+        return [$rows, $linked];
+    }
+
+    public function liveDigest(string $source): string
+    {
+        return hash('sha256', json_encode($this->liveInventory($source), JSON_THROW_ON_ERROR));
+    }
+
+    public function assertMatchesLive(string $source, string $backup): void
+    {
+        $this->verify($backup);
+        $data = json_decode(file_get_contents($backup.'/vendor-inventory.json'), true, 512, JSON_THROW_ON_ERROR);
+        [$entries, $linked] = $this->liveInventory($source);
+        if ($entries !== $data['entries'] || $linked !== ($data['linked'] ?? [])) {
+            throw new \RuntimeException('Live dependencies differ from the verified backup.');
+        }
+    }
+
     public function preflight(string $source, string $backup): array
     {
         if (!WorkerPermissions::safePath($backup) || !is_dir($backup)) throw new \RuntimeException('Unsafe backup directory');
-        $rows = $this->inventory($source,true,true);
-        $linked = [];
-        foreach ($rows as $name=>$row) {
-            if ($row['type'] !== 'link') continue;
-            $target = $row['target'];
-            if (!isset($linked[$target])) $linked[$target] = $this->inventory(dirname($source).'/'.$target,false,true);
-        }
-        ksort($linked,SORT_STRING);
+        [$rows, $linked] = $this->liveInventory($source);
         $bytes = array_sum(array_column($rows,'bytes'));
         foreach ($linked as $entries) $bytes += array_sum(array_column($entries,'bytes'));
         $free = disk_free_space($backup);

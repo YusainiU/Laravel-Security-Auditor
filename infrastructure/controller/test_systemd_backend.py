@@ -1,4 +1,6 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from systemd_backend import Backend
 
 OP="12345678-1234-1234-1234-123456789abc"
@@ -77,5 +79,55 @@ class Tests(unittest.TestCase):
         self.assertFalse(self.b.held(OP))
         self.assertFalse(self.b.release(OP))
         self.assertTrue(self.a.blocked)
+
+class DependencyIdentityTests(unittest.TestCase):
+    def setUp(self):
+        apps = {
+            "security-auditor-remediation.service": {"WorkingDirectory": "/srv/auditor"},
+            UNITS[0]: {"User": "web", "Group": "runtime", "SupplementaryGroups": "readers 30", "DynamicUser": "no"},
+            UNITS[1]: {"User": "worker", "Group": "", "SupplementaryGroups": "", "DynamicUser": "no"},
+        }
+        self.apps = apps
+        self.backend = Backend(UNITS, None, SimpleNamespace(properties=apps.__getitem__), None,
+                               {u: {"User": apps[u]["User"]} for u in UNITS})
+        self.cwd = self.start_patch("os.readlink", return_value="/srv/auditor")
+        self.start_patch("pwd.getpwnam", side_effect=lambda user: SimpleNamespace(
+            pw_name=user, pw_uid=1100 if user == "web" else 1200, pw_gid=10))
+        self.start_patch("grp.getgrnam", side_effect=lambda group: SimpleNamespace(
+            gr_gid={"runtime": 20, "readers": 25}[group]))
+        self.start_patch("os.getgrouplist", side_effect=lambda user, gid: [gid, 40])
+        self.probe = self.start_patch("subprocess.run", return_value=SimpleNamespace(returncode=0))
+
+    def start_patch(self, name, **options):
+        mock = patch("systemd_backend."+name, **options)
+        self.addCleanup(mock.stop)
+        return mock.start()
+
+    def test_probes_each_configured_identity_with_primary_and_supplementary_groups(self):
+        self.assertTrue(self.backend.dependencies_readable(123))
+        self.cwd.assert_called_once_with("/proc/123/cwd")
+        calls = self.probe.call_args_list
+        self.assertEqual(len(calls), 2)
+        for actual, expected in zip(calls, [(1100, 20, (20, 25, 30, 40)), (1200, 10, (10, 40))]):
+            self.assertEqual(actual.args[0][:2], ["/usr/bin/python3", "-I"])
+            self.assertEqual(actual.args[0][-1], "/srv/auditor")
+            self.assertEqual(tuple(actual.kwargs[k] for k in ("user", "group", "extra_groups")), expected)
+            self.assertGreater(actual.kwargs["timeout"], 0)
+            self.assertLessEqual(actual.kwargs["timeout"], 15)
+
+    def test_peer_outside_configured_application_never_launches_probe(self):
+        self.cwd.return_value = "/srv/unrelated"
+        self.assertFalse(self.backend.dependencies_readable(123))
+        self.probe.assert_not_called()
+
+    def test_dynamic_workload_identity_never_launches_probe(self):
+        self.apps[UNITS[1]]["DynamicUser"] = "yes"
+        self.assertFalse(self.backend.dependencies_readable(123))
+        self.probe.assert_not_called()
+
+    def test_denial_under_one_identity_blocks_success(self):
+        self.probe.side_effect = [SimpleNamespace(returncode=0), SimpleNamespace(returncode=2)]
+        self.assertFalse(self.backend.dependencies_readable(123))
+
 
 if __name__=="__main__": unittest.main()

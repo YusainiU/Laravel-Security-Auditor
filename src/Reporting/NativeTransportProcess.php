@@ -15,7 +15,7 @@ final class NativeTransportProcess
             $env=array_fill_keys(array_keys(array_merge(getenv(),$_ENV,$_SERVER)),false);
             $env['PATH']='/usr/bin:/bin';
             $env['LANG']='C';
-            $process=new Process($command,'/',$env,$request,$timeout);
+            $process=new Process($command,$action === 'verify_dependencies' ? base_path() : '/',$env,$request,$timeout);
             $output='';
             $process->run(function(string $type,string $chunk) use (&$output,$process): void {
                 if ($type!==Process::OUT || strlen($output)+strlen($chunk)>HostQuiescenceWire::MAX_BYTES) {

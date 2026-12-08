@@ -2,7 +2,7 @@
 
 A reusable Laravel package for security auditing of Composer and NPM dependencies and PHP runtime inspection.
 
-**Release status:** v0.3.0 development branch (unreleased). The stable v0.2.0 release supports production auditing; production remediation and rollback remain restricted until the new safeguards are implemented and validated. PHP CVE matching and npm apply are not implemented.
+**Release status.** The repository contains a v0.3.0 stable tag and the v0.4.0-rc.2 orchestration candidate. The current recovery and runtime permission changes are under development. Production use is limited to auditing. PHP CVE matching and npm apply remain outside the current scope.
 
 ## Documentation
 

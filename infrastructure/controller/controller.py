@@ -20,7 +20,7 @@ def request(data):
     if action=="capability":
         if op is not None:
             raise ValueError("Invalid operation")
-    elif action not in ("acquire","inspect","release") or not isinstance(op,str) or not UUID.fullmatch(op):
+    elif action not in ("acquire","inspect","release","verify_dependencies") or not isinstance(op,str) or not UUID.fullmatch(op):
         raise ValueError("Invalid operation")
     return obj
 
@@ -29,7 +29,7 @@ class Controller:
         self.journal=journal
         self.backend=backend
 
-    def execute(self,action,op):
+    def execute(self,action,op,peer_pid=None):
         current=self.journal.read()
         if action=="capability":
             return "supported" if self.backend.supported() is True and (current is None or current["state"]=="released") else "unsupported"
@@ -39,6 +39,11 @@ class Controller:
                     return "held"
                 if current["state"]=="released" and self.backend.released(op) is True:
                     return "released"
+            return "uncertain"
+        if action == "verify_dependencies":
+            if (current == {"operation_id": op, "state": "held"} and self.backend.held(op)
+                    and self.backend.dependencies_readable(peer_pid) and self.backend.held(op)):
+                return "verified"
             return "uncertain"
         if action=="acquire":
             if self.backend.supported() is not True or (current and current["state"]!="released"):
@@ -60,7 +65,7 @@ class Controller:
 def exchange(peer,uid,controller):
     if type(uid) is not int or uid<=0:
         return
-    _,actual,_=struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
+    pid,actual,_=struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
     if actual!=uid:
         return
     deadline=time.monotonic()+5
@@ -78,7 +83,7 @@ def exchange(peer,uid,controller):
             return
     obj=request(bytes(data))
     try:
-        state=controller.execute(obj["action"],obj["operation_id"])
+        state=controller.execute(obj["action"],obj["operation_id"],pid)
     except Exception:
         state="unsupported" if obj["action"]=="capability" else "uncertain"
     obj["state"]=state

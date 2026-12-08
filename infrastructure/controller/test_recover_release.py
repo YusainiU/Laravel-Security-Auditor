@@ -17,7 +17,7 @@ class RecoverReleaseTest(unittest.TestCase):
         backend = Mock(spec=Backend)
         backend.units = ("web.service", "queue.service")
         backend.topology_valid.return_value = True
-        backend.released.return_value = True
+        backend.released.side_effect = [False, True]
         backend.systemd = Mock()
         backend.lease = Mock()
         a = backend.admission = Mock()
@@ -35,6 +35,37 @@ class RecoverReleaseTest(unittest.TestCase):
         module.recover(journal, backend, OP)
         backend.admission.startup.start.assert_called_once_with(OP, ("web.service",))
         journal.write.assert_called_once_with(OP, "released")
+
+    def test_confirmed_admission_only_repairs_journal(self):
+        journal, backend = self.fixture()
+        backend.released.side_effect = None
+        backend.released.return_value = True
+        backend.admission.startup.closed.return_value = True
+        module.recover(journal, backend, OP)
+        backend.systemd.call.assert_not_called()
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_persisted_restoration_finishes_without_restarting_workloads(self):
+        journal, backend = self.fixture()
+        a = backend.admission
+        a.directory.__truediv__.return_value.exists.return_value = True
+        a.startup.closed.return_value = True
+        module.recover(journal, backend, OP)
+        a.startup.wait_ready.assert_called_once_with(("web.service",))
+        a.finalize.assert_called_once_with(OP, backend.units, resume=True)
+        backend.systemd.call.assert_not_called()
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_persisted_restoration_without_live_readiness_is_refused(self):
+        journal, backend = self.fixture()
+        a = backend.admission
+        a.directory.__truediv__.return_value.exists.return_value = True
+        a.startup.wait_ready.return_value = False
+        with self.assertRaises(RuntimeError):
+            module.recover(journal, backend, OP)
+        a.finalize.assert_not_called()
+        backend.systemd.call.assert_not_called()
+        journal.write.assert_not_called()
 
     def test_wrong_journal_refused(self):
         journal, backend = self.fixture()

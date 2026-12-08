@@ -10,12 +10,14 @@ class Backend:
     active=False
     done=False
     permit=True
+    readable=False
     def supported(self): return True
     def acquire(self,op): self.active=True; return True
     def held(self,op): return self.active
     def may_release(self,op): return self.permit
     def release(self,op): self.active=False; self.done=True; return True
     def released(self,op): return self.done and not self.active
+    def dependencies_readable(self,pid): return self.readable and pid == 42
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -52,6 +54,20 @@ class Tests(unittest.TestCase):
         self.b.active=False
         self.assertEqual(self.c.execute("inspect",OP),"uncertain")
         self.assertEqual(self.c.execute("release",OP),"uncertain")
+    def test_dependency_access_requires_matching_held_operation_and_probe(self):
+        self.b.readable = True
+        self.assertEqual(self.c.execute("verify_dependencies", OP, 42), "uncertain")
+        self.c.execute("acquire", OP)
+        self.assertEqual(self.c.execute("verify_dependencies", OTHER, 42), "uncertain")
+        self.assertEqual(self.c.execute("verify_dependencies", OP, 43), "uncertain")
+        self.assertEqual(self.c.execute("verify_dependencies", OP, 42), "verified")
+        self.assertEqual(self.j.read(), {"operation_id": OP, "state": "held"})
+        self.b.readable = False
+        self.assertEqual(self.c.execute("verify_dependencies", OP, 42), "uncertain")
+        self.b.active = False
+        self.b.readable = True
+        self.assertEqual(self.c.execute("verify_dependencies", OP, 42), "uncertain")
+
     def test_bad_frame(self):
         for frame in [b"{}",b"{}\n",b"x"*4097]:
             with self.assertRaises(ValueError): request(frame)

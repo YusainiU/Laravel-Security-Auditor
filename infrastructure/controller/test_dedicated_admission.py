@@ -51,6 +51,21 @@ class DedicatedAdmissionTest(unittest.TestCase):
         a.directory.__truediv__.return_value.unlink.assert_called_once()
         a.state.transition.assert_called_once_with(OP, "ready")
 
+    def test_resume_requires_missing_barrier_or_matching_ownership(self):
+        a = self.fixture()
+        a.state.read.return_value = {"state": "restoring", "operation_id": OP}
+        a.evidence.confirmed.return_value = True
+        a.restored = Mock(return_value=True)
+        a.closed.return_value = False
+        blocked = a.directory.__truediv__.return_value
+        self.assertFalse(a.finalize(OP, a.units, resume=True))
+        a.state.transition.assert_not_called()
+        blocked.lstat.side_effect = FileNotFoundError
+        self.assertFalse(a.finalize(OP, a.units))
+        self.assertTrue(a.finalize(OP, a.units, resume=True))
+        blocked.unlink.assert_not_called()
+        a.state.transition.assert_called_once_with(OP, "ready")
+
     def test_failed_start_attempts_containment(self):
         a = self.fixture()
         a.startup.start.side_effect = RuntimeError("start failed")

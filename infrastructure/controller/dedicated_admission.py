@@ -100,7 +100,7 @@ class DedicatedAdmission(Admission):
             pass
         return False
 
-    def finalize(self, op, units):
+    def finalize(self, op, units, *, resume=False):
         if tuple(units) != self.units:
             return False
         if self.state.read() != {"state": "restoring", "operation_id": op}:
@@ -110,9 +110,21 @@ class DedicatedAdmission(Admission):
         previous = self.read(self.evidence.name(op, "restored"))["previous"]
         if not self.matches(previous):
             return False
-        if not self.closed(op, units) or not self.startup.closed(op):
+        if not self.startup.closed(op):
             return False
-        (self.directory / "blocked.json").unlink()
+        blocked = self.directory / "blocked.json"
+        if self.closed(op, units):
+            blocked.unlink()
+        elif resume:
+            # Interruption after removing the barrier file but before the
+            # durable admission state reached ready.
+            try:
+                blocked.lstat()
+                return False
+            except FileNotFoundError:
+                pass
+        else:
+            return False
         self.sync()
         self.state.transition(op, "ready")
         return self.restored(op, units)

@@ -60,6 +60,14 @@ sudo /usr/bin/python3 -E -s /usr/local/libexec/security-auditor/provision.py --c
 
 Replace the example service names with the complete reviewed inventory. The provisioning command is fresh-install only.
 
+## Dependency access
+
+Use the canonical application path as the remediation service's WorkingDirectory. Composer install inherits the existing vendor directory's group and other read/traverse scope, with group and other writes masked. The manifest-only update uses the service's private umask. On a group-only installation, use a shared dependency group and configure group inheritance on the dependency directories. Keep Composer, backup and recovery directories private.
+
+The controller checks manifests and the dependency tree under the configured UID, GID and supplementary groups of each provisioned workload. It runs the filesystem check before mutation, again before recording successful remediation, and after a failed update is restored. The check runs with the controller's filesystem view. Workload-specific mount restrictions or further credential changes inside a workload require separate host validation.
+
+For an existing installation, review and deploy the updated controller files and rebuild the native transport together with the package update. Keep the timer disabled during the update and preserve existing admission and recovery state.
+
 ## Application and activation
 
 Publish the package configuration, run migrations, enable remediation and orchestration explicitly in the package configuration, set orchestration.service_uid to the numeric remediation account UID, and refresh Laravel's configuration cache. Use file maintenance mode and the database queue and failed-job storage required by the package. Configure the audit and remediation gates for authorized administrators.
@@ -84,6 +92,8 @@ The dashboard should report recently verified readiness after the service runs s
 ## Diagnostics and recovery
 
 Inspect systemctl status and journalctl for security-auditor-controller.service and security-auditor-remediation.service. An unresolved operation requires independent recovery review. Do not delete the journal, admission state, lock, or maintenance markers to force a restart. Disable the timer to prevent future requests; this does not cancel an active operation. Manual remediation is not a fallback for unresolved orchestration.
+
+If controller release is interrupted on an approved dedicated systemd host, preserve the application row and controller journal. The installed offline `recover-release.py` helper is for an already authorized release, with the controller and timer stopped and unguarded workloads excluded. It can finish from matching restoration evidence and live workload readiness. Uncertain evidence requires manual review. Once the controller positively confirms release, use the application's `security:orchestration-reconcile` command with the exact operation and revision. See the [CLI reference](cli-reference.md).
 
 The installer does not configure arbitrary web servers, create accounts, change application ownership, or certify the host topology. These remain administrator responsibilities.
 

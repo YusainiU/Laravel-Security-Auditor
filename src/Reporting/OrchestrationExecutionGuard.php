@@ -16,6 +16,15 @@ final class OrchestrationExecutionGuard
         private string $digest
     ) {}
 
+    public function assertRuntimeDependencyAccess(string $remediationId, string $userId): void
+    {
+        $this->assertReady($remediationId, $userId);
+        if (!$this->host instanceof LocalHostQuiescence || !$this->host->dependenciesReadable($this->id)) {
+            throw new \RuntimeException('Runtime dependency access verification failed.');
+        }
+        $this->assertReady($remediationId, $userId);
+    }
+
     public function assertReady(string $remediationId, string $userId): void
     {
         if (!app()->runningInConsole() || app()->environment('production')

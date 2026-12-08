@@ -20,7 +20,7 @@ for name in controller.service remediation.service remediation.timer; do
 done
 [[ -d /run/systemd/system ]] || { echo "systemd required"; exit 2; }
 install -d -o root -g root -m 0755 "$dest"
-for name in admission admission_state controller controller-launch daemon dedicated_admission journal restoration startup startup_authorization startup_identity systemd_backend topology workload_lock workload-guard admission-check provision; do
+for name in admission admission_state controller controller-launch daemon dependency-access dedicated_admission journal restoration recover-release startup startup_authorization startup_identity systemd_backend topology workload_lock workload-guard admission-check provision; do
     install -o root -g root -m 0644 "$src/controller/$name.py" "$dest/$name.py"
 done
 install -o root -g root -m 0755 "$binary" "$dest/host-transport"

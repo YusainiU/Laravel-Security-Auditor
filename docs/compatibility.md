@@ -1,6 +1,6 @@
 # Compatibility
 
-The v0.3.0 candidate declares PHP ^8.3, Illuminate console/support ^12.0 or ^13.0 and Symfony Process ^7.2 or ^8.0. Host framework and other dependency requirements also apply.
+The package declares PHP ^8.3, Illuminate console/support ^12.0 or ^13.0 and Symfony Process ^7.2 or ^8.0. Host framework and other dependency requirements also apply.
 
 | Laravel | PHP | Evidence |
 |---|---|---|
@@ -13,3 +13,15 @@ The v0.3.0 candidate declares PHP ^8.3, Illuminate console/support ^12.0 or ^13.
 Composer 2.11.3 and Livewire 4.4.11 were used in operator-reported tests. Livewire is optional for CLI use. Tests used disposable local SQLite hosts; they do not establish production mutation safety or external browser penetration testing. PHP 8.3 supplementary sanitized child/worker executable checks remain uncollected. Latest worker changes passed targeted source regressions, not full matrix reruns. See INT17-RELEASE-READINESS.md and INT18-SECURITY-REVIEW.md.
 
 Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP versions may differ. Never bypass platform requirements. PHP 8.5 installation may resolve successfully but is not certified.
+
+
+## Recovery candidate acceptance on 8 December 2026
+
+A disposable Laravel 13.46.0 app used PHP 8.4.28, Composer 2.11.3, Livewire 4.4.8 and SQLite. Composer mirrored the working tree based on `ba3f739` into the fixture. The installed package source, configuration, migrations and views matched the working tree at test time.
+
+- Package discovery and fresh migrations registered the dashboard routes and recovery commands. An independent database initialized with the `f31ddcf` migration set upgraded successfully. A stopped rollback row retained its original status and message, and repeating the installed acknowledgement command left one acknowledgement.
+- `composer run dev` returned HTTP 200 on the health route and HTTP 401 on all three dashboard routes for guests. The HTTP kernel and Livewire regressions verified authorization denial and unchanged queue and remediation history. The focused CLI regression exercised a synthetic Composer subprocess and confirmed preview and authorization behavior.
+- The database worker acknowledged the diagnostic job. Doctor reported no failed checks, with warnings for optional Composer authentication and public verification keys. Dependency backup creation, full verification and offline staging passed with matching live Composer manifest hashes.
+- A real PHPUnit verification subprocess compiled a Blade view and wrote to its private SQLite database. The fixture's original database, maintenance file and compiled-view sentinel retained their checksums. The temporary verification directory was cleaned up.
+
+These checks used a local development server. Dedicated systemd workload startup, runtime access under deployed identities, and end-to-end remediation remain unverified. Keep the remediation timer disabled on the acceptance installation.

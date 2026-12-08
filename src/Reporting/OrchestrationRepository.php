@@ -128,7 +128,7 @@ final class OrchestrationRepository
             || (new OrchestrationReleaseInspection())->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
         return DB::transaction(function () use ($lock, $host, $id, $revision): bool {
             $query = DB::table(self::TABLE)->where('id', $id)->where('revision', $revision)
-                ->where('state', 'review_required')->where('active_slot', 1)
+                ->whereIn('state', ['release_pending', 'review_required'])->where('active_slot', 1)
                 ->where('owns_maintenance', true)->where('host_release_intent', true);
             $row = (clone $query)->lockForUpdate()->first();
             if (!$row) return false;
@@ -148,6 +148,41 @@ final class OrchestrationRepository
             if ((new OrchestrationReleaseInspection())->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
             return $query->update(['state'=>'refused','active_slot'=>null,'owns_maintenance'=>false,
                 'revision'=>$revision+1,'updated_at'=>Carbon::now()]) === 1;
+        });
+    }
+
+    public function reconcileCompletedRelease(DeploymentLock $lock, ConfirmableHostQuiescence $host, string $id, int $revision): bool
+    {
+        $inspection = new OrchestrationReleaseInspection();
+        if (!OrchestrationServiceIdentity::allowed()
+            || $inspection->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
+
+        return DB::transaction(function () use ($lock, $host, $id, $revision, $inspection): bool {
+            $query = DB::table(self::TABLE)->where('id', $id)->where('revision', $revision)
+                ->whereIn('state', ['release_pending', 'review_required'])->where('active_slot', 1)
+                ->where('owns_maintenance', true)->whereNotNull('maintenance_digest')->where('host_release_intent', true);
+            $row = (clone $query)->lockForUpdate()->first();
+            if (!$row) return false;
+
+            $history = DB::table('security_auditor_remediations')->where('id', $row->remediation_id)
+                ->where('user_id', $row->user_id)->where('scanner', 'composer-orchestrated')
+                ->where('status', 'completed')->whereNull('source_backup_id')
+                ->whereColumn('backup_id', 'id')->lockForUpdate()->first();
+            if (!$history || !is_string($history->verification)) return false;
+            $evidence = json_decode($history->verification, true, 512, JSON_THROW_ON_ERROR);
+            $fingerprint = $evidence['release_fingerprint'] ?? null;
+            $vendorDigest = $evidence['release_vendor_digest'] ?? null;
+            if (($evidence['baseline']['status'] ?? null) !== 'passed' || ($evidence['after']['status'] ?? null) !== 'passed'
+                || !is_string($fingerprint) || !is_string($vendorDigest)) return false;
+
+            (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
+            if (!hash_equals($vendorDigest, (new DependencySnapshot())->liveDigest(base_path('vendor')))
+                || !hash_equals($fingerprint, \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint())
+                || !(new OrchestrationQueueSettlement())->settled($row->remediation_id, $row->user_id)
+                || $inspection->inspect($lock, $host, $id) !== 'release_evidence_present') return false;
+
+            return $query->update(['state'=>'completed', 'active_slot'=>null, 'owns_maintenance'=>false,
+                'revision'=>$revision+1, 'updated_at'=>Carbon::now()]) === 1;
         });
     }
 

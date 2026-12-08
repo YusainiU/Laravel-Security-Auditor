@@ -112,10 +112,20 @@ final class RemediateComposer implements ShouldQueue
             $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
             if (!is_string($binary) || !is_executable($binary)) throw new \RuntimeException('Composer unavailable');
             $args = [$binary, '--no-plugins', '--no-scripts'];
-            $run = function (array $command, int $timeout = 240) use ($composerEnvironment): void {
-                $p = new Process($command, base_path(), $composerEnvironment, null, $timeout);
+            $run = function (array $command, ?int $creationMask = null) use ($composerEnvironment): void {
+                $p = new Process($command, base_path(), $composerEnvironment, null, 240);
                 $p->disableOutput();
-                $p->mustRun();
+                if ($creationMask === null) {
+                    $p->mustRun();
+                    return;
+                }
+                $previousMask = umask($creationMask);
+                try {
+                    $p->start();
+                } finally {
+                    umask($previousMask);
+                }
+                if ($p->wait() !== 0) throw new \RuntimeException('Composer mutation failed.');
             };
             $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
             if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
@@ -141,6 +151,16 @@ final class RemediateComposer implements ShouldQueue
                 return;
             }
             if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
+            $creationMask = null;
+            if ($guard !== null) {
+                $guard->assertRuntimeDependencyAccess($this->id, $this->userId);
+                $vendorMode = fileperms(base_path('vendor'));
+                if ($vendorMode === false) throw new \RuntimeException('Vendor permissions unavailable.');
+                // Match existing vendor read/traverse scope and deny new group/other writes.
+                $creationMask = 0077;
+                if (($vendorMode & 0050) === 0050) $creationMask &= ~0050;
+                if (($vendorMode & 0005) === 0005) $creationMask &= ~0005;
+            }
             $backup = storage_path('app/security-auditor/backups/'.$this->id);
             if (!mkdir($backup, 0700, true)) throw new \RuntimeException('Backup directory unavailable');
             foreach (['composer.json','composer.lock'] as $file) {
@@ -187,7 +207,7 @@ final class RemediateComposer implements ShouldQueue
             $run([...$update, '--no-install']);
             \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::assertMatches($this->resolutionPlan, $before, RemediationSnapshot::versions(base_path('composer.lock')));
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
-            $run([...$args, 'install', '--no-interaction']);
+            $run([...$args, 'install', '--no-interaction'], $creationMask);
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
             ComposerInstallMode::assertPreserved(base_path(),$devMode);
             $status('Verifying updated dependencies');
@@ -201,6 +221,14 @@ final class RemediateComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            $guard?->assertRuntimeDependencyAccess($this->id, $this->userId);
+            if ($guard !== null) {
+                Remediation::record($this->id, ['verification'=>[
+                    'baseline'=>$baseline, 'after'=>$test,
+                    'release_fingerprint'=>self::fingerprint(),
+                    'release_vendor_digest'=>(new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->liveDigest(base_path('vendor')),
+                ]]);
+            }
             $changed = false;
             $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
             if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
@@ -234,6 +262,7 @@ final class RemediateComposer implements ShouldQueue
                 $run([...$args, 'check-platform-reqs']);
                 $recovered = $verification->run();
                 if (!$verification::acceptable($recovered)) throw new \RuntimeException('Restored application verification failed');
+                $guard?->assertRuntimeDependencyAccess($this->id, $this->userId);
                 $restore->restore(base_path(), $workspace, $backup, $marker, true);
                 $record = Remediation::query()->findOrFail($this->id);
                 $history = $record->verification ?? [];

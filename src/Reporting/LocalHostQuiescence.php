@@ -23,6 +23,11 @@ final class LocalHostQuiescence implements ConfirmableHostQuiescence
         if ($this->state('acquire',$operationId)!=='held') throw new \RuntimeException('Host exclusion uncertain.');
     }
     public function held(string $operationId): bool { return $this->state('inspect',$operationId)==='held'; }
+    public function dependenciesReadable(string $operationId): bool
+    {
+        return $this->state('verify_dependencies', $operationId) === 'verified';
+    }
+
     public function released(string $operationId): bool { return $this->state('inspect',$operationId)==='released'; }
     public function release(string $operationId): void
     {

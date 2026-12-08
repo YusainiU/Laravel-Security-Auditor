@@ -3,8 +3,13 @@
 The admission provider must enforce a durable boot-safe barrier, enumerate
 all competing workloads and independently authorize release.
 """
+import grp
+import os
+import pwd
 import re
 import subprocess
+import time
+from pathlib import Path
 from topology import validate
 
 UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
@@ -17,7 +22,7 @@ class Systemd:
         ).stdout.strip()
 
     def properties(self,unit):
-        raw=self.call("show","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState,NeedDaemonReload,KillMode,Delegate,User,FragmentPath,ExecStart,ExecCondition,TriggeredBy,Triggers","--",unit)
+        raw=self.call("show","--all","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState,NeedDaemonReload,KillMode,Delegate,User,FragmentPath,ExecStart,ExecCondition,TriggeredBy,Triggers,WorkingDirectory,Group,SupplementaryGroups,DynamicUser","--",unit)
         return dict(line.split("=",1) for line in raw.splitlines())
 
     def stopped(self,unit):
@@ -64,6 +69,48 @@ class Backend:
 
     def held(self,op):
         return self.topology_valid() and self.lease.held() is True and self.admission.closed(op,self.units) is True and all(self.systemd.stopped(u) for u in self.units)
+
+    def dependencies_readable(self, peer_pid):
+        if type(peer_pid) is not int or peer_pid <= 1:
+            return False
+        app = self.systemd.properties("security-auditor-remediation.service").get("WorkingDirectory")
+        if not app or not os.path.isabs(app) or app == "/" or os.path.normpath(app) != app:
+            return False
+        if os.readlink(f"/proc/{peer_pid}/cwd") != app:
+            return False
+
+        def group_id(group):
+            return int(group) if group.isdecimal() else grp.getgrnam(group).gr_gid
+
+        identities = set()
+        for unit in self.units:
+            props = self.systemd.properties(unit)
+            if props["DynamicUser"] != "no" or props["User"] != self.expected[unit]["User"]:
+                return False
+            account = pwd.getpwnam(props["User"])
+            if account.pw_uid <= 0:
+                return False
+            gid = group_id(props["Group"]) if props["Group"] else account.pw_gid
+            groups = set(os.getgrouplist(account.pw_name, gid))
+            groups.update(group_id(group) for group in props["SupplementaryGroups"].split())
+            identities.add((account.pw_uid, gid, tuple(sorted(groups))))
+
+        # The child resolves and checks paths only after dropping privileges.
+        probe = Path(__file__).with_name("dependency-access.py")
+        deadline = time.monotonic() + 15
+        for uid, gid, groups in sorted(identities):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            result = subprocess.run(
+                ["/usr/bin/python3", "-I", str(probe), app],
+                user=uid, group=gid, extra_groups=groups, timeout=remaining,
+                cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if result.returncode != 0:
+                return False
+        return bool(identities)
 
     def may_release(self,op):
         return self.held(op) and (self.restoration is not None or self.admission.authorized_release(op) is True)

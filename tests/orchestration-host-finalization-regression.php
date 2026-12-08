@@ -39,6 +39,7 @@ Schema::create('security_auditor_remediations', function ($table) {
     $table->string('scanner');
     $table->string('status');
     $table->uuid('source_backup_id')->nullable();
+    $table->uuid('backup_id')->nullable();
     $table->text('message')->nullable();
     $table->timestamp('finished_at')->nullable();
     $table->timestamp('started_at')->nullable();
@@ -129,5 +130,44 @@ foreach (['success','ownership','stale','still_down','denied','lock','host','rec
     DB::unprepared('DROP TRIGGER IF EXISTS reject_intent');
     DB::unprepared('DROP TRIGGER IF EXISTS reject_completion');
     DB::table('security_auditor_orchestrations')->delete();
+}
+foreach (['release_pending', 'review_required'] as $state) {
+    ReleaseFixture::$scenario = '';
+    ReleaseFixture::$down = false;
+    $op = (string) Str::uuid();
+    $id = (string) Str::uuid();
+    $repo->create($op, $id, '1');
+    $token = $repo->claim($op);
+    $repo->recordMaintenance($op, $token, 1, str_repeat('a', 64));
+    $revision = 2;
+    foreach (['preparing'=>'quiesced','quiesced'=>'executing','executing'=>'verifying','verifying'=>'release_pending'] as $from=>$to) {
+        $repo->transition($op, $token, $revision++, $from, $to);
+    }
+    $repo->recordHostReleaseIntent($op, $token, $revision++);
+    if ($state === 'review_required') $repo->transition($op, $token, $revision++, 'release_pending', 'review_required');
+    $verification = [
+        'baseline'=>['status'=>'passed'], 'after'=>['status'=>'passed'],
+        'release_fingerprint'=>str_repeat('a', 64), 'release_vendor_digest'=>str_repeat('b', 64),
+    ];
+    DB::table('security_auditor_remediations')->insert([
+        'id'=>$id, 'user_id'=>'1', 'scanner'=>'composer-orchestrated', 'status'=>'completed',
+        'backup_id'=>$id, 'verification'=>json_encode($verification, JSON_THROW_ON_ERROR),
+    ]);
+    $host->done = true;
+    $calls = $host->calls;
+    foreach (['unconfirmed', 'vendor_changed', 'manifest_changed', 'queue'] as $scenario) {
+        ReleaseFixture::$scenario = $scenario;
+        $check(!$repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision), 'Reconciled with '.$scenario);
+    }
+    ReleaseFixture::$scenario = '';
+    $check(!$repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision - 1), 'Stale reconciliation accepted');
+    $check($repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision), 'Confirmed completion not reconciled');
+    $check(!$repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision), 'Repeated reconciliation accepted');
+    $row = DB::table('security_auditor_orchestrations')->where('id', $op)->first();
+    $check($row->state === 'completed' && $row->active_slot === null && !$row->owns_maintenance
+        && $row->host_release_intent && (int) $row->revision === $revision + 1, 'Completion did not preserve release evidence');
+    $check($host->calls === $calls, 'Reconciliation attempted to release the host');
+    DB::table('security_auditor_orchestrations')->delete();
+    DB::table('security_auditor_remediations')->delete();
 }
 echo "PASS: ".$count." host finalization and inspection assertions\n";

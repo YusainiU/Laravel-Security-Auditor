@@ -14,7 +14,7 @@ final class HostQuiescenceProtocol
     public static function validRequest(string $action, mixed $id): bool
     {
         return $action === 'capability' ? $id === null
-            : in_array($action,['acquire','inspect','release'],true) && self::validOperationId($id);
+            : in_array($action,['acquire','inspect','release','verify_dependencies'],true) && self::validOperationId($id);
     }
 
     public static function response(string $action, mixed $id, mixed $payload): ?string
@@ -27,6 +27,7 @@ final class HostQuiescenceProtocol
             'capability'=>['supported','unsupported'],
             'acquire'=>['held','uncertain'],
             'inspect'=>['held','released','uncertain'],
+            'verify_dependencies'=>['verified','uncertain'],
             'release'=>['released','uncertain'],
         };
         return in_array($state,$allowed,true) ? $state : null;

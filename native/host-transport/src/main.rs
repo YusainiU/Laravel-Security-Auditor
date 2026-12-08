@@ -14,7 +14,7 @@ fn valid_request(input: &[u8]) -> bool {
     let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
     if nonce.len()!=64 || !nonce.bytes().all(hex) { return false; }
     if action=="capability" { return id=="null"; }
-    if !matches!(action,"acquire"|"inspect"|"release") { return false; }
+    if !matches!(action,"acquire"|"inspect"|"release"|"verify_dependencies") { return false; }
     let Some(id) = id.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else { return false; };
     id.len()==36 && id.bytes().enumerate().all(|(i,b)| if matches!(i,8|13|18|23) { b==b'-' } else { hex(b) })
 }
@@ -56,6 +56,9 @@ mod tests {
         }
         let acquire=good.replace("capability","acquire").replace("null","\"12345678-abcd-4321-9876-123456789abc\"");
         assert!(valid_request(acquire.as_bytes()));
+        let verify = acquire.replace("acquire", "verify_dependencies");
+        assert!(valid_request(verify.as_bytes()));
+        assert!(!valid_request(good.replace("capability", "verify_dependencies").as_bytes()));
         assert!(!valid_request(acquire.replace("abcd","ABCD").as_bytes()));
     }
 }

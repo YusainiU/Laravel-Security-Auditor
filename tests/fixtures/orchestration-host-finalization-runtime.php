@@ -22,6 +22,7 @@ namespace {
         };
     }
     function config($key,$default=null) {
+        if ($key === 'security-auditor.orchestration.service_uid') return 1000;
         return $key === 'app.maintenance.driver' ? 'file' : !($key === 'security-auditor.verification.enabled' && ReleaseFixture::$scenario === 'disabled');
     }
     function auth() { return new class {
@@ -45,6 +46,9 @@ namespace Simplydigital\SecurityAuditor\Reporting {
         public function __construct(...$args) {}
         public function assertClear() { if (\ReleaseFixture::$scenario === 'recovery') throw new \RuntimeException('Injected'); }
     }
+    final class DependencySnapshot {
+        public function liveDigest(string $path): string { return str_repeat(\ReleaseFixture::$scenario === 'vendor_changed' ? 'c' : 'b', 64); }
+    }
     final class OrchestrationQueueSettlement {
         public function settled(...$args) { return \ReleaseFixture::$scenario !== 'queue'; }
     }
@@ -52,5 +56,11 @@ namespace Simplydigital\SecurityAuditor\Reporting {
 namespace Simplydigital\SecurityAuditor\Authorization {
     final class RemediationAuthorization {
         public function allows($user) { return \ReleaseFixture::$scenario !== 'denied'; }
+    }
+}
+
+namespace Simplydigital\SecurityAuditor\Jobs {
+    final class RemediateComposer {
+        public static function fingerprint(): string { return str_repeat(\ReleaseFixture::$scenario === 'manifest_changed' ? 'd' : 'a', 64); }
     }
 }
