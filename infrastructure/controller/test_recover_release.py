@@ -1,0 +1,65 @@
+import importlib.util
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, MagicMock
+from systemd_backend import Backend
+
+spec = importlib.util.spec_from_file_location("recover_release", Path(__file__).with_name("recover-release.py"))
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+OP = "12345678-1234-1234-1234-123456789abc"
+
+
+class RecoverReleaseTest(unittest.TestCase):
+    def fixture(self):
+        journal = Mock()
+        journal.read.return_value = {"operation_id": OP, "state": "releasing"}
+        backend = Mock(spec=Backend)
+        backend.units = ("web.service", "queue.service")
+        backend.topology_valid.return_value = True
+        backend.released.return_value = True
+        backend.systemd = Mock()
+        backend.lease = Mock()
+        a = backend.admission = Mock()
+        a.state.read.return_value = {"state": "restoring", "operation_id": OP}
+        previous = {"web.service": "active", "queue.service": "inactive"}
+        a.read.side_effect = [{"previous": previous}, {"operation_id": OP, "previous": previous}]
+        a.directory = MagicMock()
+        result = a.directory.__truediv__.return_value
+        result.exists.return_value = False
+        result.is_symlink.return_value = False
+        return journal, backend
+
+    def test_confirmed_release(self):
+        journal, backend = self.fixture()
+        module.recover(journal, backend, OP)
+        backend.admission.startup.start.assert_called_once_with(OP, ("web.service",))
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_wrong_journal_refused(self):
+        journal, backend = self.fixture()
+        journal.read.return_value = None
+        with self.assertRaises(RuntimeError):
+            module.recover(journal, backend, OP)
+        backend.systemd.call.assert_not_called()
+        journal.write.assert_not_called()
+
+    def test_lock_contention_refused(self):
+        journal, backend = self.fixture()
+        backend.lease.acquire.return_value = False
+        with self.assertRaises(RuntimeError):
+            module.recover(journal, backend, OP)
+        backend.admission.startup.start.assert_not_called()
+        journal.write.assert_not_called()
+
+    def test_failed_start_retains_journal(self):
+        journal, backend = self.fixture()
+        backend.admission.startup.start.return_value = False
+        with self.assertRaises(RuntimeError):
+            module.recover(journal, backend, OP)
+        journal.write.assert_not_called()
+        backend.systemd.call.assert_called_with("stop", "--", *backend.units)
+
+
+if __name__ == "__main__":
+    unittest.main()
