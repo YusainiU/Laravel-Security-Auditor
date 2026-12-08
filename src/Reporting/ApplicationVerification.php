@@ -47,6 +47,7 @@ final class ApplicationVerification
             'DB_URL'=>false,'DATABASE_URL'=>false,'CACHE_STORE'=>'array',
             'SESSION_DRIVER'=>'array','QUEUE_CONNECTION'=>'sync','MAIL_MAILER'=>'array',
             'APP_CONFIG_CACHE'=>$directory.'/config.php',
+            'VIEW_COMPILED_PATH'=>$directory.'/views',
             // Process-local maintenance state; never remove the live maintenance file.
             'APP_MAINTENANCE_DRIVER'=>'cache','APP_MAINTENANCE_STORE'=>'array',
             'SECURITY_AUDITOR_WEB_ENABLED'=>'false','SECURITY_AUDITOR_REMEDIATION_ENABLED'=>'false',
@@ -79,6 +80,7 @@ final class ApplicationVerification
         try {
             $db = $dir.'/test.sqlite';
             if (!touch($db) || !chmod($db,0600)) throw new \RuntimeException('Test database unavailable');
+            if (!mkdir($dir.'/views',0700) || !chmod($dir.'/views',0700)) throw new \RuntimeException('Private view directory unavailable');
             $env = self::testEnvironment($dir);
             $process = new Process([PHP_BINARY,base_path('vendor/bin/'.$runner),'--stop-on-failure'],base_path(),$env,null,(int)config('security-auditor.verification.timeout',120));
             $process->disableOutput();
@@ -93,6 +95,13 @@ final class ApplicationVerification
         } finally {
             foreach (['test.sqlite','test.sqlite-wal','test.sqlite-shm','test.sqlite-journal','config.php'] as $name) {
                 if (is_file($dir.'/'.$name)) unlink($dir.'/'.$name);
+            }
+            // Only remove direct generated files; never follow symlinks or recurse.
+            if (is_dir($dir.'/views') && !is_link($dir.'/views')) {
+                foreach (new \FilesystemIterator($dir.'/views') as $entry) {
+                    if ($entry->isFile() || $entry->isLink()) @unlink($entry->getPathname());
+                }
+                @rmdir($dir.'/views');
             }
             @rmdir($dir);
         }
