@@ -30,6 +30,7 @@ $slotMigration->up();
 $approvalMigration = require __DIR__.'/../database/migrations/2026_12_07_000003_add_orchestration_approval.php';
 $approvalMigration->up();
 (require __DIR__.'/../database/migrations/2026_12_07_000004_add_host_release_intent.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_08_000001_create_history_acknowledgements.php')->up();
 
 (require __DIR__.'/../database/migrations/2026_12_07_000005_create_service_observations.php')->up();
 
