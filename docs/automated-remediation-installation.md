@@ -1,6 +1,6 @@
 # Automated remediation installation
 
-Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Real host validation is deferred to deployment testing; this procedure is not a claim of host compatibility.
+Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Installation and submission were exercised on WSL; full isolated mutation and restoration remain unverified.
 
 ## One-time administrator setup
 
@@ -71,7 +71,7 @@ sudo systemctl start security-auditor-controller.service
 sudo -u remediation-user /usr/bin/php /var/www/test-app/artisan security:remediate --check
 ```
 
-Only after successful preflight and review of the dedicated host configuration:
+For rc.2 acceptance, keep the timer disabled. Only on a separately validated dedicated host, after successful preflight, verified backups and review of the complete exclusion contract, consider activation:
 
 ```bash
 sudo systemctl enable security-auditor-controller.service
@@ -86,3 +86,12 @@ The dashboard should report recently verified readiness after the service runs s
 Inspect systemctl status and journalctl for security-auditor-controller.service and security-auditor-remediation.service. An unresolved operation requires independent recovery review. Do not delete the journal, admission state, lock, or maintenance markers to force a restart. Disable the timer to prevent future requests; this does not cancel an active operation. Manual remediation is not a fallback for unresolved orchestration.
 
 The installer does not configure arbitrary web servers, create accounts, change application ownership, or certify the host topology. These remain administrator responsibilities.
+
+## Release candidate troubleshooting
+
+- Use the actual service PATH, including a trusted Node/npm installation if required. Do not rely on an interactive shell's NVM environment.
+- Initialize Composer repository access and check GitHub quota separately under each execution identity using security:composer-repository --initialize, security:composer-doctor and security:github-quota. Provision only necessary read credentials in each private Composer home; never copy broad personal tokens or expose auth.json contents.
+- A successful no-request coordinator run publishes readiness for 90 seconds; --check alone does not publish it. Preview approvals expire after five minutes. With the timer disabled, inspect requests before starting the service; never start it merely to refresh readiness when a request exists.
+- Run package migrations on upgrade. The rc.2 scanner migration widens the history column to 64 characters. A history_registration warning can indicate a failed history insert; inspect schema and history before retrying. Fixed stage logs intentionally omit exception details.
+- Run security:backup-check, security:backup-create and security:backup-verify <id> under the remediation identity. A manually copied migration may inherit a restrictive ACL mask; verify read access to that file without recursively relaxing permissions. A dependency snapshot is not a complete application or database backup.
+- The WSL acceptance installation verified submission and a 112 MB dependency backup, not full host isolation or actual mutation. Keep the timer disabled on that installation. Shared Apache/PHP-FPM processes and unmanaged entry points require independent review. Do not execute pending requests on an unvalidated host.
