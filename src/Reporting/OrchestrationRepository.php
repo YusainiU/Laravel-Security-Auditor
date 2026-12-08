@@ -135,7 +135,7 @@ final class OrchestrationRepository
                 ->lockForUpdate()->first();
             if (!$history) return false;
             $approval = ApprovedOrchestrationPayload::decode($row->approved_payload);
-            if (!hash_equals($approval->fingerprint, \\Simplydigital\\SecurityAuditor\\Jobs\\RemediateComposer::fingerprint())) return false;
+            if (!hash_equals($approval->fingerprint, \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint())) return false;
             (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
             $backup = storage_path('app/security-auditor/backups/'.$row->remediation_id);
             if (file_exists($backup) || is_link($backup)) return false;
