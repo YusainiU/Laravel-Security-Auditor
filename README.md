@@ -1299,3 +1299,12 @@ Operator reported consolidated runner revision bf86a1d completed with exit 0: se
 ### INT16 final integration acceptance — 2026-12-06
 
 Operator supplied successful evidence collector transcript (collector correction 8a256c1): exit 0, seven standalone regression suites, 60 integration assertions, runner self-test, verified existing backup, fresh worker acknowledgement and nine worker permission checks, final doctor without warnings or failures, unchanged Composer manifests, empty jobs/failed_jobs/remediation tables and 11 evidence checksums OK. Evidence directory: INT16-Evidence-20261206-091141 (operator-local; not committed). J-01 through J-14 integration checklist completed. Livewire tests exercise component update lifecycle, not external browser penetration testing. Evidence transcript reviewed; individual evidence files and installed reference not independently inspected in this review. Acceptance is limited to disposable local maintenance-mode SQLite integration host with remediation disabled. Production remediation remains unsupported; no merge or release authorization implied.
+
+## Automated remediation (v0.4.0 candidate)
+
+Opt-in dashboard-driven remediation is available for dedicated nonproduction Linux systemd hosts after administrator provisioning and host validation. Routine approved requests are processed by the dedicated service timer rather than a manually started queue worker. Production mutation remains unsupported.
+
+- [Installation and activation](docs/automated-remediation-installation.md)
+- [Release candidate notes and validation limitations](docs/RELEASE-v0.4.0.md)
+
+Keep orchestration disabled until the host configuration has been validated. Selected component regression tests passed; actual deployed-host remediation has not yet been verified.
