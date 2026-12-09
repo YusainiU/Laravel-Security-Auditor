@@ -7,16 +7,19 @@ The package declares PHP ^8.3, Illuminate console/support ^12.0 or ^13.0 and Sym
 | 12.75.0 | 8.3.37 | Core integration passed |
 | 12.75.0 | 8.4.28 | Core integration passed |
 | 13.45.0 | 8.4.28 | Core integration passed |
-| 12 or 13 | 8.5 | Formal testing deferred |
+| 13.46.0 | 8.5.13 | Disposable app smoke test passed with Livewire 4.4.12 |
+| 12 | 8.5 | Framework integration unverified |
 | 13 | 8.3 | Not verified; subject to framework constraints |
 
 Composer 2.11.3 and Livewire 4.4.11 were used in operator-reported tests. Livewire is optional for CLI use. Tests used disposable local SQLite hosts; they do not establish production mutation safety or external browser penetration testing. PHP 8.3 supplementary sanitized child/worker executable checks remain uncollected. Latest worker changes passed targeted source regressions, not full matrix reruns. See INT17-RELEASE-READINESS.md and INT18-SECURITY-REVIEW.md.
 
 Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP versions may differ. Never bypass platform requirements. PHP 8.5 installation may resolve successfully but is not certified.
 
-The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes. Full Laravel and Livewire integration on PHP 8.5 remains deferred.
+The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes.
 
 At `e4f2628`, nine additional package regressions passed on PHP 8.5.13 with Illuminate Database 13.45.0 and in-memory SQLite. They covered recovery transactions and final review, history acknowledgement, host finalization, release ownership, readiness, refusal, concurrency, and database-backed dashboard status isolation. The tests loaded matching SQLite and mbstring extensions from a temporary directory.
+
+At `7450384`, a fresh disposable Laravel 13.46.0 app with Livewire 4.4.12 on PHP 8.5.13 passed Composer platform checks, package discovery, and all 14 fresh SQLite migrations. The HTTP kernel returned 401 to guests and 403 to users denied by the gates on all three Auditor routes. An authorized dashboard request returned 200 and rendered the Livewire component. Job and remediation row counts were unchanged. This check covered install and dashboard rendering. Scheduled remediation and Livewire action handling on PHP 8.5 remain unverified.
 
 
 ## Recovery candidate acceptance on 8 December 2026
