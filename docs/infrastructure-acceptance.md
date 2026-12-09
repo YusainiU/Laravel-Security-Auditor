@@ -91,3 +91,9 @@ The installed rc.4 timer was started temporarily for a scheduled dispatch rehear
 ## Published rc.4 timer-triggered remediation
 
 The retained disposable Legal Desk instance approved one synthetic update from 1.0.1 to 1.0.2 under remediation ID `d230297c-b066-42f9-914e-fa2daf7f94cd`. The timer dispatched exactly one coordinator run, then stopped while the run finished. The coordinator reported `completed` and exited 0. The guarded workload account could read the installed dependencies at 1.0.2, both workloads returned active, HTTP health returned 200, and the application lifecycle check reported settled evidence. The timer stayed disabled and was verified inactive afterward.
+
+## Recovery portability follow-up
+
+On PHP 8.4.28, development commit `461a540` passed the live recovery smoke test both directly and through a freshly installed temporary external launcher, plus all 258 interrupted-recovery checks. The restricted environment had no assignable supplementary group. Both live recovery runs verified the restored baseline groups and modes. The earlier WSL acceptance exercised supplementary-group restoration.
+
+Read-only checks on the retained rc.4 fixture confirmed that the web service, queue service and infrastructure controller were active, HTTP health returned 200, and the timer was disabled and inactive. The operator ran the application lifecycle check as the remediation account and reported settled evidence with exit 0.

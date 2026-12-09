@@ -15,6 +15,8 @@ The release-check revision `ef7d804` passed 83 Python controller tests, 24 PHP r
 
 Disposable Legal Desk Assistance rehearsals exercised the installer, dashboard-approved and manual Composer updates, dependency readability under workload identities, exact-revision reconciliation after an Ubuntu WSL restart, and archival retirement. A separate WSL fixture verified release at the eight-workload inventory limit. The final Legal Desk fixture was retired and its app, SQLite database and dependencies were removed after evidence was archived. See the [acceptance record](infrastructure-acceptance.md).
 
+The retained rc.4 fixture subsequently passed manual and timer-triggered remediation and a read-only lifecycle follow-up. The recovery development branch passed restricted-environment recovery tests on PHP 8.4.28. See the [rc.4 acceptance and portability evidence](infrastructure-acceptance.md#recovery-portability-follow-up) and the [framework compatibility matrix](compatibility.md).
+
 ## Deployment
 
 See [Automated remediation installation](automated-remediation-installation.md). Automation is opt-in. Production mutation remains unsupported. Keep automation disabled on unvalidated hosts. Initial administrator provisioning is required. Do not bypass unresolved recovery state.
