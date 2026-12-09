@@ -67,6 +67,7 @@ final class RemediateComposer implements ShouldQueue
         if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
         $backup = null;
         $changed = false;
+        $runtimePermissions = [];
         $deployment = $guard === null ? new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock() : null;
         try {
             try {
@@ -201,6 +202,10 @@ final class RemediateComposer implements ShouldQueue
                 $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
                 return;
             }
+            if ($guard !== null) {
+                $runtimePermissions = (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())
+                    ->captureRuntimePermissions(base_path(), $backup);
+            }
             $guard?->assertReady($this->id, $this->userId);
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
@@ -257,7 +262,7 @@ final class RemediateComposer implements ShouldQueue
                 $marker = $recoveryState->read($this->id);
                 if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
                 $restore = new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore();
-                $restore->restore(base_path(), $workspace, $backup, $marker);
+                $restore->restore(base_path(), $workspace, $backup, $marker, runtimePermissions: $runtimePermissions);
                 ComposerInstallMode::assertPreserved(base_path(), $devMode);
                 $run([...$args, 'check-platform-reqs']);
                 $recovered = $verification->run();

@@ -73,3 +73,9 @@ The development branch is ready for non-production release review. Before enabli
 A fresh disposable Legal Desk instance used candidate `070a668` and a new SQLite database. The dedicated remediation identity passed the offline application lifecycle check. The first manual coordinator run advanced the synthetic dependency from 1.0.0 to 1.0.1 and restored both guarded workloads with HTTP 200.
 
 The second run interrupted restoration. The operator verified that operation `b9334525-10df-4d10-a9d9-1750a44d87aa` retained its admission barrier and application revision 8 across an Ubuntu WSL restart. The offline helper confirmed release, exact-revision application reconciliation succeeded, both workloads became active, and HTTP health returned 200. The timer stayed disabled and inactive.
+
+## Published rc.3 recovery permission finding
+
+A fresh Legal Desk fixture using the published tag reached guarded remediation. Its synthetic update archive was unreadable to the remediation account. Recovery restored and independently verified the baseline manifests and dependency tree, but the guarded runtime probe returned exit 2. The restored manifests and dependency roots were private to the remediation identity, and restored files had lost the workload group. The failed operation retained its admission barrier, maintenance ownership and pending recovery evidence. The timer stayed disabled.
+
+The development fix captures baseline dependency modes and groups before mutation and applies them to the staged replacement inside the private recovery workspace. Local recovery checks pass, including supplementary group ownership and setgid preservation. A fresh guarded failure-and-recovery test remains pending.

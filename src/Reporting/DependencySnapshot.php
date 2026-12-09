@@ -149,8 +149,28 @@ final class DependencySnapshot
         if ($actual !== $expected) throw new \RuntimeException('Snapshot verification failed');
     }
 
+    public function captureRuntimePermissions(string $app, string $backup): array
+    {
+        $inventory = json_decode(file_get_contents($backup.'/vendor-inventory.json'), true, 512, JSON_THROW_ON_ERROR);
+        $paths = ['composer.json', 'composer.lock', 'vendor', ...array_keys($inventory['linked'] ?? [])];
+        $trees = ['vendor' => $inventory['entries'], ...($inventory['linked'] ?? [])];
+        foreach ($trees as $root => $entries) {
+            foreach ($entries as $name => $entry) {
+                if ($entry['type'] !== 'link') $paths[] = $root.'/'.$name;
+            }
+        }
+        $permissions = [];
+        foreach ($paths as $name) {
+            $path = $app.'/'.$name;
+            $stat = WorkerPermissions::safePath($path) ? stat($path) : false;
+            if (!$stat) throw new \RuntimeException('Runtime dependency permissions unavailable');
+            $permissions[$name] = [$stat['gid'], $stat['mode'] & (is_dir($path) ? 02777 : 0777)];
+        }
+        return $permissions;
+    }
+
     // Build an isolated application-shaped tree; never replace live files.
-    public function stage(string $backup,string $destination): void
+    public function stage(string $backup,string $destination,array $runtimePermissions=[]): void
     {
         $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
         if (!$uid || !WorkerPermissions::privateDirectory($backup,$uid)
@@ -230,6 +250,15 @@ final class DependencySnapshot
         clearstatcache(true);
         if ($this->inventory($destination.'/vendor',true)!==$entries) throw new \RuntimeException('Staged vendor verification failed');
         foreach ($linked as $target=>$tree) if ($this->inventory($destination.'/'.$target)!==$tree) throw new \RuntimeException('Staged linked verification failed');
+        foreach ($runtimePermissions as $name => [$group, $mode]) {
+            if (!$safeRelative($name)) throw new \RuntimeException('Unsafe runtime permission path');
+            $path = $destination.'/'.$name;
+            if (!WorkerPermissions::safePath($path)
+                || (filegroup($path) !== $group && !chgrp($path, $group))
+                || !chmod($path, $mode)) {
+                throw new \RuntimeException('Runtime dependency permissions could not be restored');
+            }
+        }
         $this->verify($backup);
     }
 }

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-use Simplydigital\SecurityAuditor\Reporting\{LiveRecoveryState,DependencySnapshot,DeploymentLock};
-foreach (['WorkerPermissions','DeploymentLock','ComposerPathLinks','BackupInventory','DependencySnapshot','LiveRecoveryState'] as $class) require __DIR__.'/../src/Reporting/'.$class.'.php';
+use Simplydigital\SecurityAuditor\Reporting\{LiveRecoveryState,DependencySnapshot,DeploymentLock,LiveDependencyRestore};
+foreach (['WorkerPermissions','DeploymentLock','ComposerPathLinks','BackupInventory','DependencySnapshot','RecoveryIdentity','RecoveryComponents','LinkedRecoveryInventory','LiveDependencyRestore','LiveRecoveryState'] as $class) require __DIR__.'/../src/Reporting/'.$class.'.php';
 if (!function_exists('posix_geteuid') || !posix_geteuid()) exit(1);
 umask(0077);
 $root=realpath(sys_get_temp_dir()).'/security-auditor-live-test-'.bin2hex(random_bytes(16));
@@ -78,6 +78,30 @@ try {
     check($code===0,'Completed restore can be rechecked');
     [$code]=$run('finalize');
     check($code===0 && !file_exists($workspace.'/pending.json'),'Verified finalization clears marker');
+    chmod($app.'/composer.json',0640);
+    chmod($app.'/composer.lock',0640);
+    $otherGroups=array_values(array_diff(posix_getgroups(),[posix_getegid()]));
+    if ($otherGroups) {
+        foreach (['composer.json','composer.lock','vendor','vendor/test.php'] as $name) {
+            check(chgrp($app.'/'.$name,$otherGroups[0]),'Baseline group set for '.$name);
+        }
+    }
+    chmod($app.'/vendor',02750);
+    $snapshot=new DependencySnapshot();
+    $permissions=$snapshot->captureRuntimePermissions($app,$backup);
+    $state->begin('runtime-restore','test-backup');
+    file_put_contents($app.'/vendor/test.php','unusable');
+    chmod($app.'/composer.lock',0600);
+    $marker=$state->read('runtime-restore');
+    $restore=new LiveDependencyRestore();
+    $restore->restore($app,$workspace,$backup,$marker,runtimePermissions:$permissions);
+    clearstatcache();
+    foreach ($permissions as $name=>[$group,$mode]) {
+        check((fileperms($app.'/'.$name)&02777)===$mode && filegroup($app.'/'.$name)===$group,
+            'Restored runtime permissions for '.$name);
+    }
+    $restore->restore($app,$workspace,$backup,$marker,true);
+    $state->complete('runtime-restore');
     $state->begin('test-job-2','test-backup');
     file_put_contents($backup.'/vendor/test.php','corrupt');
     [$code]=$run('stage');

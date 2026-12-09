@@ -4,7 +4,7 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 /** Caller holds deployment lock; operator must quiesce all application processes. */
 final class LiveDependencyRestore
 {
-    public function restore(string $app,string $workspace,string $backup,array $marker,bool $verifyOnly=false): array
+    public function restore(string $app,string $workspace,string $backup,array $marker,bool $verifyOnly=false,array $runtimePermissions=[]): array
     {
         $uid=posix_geteuid();
         if (!$uid || !WorkerPermissions::privateDirectory($workspace,$uid)
@@ -33,7 +33,7 @@ final class LiveDependencyRestore
         if (!file_exists($dir) && !is_link($dir)) {
             if ($verifyOnly) throw new \RuntimeException('No restoration transaction');
             if (!mkdir($dir,0700) || !mkdir($dir.'/original',0700)) throw new \RuntimeException('Cannot create transaction');
-            $snapshot->stage($backup,$stage);
+            $snapshot->stage($backup,$stage,$runtimePermissions);
             LinkedRecoveryInventory::validate($app,$stage,$inventory);
             $identities=[];
             foreach ($names as $name) {
