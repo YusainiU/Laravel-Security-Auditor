@@ -67,3 +67,9 @@ The package suite checks approval replay, duplicate claims, stale revisions, and
 At `ef7d804`, 83 Python controller tests, 24 PHP regression scripts and 12 Rust transport tests passed. The PHP rerun covered orchestration, administrative acknowledgement, host quiescence and native transport. It used the candidate source in an isolated checkout with dependencies from the local package checkout. The Rust suite used the locked dependencies offline under normal WSL Unix-socket permissions. All 194 checked PHP files passed syntax validation, Composer metadata passed strict validation, and Gitleaks reported zero findings across 820 reachable commits.
 
 The development branch is ready for non-production release review. Before enabling automatic remediation on a target host, review its guarded service topology and timing, and verify recovery on that host. Physical-reboot recovery is still unverified.
+
+## Separate Legal Desk activation rehearsal
+
+A fresh disposable Legal Desk instance used candidate `070a668` and a new SQLite database. The dedicated remediation identity passed the offline application lifecycle check. The first manual coordinator run advanced the synthetic dependency from 1.0.0 to 1.0.1 and restored both guarded workloads with HTTP 200.
+
+The second run interrupted restoration. The operator verified that operation `b9334525-10df-4d10-a9d9-1750a44d87aa` retained its admission barrier and application revision 8 across an Ubuntu WSL restart. The offline helper confirmed release, exact-revision application reconciliation succeeded, both workloads became active, and HTTP health returned 200. The timer stayed disabled and inactive.
