@@ -11,9 +11,11 @@ The package declares PHP ^8.3, Illuminate console/support ^12.0 or ^13.0 and Sym
 | 12.76.0 | 8.5.13 | Disposable app and Livewire action smoke tests passed with Livewire 4.4.12 |
 | 13 | 8.3 | Not verified; subject to framework constraints |
 
-Composer 2.11.3 and Livewire 4.4.11 were used in operator-reported tests. Livewire is optional for CLI use. Tests used disposable local SQLite hosts; they do not establish production mutation safety or external browser penetration testing. PHP 8.3 supplementary sanitized child/worker executable checks remain uncollected. Latest worker changes passed targeted source regressions, not full matrix reruns. See INT17-RELEASE-READINESS.md and INT18-SECURITY-REVIEW.md.
+Composer 2.11.3 and Livewire 4.4.11 were used in operator-reported tests. Livewire is optional for CLI use. The disposable local SQLite tests cover the integration cases listed here. Production mutation remains unsupported. External browser penetration testing is outside this matrix. See INT17-RELEASE-READINESS.md and INT18-SECURITY-REVIEW.md for the scope of the earlier targeted worker checks.
 
 Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP versions may differ. Never bypass platform requirements.
+
+On PHP 8.3.37 with Symfony Process 7.4.24, the Composer subprocess regression verified credential isolation. A separate disposable filesystem fixture passed all nine worker executable and permission checks with automatic Composer discovery. Worker readiness and Composer environment smoke checks also passed on PHP 8.3.37.
 
 The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes.
 
@@ -24,6 +26,8 @@ At `7450384`, a fresh disposable Laravel 13.46.0 app with Livewire 4.4.12 on PHP
 A separate Laravel 12.76.0 app at `ca26e3f` passed the same install, migration, and HTTP checks with PHP 8.5.13 and Livewire 4.4.12. In both apps, the Livewire test API verified an authorized search update and HTTP 403 responses when remediation was disabled or the audit gate was revoked. Job and remediation row counts and Composer manifest hashes were preserved.
 
 One scheduled synthetic remediation passed on the retained rc.4 WSL fixture with PHP 8.5.13 for the coordinator, Composer and PHPUnit, and PHP 8.4.28 for the guarded web and queue workloads. An all-PHP-8.5 guarded topology remains unverified. See the [rehearsal record](infrastructure-acceptance.md#published-rc4-scheduled-coordinator-on-php-85).
+
+A separate disposable Laravel 13.46.0 app ran its web and queue processes on PHP 8.5.13 in transient WSL user units. The loopback health endpoint returned 200, and a synthetic database queue job recorded PHP 8.5.13. Failed-job and remediation tables stayed empty. A disposable shared lock excluded an exclusive lock until both units stopped. The user units were collected after the test. System-level controller and timer acceptance for an all-PHP-8.5 topology still requires a dedicated disposable host.
 
 
 ## Recovery candidate acceptance on 8 December 2026
