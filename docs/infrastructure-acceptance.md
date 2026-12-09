@@ -97,3 +97,11 @@ The retained disposable Legal Desk instance approved one synthetic update from 1
 On PHP 8.4.28, development commit `461a540` passed the live recovery smoke test both directly and through a freshly installed temporary external launcher, plus all 258 interrupted-recovery checks. The restricted environment had no assignable supplementary group. Both live recovery runs verified the restored baseline groups and modes. The earlier WSL acceptance exercised supplementary-group restoration.
 
 Read-only checks on the retained rc.4 fixture confirmed that the web service, queue service and infrastructure controller were active, HTTP health returned 200, and the timer was disabled and inactive. The operator ran the application lifecycle check as the remediation account and reported settled evidence with exit 0.
+
+## Published rc.4 scheduled coordinator on PHP 8.5
+
+The retained disposable Legal Desk fixture on WSL ran one approved synthetic update from 1.0.2 to 1.0.3. Temporary unit overrides selected PHP 8.5.13 for the coordinator and a single timer trigger. Composer and the isolated PHPUnit checks ran on PHP 8.5.13. The guarded web and queue workloads remained on PHP 8.4.28.
+
+On 9 December 2026, the timer started at 18:26:29 UTC, dispatched one coordinator at 18:26:34, and stopped at 18:26:59. The PHP 8.5 coordinator reported `completed` at 18:26:57 and exited 0. The timestamp watcher missed the start, so the operator verified the recorded invocation with the systemd journal and checked the exact application records before removing the overrides.
+
+Remediation `69db204d-af46-40c7-919a-c23efe3df611` completed and orchestration `53ce43e3-daa1-4af4-8670-83f6d076eaf0` settled at revision 8. The lockfile version comparison showed only the synthetic update, the installed marker reported 1.0.3, and both application verification runs passed. The original PHP 8.4 coordinator command and timer schedule were restored, the timer was disabled and inactive, and both guarded workloads and the controller were active with HTTP health 200. The application lifecycle check reported settled evidence before and after restoring the service configuration.
