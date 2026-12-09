@@ -108,6 +108,20 @@ class DeadlineTest(unittest.TestCase):
         blocked.unlink.assert_not_called()
         admission.state.transition.assert_not_called()
 
+    def test_supported_capability_is_dispatched_through_the_wire(self):
+        peer = Mock()
+        peer.getsockopt.return_value = struct.pack("3i", 42, 1000, 1000)
+        request = {"version": 1, "action": "capability", "operation_id": None, "nonce": "0"*64}
+        peer.recv.side_effect = [json.dumps(request, separators=(",", ":")).encode()+b"\n", b""]
+        controller = Mock()
+        controller.execute.return_value = "supported"
+
+        exchange(peer, 1000, controller)
+
+        controller.execute.assert_called_once_with("capability", None, 42)
+        response = json.loads(peer.sendall.call_args.args[0])
+        self.assertEqual(response, dict(request, state="supported"))
+
     def test_late_probe_is_uncertain_on_the_wire(self):
         peer = Mock()
         peer.getsockopt.return_value = struct.pack("3i", 42, 1000, 1000)
@@ -121,6 +135,7 @@ class DeadlineTest(unittest.TestCase):
 
         controller.execute.side_effect = late_probe
         exchange(peer, 1000, controller)
+        controller.execute.assert_called_once_with("verify_dependencies", OP, 42)
         response = json.loads(peer.sendall.call_args.args[0])
         self.assertEqual(response, dict(request, state="uncertain"))
         self.assertEqual(peer.settimeout.call_args.args, (1,))

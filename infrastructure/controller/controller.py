@@ -80,10 +80,10 @@ def exchange(peer,uid,controller):
     deadline=started+5
     data=bytearray()
     while True:
-        remaining=deadline-time.monotonic()
-        if remaining<=0:
+        read_remaining=deadline-time.monotonic()
+        if read_remaining<=0:
             return
-        peer.settimeout(remaining)
+        peer.settimeout(read_remaining)
         chunk=peer.recv(4097-len(data))
         if not chunk:
             break
