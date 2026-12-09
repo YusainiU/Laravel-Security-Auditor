@@ -27,7 +27,7 @@ Before activation, demonstrate:
 3. **Verify refusal and recovery.** On isolated fixtures, remove read access for one workload identity and confirm that the operation refuses success and retains recovery evidence. Test interruption before release confirmation and after restoration evidence is written. Verify that recovery requires the matching operation and revision and that repeated reconciliation leaves history intact. Confirm a subsequent independent request can complete without removing prior evidence.
 4. **Review the evidence.** Record the candidate revision, observed runtime identities, host and application states, dependency hashes, queue counts and exit codes. Leave the timer disabled until activation is separately approved.
 
-The local suite exercised 59 Python controller tests and 12 Rust transport tests on this candidate. The workload identity tests verify the credentials passed to the probe with test doubles. The deployed UID, GID and group access checks occur in step 2.
+The local suite exercised 74 Python controller tests and 12 Rust transport tests on this candidate. The workload identity tests verify the credentials passed to the probe with test doubles. The deployed UID, GID and group access checks occur in step 2.
 
 ## Recovery
 
@@ -51,3 +51,10 @@ A disposable Legal Desk Assistance instance used the package and transport from 
 ## Current blockers
 
 The configured dedicated provider implements guarded startup, durable admission finalization, and recovery of a previously authorized release. Unprovisioned hosts remain unsupported. Live WSL acceptance established controlled dependency mutation, restored workload access, and recovery from one interrupted release point. Recovery across an Ubuntu WSL distro restart also passed. This run exercised a distro restart on the test machine. The fresh installer refuses an existing installation. Offline host and application lifecycle checks are available to review a proposed refresh or retirement. The offline maintenance helper supports a controller runtime refresh and archival retirement. Both actions passed on the disposable WSL instance. The fixture was left offline after retirement. Activation requires a separate review.
+
+
+## Release review scope
+
+The observed WSL cases support review of a non-production candidate for dedicated hosts. The tested host used one small workload inventory and an offline synthetic Composer dependency. Tests across an Ubuntu WSL distro restart do not establish behavior after a physical host reboot, and the HTTP dashboard test did not exercise browser rendering.
+
+The package suite checks approval replay, duplicate claims, stale revisions, and per-user status lookup. The live dashboard test exercised one authorized operator. A live duplicate or cross-user UI acceptance run, interrupted acquisition or mutation across a host reboot, and deadline behavior with slower or larger systemd inventories remain open for broader activation. Keep automated activation disabled pending review of the target topology.

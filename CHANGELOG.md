@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — proposed v0.3.0
+## Unreleased — non-production orchestration candidate
+
+- Verify dependency access using the guarded workload identities before recording successful Composer remediation. Preserve the service's private umask for manifest-only updates.
+- Isolate compiled Blade views during application verification and retain separate records for administrative rollback acknowledgements.
+- Retain and reconcile interrupted release evidence. Recover guarded workloads after a WSL distro restart, including when systemd has no failed units to reset.
+- Check controller identity-switching capabilities before accepting requests. Support offline controller runtime refresh and archival retirement on settled dedicated installations.
+- Exercise manual and dashboard-approved Composer updates, controlled interruption, WSL restart recovery, refresh, and retirement on disposable Legal Desk Assistance. See the [acceptance evidence](docs/infrastructure-acceptance.md).
+
+The remediation timer remains disabled during acceptance. Production remediation and rollback are unsupported. No new release has been tagged.
+
+## Historical v0.3.0 development notes
 
 - Isolated Composer authentication checks, sanitized environment and bounded repository resolution diagnostics.
 - Composer runtime diagnostics and unauthenticated GitHub quota checks.
