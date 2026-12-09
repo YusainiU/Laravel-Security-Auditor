@@ -80,11 +80,21 @@ try {
     check($code===0 && !file_exists($workspace.'/pending.json'),'Verified finalization clears marker');
     chmod($app.'/composer.json',0640);
     chmod($app.'/composer.lock',0640);
-    $otherGroups=array_values(array_diff(posix_getgroups(),[posix_getegid()]));
-    if ($otherGroups) {
-        foreach (['composer.json','composer.lock','vendor','vendor/test.php'] as $name) {
-            check(chgrp($app.'/'.$name,$otherGroups[0]),'Baseline group set for '.$name);
+    $otherGroups=array_unique(array_diff(posix_getgroups(),[posix_getegid()]));
+    // User namespaces can expose supplementary groups that cannot own files.
+    $restoreGroup=null;
+    foreach ($otherGroups as $group) {
+        if (@chgrp($app.'/composer.json',$group)) {
+            $restoreGroup=$group;
+            break;
         }
+    }
+    if ($restoreGroup !== null) {
+        foreach (['composer.lock','vendor','vendor/test.php'] as $name) {
+            check(chgrp($app.'/'.$name,$restoreGroup),'Baseline group set for '.$name);
+        }
+    } else {
+        echo "SKIP: no assignable supplementary group; checking baseline ownership and modes.\n";
     }
     chmod($app.'/vendor',02750);
     $snapshot=new DependencySnapshot();
