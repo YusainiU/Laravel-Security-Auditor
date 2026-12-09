@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — non-production orchestration candidate
+## Unreleased
+
+- Make the recovery permission smoke test portable across environments with different group permissions.
+- Record retained Legal Desk acceptance, recovery smoke results across PHP versions, and native transport build verification.
+
+## v0.4.0-rc.4 — non-production orchestration candidate
 
 - Verify dependency access using the guarded workload identities before recording successful Composer remediation. Preserve the service's private umask for manifest-only updates.
 - Isolate compiled Blade views during application verification and retain separate records for administrative rollback acknowledgements.
@@ -10,7 +15,7 @@
 - Omit systemd execution timestamps, PIDs and exit results from newly provisioned workload profiles so a typical eight-service inventory fits the existing profile limit.
 - Exercise manual and dashboard-approved Composer updates, controlled interruption, WSL restart recovery, refresh, and retirement on disposable Legal Desk Assistance. See the [acceptance evidence](docs/infrastructure-acceptance.md).
 
-The remediation timer remains disabled during acceptance. Production remediation and rollback are unsupported. No new release has been tagged.
+The retained fixture's remediation timer is disabled and inactive following the manual and timer-triggered acceptance runs. Production remediation and rollback are unsupported.
 
 ## Historical v0.3.0 development notes
 

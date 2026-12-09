@@ -10,4 +10,4 @@ Include the affected package version or commit, Laravel/PHP versions, minimal re
 
 Production dependency auditing is supported; production remediation and rollback are unsupported. PHP runtime inspection is not CVE matching. npm remediation is not implemented. See docs/security-architecture.md for trust boundaries.
 
-The v0.3.0 development branch is unreleased. Consult published release tags and advisories for available fixes. No response-time or long-term support guarantee is made by this policy.
+Consult published release tags and advisories for available fixes. No response-time or long-term support guarantee is made by this policy.
