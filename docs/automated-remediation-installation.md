@@ -1,6 +1,6 @@
 # Automated remediation installation
 
-Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Installation and submission were exercised on WSL; full isolated mutation and restoration remain unverified.
+Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Disposable WSL acceptance covered controlled Composer mutation, workload restoration and WSL distro restart recovery. Review the [recorded acceptance scope](infrastructure-acceptance.md) before validating another host.
 
 ## One-time administrator setup
 
@@ -81,15 +81,17 @@ sudo systemctl start security-auditor-controller.service
 sudo -u remediation-user /usr/bin/php /var/www/test-app/artisan security:remediate --check
 ```
 
-For rc.2 acceptance, keep the timer disabled. Only on a separately validated dedicated host, after successful preflight, verified backups and review of the complete exclusion contract, consider activation:
+## Target-host acceptance before scheduled activation
 
-```bash
-sudo systemctl enable security-auditor-controller.service
-sudo systemctl enable --now security-auditor-remediation.timer
-systemctl list-timers security-auditor-remediation.timer
-```
+Keep the remediation timer disabled throughout acceptance. A manual rehearsal can run the coordinator service once on an approved disposable copy. Use the same workload identities, service definitions, dependency layout and relevant systemd restrictions as the target.
 
-The dashboard should report recently verified readiness after the service runs successfully. Submit a fresh preview and approve remediation from the dashboard. No manual queue worker is required for orchestration.
+1. Account for all entry points that can access dependencies during remediation. Include web and queue services, scheduled jobs and deployment hooks. For WSL, stop any competing unmanaged `composer run dev` process before rehearsing the guarded topology.
+2. Run `security:remediate --check` and `security:remediate --inspect-request` as the remediation identity with the service's working directory and environment. Verify backup compatibility and record the workload state and application health before the rehearsal.
+3. Approve one synthetic Composer update on the disposable copy. Confirm that request inspection identifies it, then start `security-auditor-remediation.service` once. Record the service result, exact package version, dependency readability under the workload identities, maintenance state and application health. Confirm that previously inactive workloads stayed stopped. Compare the observed controller exchange times with the 27-second controller and 30-second transport limits.
+4. Rehearse an interrupted release in a separate disposable run. Agree on the restart scope in advance. If the deployment requires physical-reboot recovery, use a physical reboot in the rehearsal. After restart, verify that the same operation, application revision and admission barrier survived. Follow the recovery procedure below only if the evidence supports an already authorized release. Verify that restoration and exact-revision reconciliation settle both host and application state.
+5. Record the candidate revision, inventory, results and unresolved findings for activation review. Keep scheduled activation separate from the rehearsal and obtain operator approval before enabling the timer.
+
+A successful coordinator run with no pending request publishes dashboard readiness briefly. Orchestration uses the coordinator service to claim an approved request. No manual queue worker is required for orchestration.
 
 ## Diagnostics and recovery
 
@@ -133,4 +135,4 @@ Both actions hold the controller and workload locks while applying changes, rech
 - A successful no-request coordinator run publishes readiness for 90 seconds; --check alone does not publish it. Preview approvals expire after five minutes. With the timer disabled, inspect requests before starting the service; never start it merely to refresh readiness when a request exists.
 - Run package migrations on upgrade. The rc.2 scanner migration widens the history column to 64 characters. A history_registration warning can indicate a failed history insert; inspect schema and history before retrying. Fixed stage logs intentionally omit exception details.
 - Run security:backup-check, security:backup-create and security:backup-verify <id> under the remediation identity. A manually copied migration may inherit a restrictive ACL mask; verify read access to that file without recursively relaxing permissions. A dependency snapshot is not a complete application or database backup.
-- The WSL acceptance installation verified submission and a 112 MB dependency backup, not full host isolation or actual mutation. Keep the timer disabled on that installation. Shared Apache/PHP-FPM processes and unmanaged entry points require independent review. Do not execute pending requests on an unvalidated host.
+- The disposable WSL acceptance established controlled mutation and recovery for its guarded services. Shared Apache/PHP-FPM processes and unmanaged entry points require independent review. Keep the timer disabled during acceptance.
