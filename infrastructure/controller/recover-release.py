@@ -48,7 +48,10 @@ def recover(journal, backend, op):
     }:
         raise RuntimeError("Restoration intent mismatch")
     backend.systemd.call("stop", "--", *backend.units)
-    backend.systemd.call("reset-failed", "--", *backend.units)
+    failed = tuple(unit for unit in backend.units
+                   if backend.systemd.properties(unit).get("ActiveState") == "failed")
+    if failed:
+        backend.systemd.call("reset-failed", "--", *failed)
     if not all(backend.systemd.stopped(u) for u in backend.units):
         raise RuntimeError("Workloads not stopped")
     if not backend.lease.acquire():

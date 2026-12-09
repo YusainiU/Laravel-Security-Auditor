@@ -14,6 +14,7 @@ StateDirectoryMode=0700
 ExecStart=/usr/bin/python3 -I /usr/local/libexec/security-auditor/controller-launch.py CLIENT_UID CLIENT_GID
 UMask=0077
 NoNewPrivileges=yes
+AmbientCapabilities=CAP_SETUID CAP_SETGID
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict

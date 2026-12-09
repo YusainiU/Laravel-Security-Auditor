@@ -33,6 +33,18 @@ The local suite exercised 59 Python controller tests and 12 Rust transport tests
 
 Do not delete admission records, release journals, locks or application recovery markers to force a successful result. Preserve evidence and independently verify dependency integrity, maintenance ownership, queue settlement and workload topology before any manual recovery. A stopped controller is not proof of exclusion.
 
+## Ubuntu WSL acceptance on 9 December 2026
+
+A disposable Legal Desk Assistance instance used the package and transport from `cceb17c` with this candidate's controller capability correction. The timer stayed disabled and inactive.
+
+| Case | Observed outcome |
+|---|---|
+| Unreadable baseline | The runtime probe refused before mutation. The synthetic dependency stayed at 1.0.0, no backup or recovery marker was created, and the admission barrier remained held. |
+| Controlled update | The synthetic dependency reached 1.0.1 and was readable by the workload account. Both guarded workloads returned active and health returned HTTP 200. |
+| Interrupted restoration | After the second update to 1.0.2, a disposable fault hook exited the controller after restoration evidence was persisted. The barrier and review state remained. The offline helper confirmed release, and the Artisan command reconciled the exact operation and revision. |
+| HTTP dashboard submission | A synthetic super administrator signed in through Fortify over loopback HTTP. Actual Livewire requests audited, previewed, and approved only the update from 1.0.2 to 1.0.3. The coordinator completed it and the workloads returned active. |
+| WSL distro restart | The interruption was armed before writing the restoration result. After restarting Ubuntu, the same operation and application revision survived with the barrier and restoration intent intact. A recovery attempt exposed unconditional `reset-failed` on inactive units. With the corrected helper, the same operation released, reconciled, and returned both workloads to service. HTTP health returned 200. |
+
 ## Current blockers
 
-The configured dedicated provider implements guarded startup, durable admission finalization, and recovery of a previously authorized release. Unprovisioned hosts remain unsupported. The Laravel acceptance run used a disposable application launched through Composer. The dedicated systemd acceptance gates above still require live evidence for the current candidate before activation.
+The configured dedicated provider implements guarded startup, durable admission finalization, and recovery of a previously authorized release. Unprovisioned hosts remain unsupported. Live WSL acceptance established controlled dependency mutation, restored workload access, and recovery from one interrupted release point. Recovery across an Ubuntu WSL distro restart also passed. This run exercised a distro restart on the test machine. The fresh installer refuses an existing installation. Supported installer upgrade and removal workflows remain outside this acceptance run. Activation requires a separate review.

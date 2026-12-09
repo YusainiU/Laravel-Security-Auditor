@@ -66,6 +66,8 @@ Use the canonical application path as the remediation service's WorkingDirectory
 
 The controller checks manifests and the dependency tree under the configured UID, GID and supplementary groups of each provisioned workload. It runs the filesystem check before mutation, again before recording successful remediation, and after a failed update is restored. The check runs with the controller's filesystem view. Workload-specific mount restrictions or further credential changes inside a workload require separate host validation.
 
+The controller service declares `AmbientCapabilities=CAP_SETUID CAP_SETGID` so it can start a probe under a workload account. It checks both effective capabilities before opening its socket. Some service environments, including the WSL acceptance installation, omitted effective `CAP_SETUID` with the previous unit template. Keep `NoNewPrivileges=yes` and preserve any held operation before applying a unit update.
+
 For an existing installation, review and deploy the updated controller files and rebuild the native transport together with the package update. Keep the timer disabled during the update and preserve existing admission and recovery state.
 
 ## Application and activation

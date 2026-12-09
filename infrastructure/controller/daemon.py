@@ -45,12 +45,27 @@ def configured_backend():
     return Backend(tuple(expected), admission, systemd,
                    WorkloadLock(directory / "workloads.lock"), expected, admission.evidence)
 
+def can_switch_workload_identity():
+    # Linux capability numbers for CAP_SETGID and CAP_SETUID.
+    required = (1 << 6) | (1 << 7)
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("CapEff:"):
+                effective = int(line.partition(":")[2].strip(), 16)
+                return (effective & required) == required
+    except (OSError, ValueError):
+        return False
+    return False
+
+
 def main():
     if os.geteuid()!=0 or len(sys.argv)!=3:
         raise RuntimeError("Invalid service identity")
     uid,gid=map(int,sys.argv[1:])
     if not 0<uid<4294967295 or not 0<gid<4294967295:
         raise RuntimeError("Invalid client identity")
+    if not can_switch_workload_identity():
+        raise RuntimeError("Workload identity probe requires effective CAP_SETUID and CAP_SETGID")
     os.umask(0o077)
     journal=Journal("/var/lib/security-auditor-controller")
     lock=os.open(journal.directory/"daemon.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)

@@ -1,7 +1,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, MagicMock
+from unittest.mock import Mock, MagicMock, call
 from systemd_backend import Backend
 
 spec = importlib.util.spec_from_file_location("recover_release", Path(__file__).with_name("recover-release.py"))
@@ -19,6 +19,7 @@ class RecoverReleaseTest(unittest.TestCase):
         backend.topology_valid.return_value = True
         backend.released.side_effect = [False, True]
         backend.systemd = Mock()
+        backend.systemd.properties.return_value = {"ActiveState": "inactive"}
         backend.lease = Mock()
         a = backend.admission = Mock()
         a.state.read.return_value = {"state": "restoring", "operation_id": OP}
@@ -34,6 +35,30 @@ class RecoverReleaseTest(unittest.TestCase):
         journal, backend = self.fixture()
         module.recover(journal, backend, OP)
         backend.admission.startup.start.assert_called_once_with(OP, ("web.service",))
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_rebooted_inactive_units_are_not_reset(self):
+        journal, backend = self.fixture()
+
+        def run(action, *args):
+            if action == "reset-failed":
+                raise AssertionError("Inactive units have no failure to reset")
+
+        backend.systemd.call.side_effect = run
+        module.recover(journal, backend, OP)
+        backend.systemd.call.assert_called_once_with("stop", "--", *backend.units)
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_only_failed_workloads_are_reset(self):
+        journal, backend = self.fixture()
+        backend.systemd.properties.side_effect = [
+            {"ActiveState": "failed"}, {"ActiveState": "inactive"},
+        ]
+        module.recover(journal, backend, OP)
+        self.assertEqual(backend.systemd.call.call_args_list, [
+            call("stop", "--", *backend.units),
+            call("reset-failed", "--", "web.service"),
+        ])
         journal.write.assert_called_once_with(OP, "released")
 
     def test_confirmed_admission_only_repairs_journal(self):
