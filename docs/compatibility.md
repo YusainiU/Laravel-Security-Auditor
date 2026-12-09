@@ -14,6 +14,8 @@ Composer 2.11.3 and Livewire 4.4.11 were used in operator-reported tests. Livewi
 
 Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP versions may differ. Never bypass platform requirements. PHP 8.5 installation may resolve successfully but is not certified.
 
+The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes. Full Laravel and Livewire integration on PHP 8.5 remains deferred.
+
 
 ## Recovery candidate acceptance on 8 December 2026
 

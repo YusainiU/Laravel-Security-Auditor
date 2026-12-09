@@ -17,6 +17,8 @@ Disposable Legal Desk Assistance rehearsals exercised the installer, dashboard-a
 
 The retained rc.4 fixture subsequently passed manual and timer-triggered remediation and a read-only lifecycle follow-up. The recovery development branch passed restricted-environment recovery tests on PHP 8.4.28. See the [rc.4 acceptance and portability evidence](infrastructure-acceptance.md#recovery-portability-follow-up) and the [framework compatibility matrix](compatibility.md).
 
+At `edf6cc3`, all 12 native transport tests passed under the current WSL account outside the command sandbox. An offline, lockfile-pinned release build exited 0 and produced the local binary with SHA-256 `1eef963f01c8c7436b8c0fdbcbec0fe8c1705f9c628069d0ff0b8c0e0173b052`.
+
 ## Deployment
 
 See [Automated remediation installation](automated-remediation-installation.md). Automation is opt-in. Production mutation remains unsupported. Keep automation disabled on unvalidated hosts. Initial administrator provisioning is required. Do not bypass unresolved recovery state.
