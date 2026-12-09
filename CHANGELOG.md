@@ -7,6 +7,7 @@
 - Retain and reconcile interrupted release evidence. Recover guarded workloads after a WSL distro restart, including when systemd has no failed units to reset.
 - Check controller identity-switching capabilities before accepting requests. Support offline controller runtime refresh and archival retirement on settled dedicated installations.
 - Use one deadline for controller operations and keep transitional evidence if a host action exceeds the transport budget.
+- Omit systemd execution timestamps, PIDs and exit results from newly provisioned workload profiles so a typical eight-service inventory fits the existing profile limit.
 - Exercise manual and dashboard-approved Composer updates, controlled interruption, WSL restart recovery, refresh, and retirement on disposable Legal Desk Assistance. See the [acceptance evidence](docs/infrastructure-acceptance.md).
 
 The remediation timer remains disabled during acceptance. Production remediation and rollback are unsupported. No new release has been tagged.

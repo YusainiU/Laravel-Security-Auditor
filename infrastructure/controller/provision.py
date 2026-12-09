@@ -6,7 +6,18 @@ import re
 from pathlib import Path
 from admission_state import AdmissionState
 from systemd_backend import Systemd
-from topology import validate
+from topology import stable_command, validate
+
+def encode_profile(expected):
+    inventory = {
+        unit: dict(properties, ExecStart=stable_command(properties["ExecStart"]),
+                   ExecCondition=stable_command(properties["ExecCondition"]))
+        for unit, properties in expected.items()
+    }
+    profile = json.dumps({"version": 1, "units": inventory}, separators=(",", ":")).encode()
+    if len(profile) > 4096:
+        raise RuntimeError("Profile too large")
+    return profile
 
 def main():
     import argparse
@@ -36,9 +47,7 @@ def main():
     journal = Path("/var/lib/security-auditor-controller")
     if os.path.lexists(directory) or os.path.lexists(journal):
         raise RuntimeError("Existing state requires operator review; refusing reset")
-    profile = json.dumps({"version": 1, "units": expected}, separators=(",", ":")).encode()
-    if len(profile) > 4096:
-        raise RuntimeError("Profile too large")
+    profile = encode_profile(expected)
     directory.mkdir(mode=0o755)
     directory.chmod(0o755)
     state = AdmissionState(directory)

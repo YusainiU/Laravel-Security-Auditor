@@ -1,4 +1,6 @@
+import json
 import unittest
+from provision import encode_profile
 from topology import validate
 
 class Tests(unittest.TestCase):
@@ -33,5 +35,42 @@ class Tests(unittest.TestCase):
                         command("guard app") + command("extra"), command("guard app").replace("path=/usr/bin/python3", "path=/bin/sh")):
             actual["ExecStart"] = changed
             self.assertFalse(validate([unit], lambda _: actual, {unit: expected}))
+
+    def test_eight_unit_profile_fits_without_transient_metadata(self):
+        def command(guard):
+            return (
+                "{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -E -s "
+                "/usr/local/libexec/security-auditor/" + guard
+                + " ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a]"
+                  " ; pid=0 ; code=(null) ; status=0/0 }"
+            )
+
+        units = [f"auditor-inventory-{index}.service" for index in range(1, 9)]
+        properties = {
+            unit: dict(
+                User="auditor-web", FragmentPath=f"/etc/systemd/system/{unit}",
+                ExecStart=command("workload-guard.py /usr/bin/sleep 600"),
+                ExecCondition=command("admission-check.py"),
+            )
+            for unit in units
+        }
+        original = json.dumps(dict(version=1, units=properties), separators=(",", ":")).encode()
+        self.assertGreater(len(original), 4096)
+        profile = encode_profile(properties)
+        self.assertLessEqual(len(profile), 4096)
+        self.assertNotIn(b"start_time=", profile)
+
+        def actual(unit):
+            return dict(properties[unit], LoadState="loaded", NeedDaemonReload="no",
+                        KillMode="control-group", Delegate="no", TriggeredBy="", Triggers="")
+
+        parsed = json.loads(profile)["units"]
+        self.assertTrue(validate(units, actual, parsed))
+        self.assertTrue(validate(units, actual, properties))
+        properties[units[-1]]["ExecStart"] = command("workload-guard.py /usr/bin/sleep 601")
+        self.assertFalse(validate(units, actual, parsed))
+        properties[units[-1]]["ExecStart"] += "x" * 4096
+        with self.assertRaisesRegex(RuntimeError, "Profile too large"):
+            encode_profile(properties)
 
 if __name__=="__main__": unittest.main()
