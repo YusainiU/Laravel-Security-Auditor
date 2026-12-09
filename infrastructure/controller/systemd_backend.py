@@ -22,7 +22,7 @@ class Systemd:
         ).stdout.strip()
 
     def properties(self,unit):
-        raw=self.call("show","--all","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState,NeedDaemonReload,KillMode,Delegate,User,FragmentPath,ExecStart,ExecCondition,TriggeredBy,Triggers,Job,WorkingDirectory,Group,SupplementaryGroups,DynamicUser","--",unit)
+        raw=self.call("show","--all","--property=LoadState,ActiveState,SubState,ControlGroup,MainPID,ControlPID,UnitFileState,NeedDaemonReload,KillMode,Delegate,User,FragmentPath,DropInPaths,ExecStart,ExecCondition,TriggeredBy,Triggers,Job,WorkingDirectory,Group,SupplementaryGroups,DynamicUser","--",unit)
         return dict(line.split("=",1) for line in raw.splitlines())
 
     def stopped(self,unit):

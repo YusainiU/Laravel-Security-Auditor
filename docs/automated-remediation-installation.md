@@ -110,7 +110,21 @@ sudo -u remediation-user /usr/bin/php /absolute/application/path/artisan securit
 
 Both checks must pass. The host check verifies the prepared topology, a disabled timer, stopped workloads, matching admission and controller evidence, and a lock available for exclusive acquisition. The application check refuses pending or unresolved requests, maintenance mode, pending recovery markers, unresolved history, and any dedicated queue or failed-job records. These are point-in-time checks. Hold the maintenance window until the authorized work has finished.
 
-The fresh installer refuses an existing installation. These checks do not replace installed files, remove services, or archive state. Preserve the application database, controller journal, admission records, and backups during any separately authorized maintenance. A refusal requires investigation before infrastructure changes.
+The fresh installer refuses an existing installation. For a settled dedicated installation, perform a controller runtime refresh from a reviewed root-owned candidate source in a protected path such as `/usr/local/src`. Install the compatible application package separately so the application lifecycle command is available. The runtime refresh replaces only the controller code and native transport. It archives the old runtime under `/var/backups` and preserves unit definitions, journal and admission state. Review any required unit changes separately before starting services.
+
+```bash
+sudo /usr/bin/python3 -I /usr/local/src/auditor-candidate/infrastructure/controller/maintain.py refresh \
+  /usr/local/src/auditor-candidate/infrastructure/controller \
+  /usr/local/src/auditor-candidate/host-transport
+```
+
+For offline retirement, use the installed helper. Retirement archives the Auditor and provisioned workload units, their local drop-ins, controller runtime, and durable host evidence. It leaves the application, its database, and dependency backups in place. Units must be local and disabled or static. External or enabled unit definitions require independent review. The archive and moved paths must be on the same filesystem.
+
+```bash
+sudo /usr/bin/python3 -I /usr/local/libexec/security-auditor/maintain.py retire
+```
+
+Both actions hold the controller and workload locks while applying changes, recheck application eligibility as the remediation identity, and leave services stopped. Preserve the archive and its inventory. If maintenance is interrupted, review the inventory and actual paths before any retry. A refused check requires investigation before infrastructure changes.
 
 ## Release candidate troubleshooting
 
