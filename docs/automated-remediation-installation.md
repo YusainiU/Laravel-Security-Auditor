@@ -38,6 +38,8 @@ done
 
 For an existing installation, stop scheduled remediation and inspect recovery state and existing contents before changing ownership or ACLs. Preserve all recovery evidence; never delete pending.json to pass preflight. Existing ACLs and inherited default ACLs must be reviewed. A successful doctor check alone does not establish that the recovery workspace meets the stricter coordinator requirements.
 
+Before the first preflight, provision the application deployment lock at `storage/app/security-auditor/deployment.lock`. Use a regular file writable by the remediation identity with a stable inode and protected parent directory. Create it only while deployment and remediation are idle and only if it is absent. Preserve the existing lock file on subsequent runs. See the [shared deployment lock requirements](environment.md#sa-445-shared-deployment-lock).
+
 Dashboard audit and remediation accounts must use separate private Composer and npm runtime directories. Configure SECURITY_AUDITOR_COMPOSER_HOME, SECURITY_AUDITOR_COMPOSER_CACHE_DIR and SECURITY_AUDITOR_NPM_CACHE per execution identity (for example via service environment overrides with uncached Laravel configuration). Verify effective paths under both accounts; a shared cached configuration can defeat these overrides. Do not grant the dashboard access to the remediation account's private directories or credentials. Backup dashboard access must be separately verified; do not weaken backup or recovery permissions to make it work.
 
 Run security:doctor and security:remediate --check as the remediation identity with the service's actual PATH and environment. Verify normal dashboard audits independently before activation.
@@ -92,6 +94,8 @@ Keep the remediation timer disabled throughout acceptance. A manual rehearsal ca
 5. Record the candidate revision, inventory, results and unresolved findings for activation review. Keep scheduled activation separate from the rehearsal and obtain operator approval before enabling the timer.
 
 A successful coordinator run with no pending request publishes dashboard readiness briefly. Orchestration uses the coordinator service to claim an approved request. No manual queue worker is required for orchestration.
+
+For disposable WSL rehearsals, keep one foreground WSL session open from guarded workload startup through result verification. An idle distro can stop even with systemd services active. If the distro has stopped, check application lifecycle evidence and current unit state before starting the guarded workloads and controller. [Microsoft WSL systemd documentation](https://learn.microsoft.com/en-us/windows/wsl/systemd#how-does-enabling-systemd-affect-wsl-architecture)
 
 ## Diagnostics and recovery
 

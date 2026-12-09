@@ -25,9 +25,11 @@ At `7450384`, a fresh disposable Laravel 13.46.0 app with Livewire 4.4.12 on PHP
 
 A separate Laravel 12.76.0 app at `ca26e3f` passed the same install, migration, and HTTP checks with PHP 8.5.13 and Livewire 4.4.12. In both apps, the Livewire test API verified an authorized search update and HTTP 403 responses when remediation was disabled or the audit gate was revoked. Job and remediation row counts and Composer manifest hashes were preserved.
 
-One scheduled synthetic remediation passed on the retained rc.4 WSL fixture with PHP 8.5.13 for the coordinator, Composer and PHPUnit, and PHP 8.4.28 for the guarded web and queue workloads. An all-PHP-8.5 guarded topology remains unverified. See the [rehearsal record](infrastructure-acceptance.md#published-rc4-scheduled-coordinator-on-php-85).
+One scheduled synthetic remediation passed on the retained rc.4 WSL fixture with PHP 8.5.13 for the coordinator, Composer and PHPUnit, and PHP 8.4.28 for the guarded web and queue workloads. See the [mixed-runtime rehearsal record](infrastructure-acceptance.md#published-rc4-scheduled-coordinator-on-php-85).
 
-A separate disposable Laravel 13.46.0 app ran its web and queue processes on PHP 8.5.13 in transient WSL user units. The loopback health endpoint returned 200, and a synthetic database queue job recorded PHP 8.5.13. Failed-job and remediation tables stayed empty. A disposable shared lock excluded an exclusive lock until both units stopped. The user units were collected after the test. System-level controller and timer acceptance for an all-PHP-8.5 topology still requires a dedicated disposable host.
+A separate disposable Laravel 13.46.0 app ran its web and queue processes on PHP 8.5.13 in transient WSL user units. The loopback health endpoint returned 200, and a synthetic database queue job recorded PHP 8.5.13. Failed-job and remediation tables stayed empty. A disposable shared lock excluded an exclusive lock until both units stopped. The user units were collected after the test.
+
+A fresh dedicated Ubuntu 24.04.5 WSL 2 distro subsequently passed timer-triggered rc.4 remediation with PHP 8.5.13 across the coordinator, Composer, PHPUnit, and both guarded workloads. The synthetic dependency was updated and readable after release, and lifecycle evidence settled. See the [dedicated rehearsal record](infrastructure-acceptance.md#dedicated-wsl-2-rehearsal-on-php-85).
 
 
 ## Recovery candidate acceptance on 8 December 2026
