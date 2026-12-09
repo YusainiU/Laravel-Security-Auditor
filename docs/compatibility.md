@@ -16,6 +16,8 @@ Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP ver
 
 The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes. Full Laravel and Livewire integration on PHP 8.5 remains deferred.
 
+At `e4f2628`, nine additional package regressions passed on PHP 8.5.13 with Illuminate Database 13.45.0 and in-memory SQLite. They covered recovery transactions and final review, history acknowledgement, host finalization, release ownership, readiness, refusal, concurrency, and database-backed dashboard status isolation. The tests loaded matching SQLite and mbstring extensions from a temporary directory.
+
 
 ## Recovery candidate acceptance on 8 December 2026
 
