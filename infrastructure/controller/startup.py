@@ -4,6 +4,7 @@ import os
 import re
 import time
 from pathlib import Path
+from deadline import budget, remaining
 from journal import UUID
 
 UNIT = re.compile(r"[a-zA-Z0-9_.-]+\.service")
@@ -57,13 +58,17 @@ class Startup:
         return False
 
     def wait_ready(self, active, timeout=10):
-        deadline = time.monotonic() + timeout
-        while True:
-            if all(self.workload_ready(unit) for unit in active):
-                return True
-            if time.monotonic() >= deadline:
-                return False
-            time.sleep(0.1)
+        try:
+            with budget(time.monotonic() + timeout):
+                while True:
+                    remaining()
+                    ready = all(self.workload_ready(unit) for unit in active)
+                    remaining()
+                    if ready:
+                        return True
+                    time.sleep(remaining(0.1))
+        except TimeoutError:
+            return False
 
     def start(self, op, active):
         if not UUID.fullmatch(op) or len(set(active)) != len(active):
@@ -89,6 +94,7 @@ class Startup:
         }, separators=(",", ":")).encode()
         if len(data) > 4096:
             return False
+        remaining()
         fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
         try:
             with os.fdopen(fd, "wb") as stream:

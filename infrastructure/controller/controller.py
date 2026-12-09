@@ -4,7 +4,11 @@ import re
 import socket
 import struct
 import time
+from deadline import budget, remaining
 from journal import UUID
+
+# Leave time for the response inside the native transport’s 30-second limit.
+EXCHANGE_BUDGET = 27
 
 def request(data):
     if len(data)>4096 or not data.endswith(b"\n"):
@@ -48,16 +52,20 @@ class Controller:
         if action=="acquire":
             if self.backend.supported() is not True or (current and current["state"]!="released"):
                 return "uncertain"
+            remaining()
             self.journal.write(op,"acquiring")
             if self.backend.acquire(op) is True and self.backend.held(op) is True:
+                remaining()
                 self.journal.write(op,"held")
                 return "held"
             return "uncertain"
         if action=="release":
             if not current or current!={"operation_id":op,"state":"held"} or self.backend.held(op) is not True or self.backend.may_release(op) is not True:
                 return "uncertain"
+            remaining()
             self.journal.write(op,"releasing")
             if self.backend.release(op) is True and self.backend.released(op) is True:
+                remaining()
                 self.journal.write(op,"released")
                 return "released"
         return "uncertain"
@@ -68,7 +76,8 @@ def exchange(peer,uid,controller):
     pid,actual,_=struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
     if actual!=uid:
         return
-    deadline=time.monotonic()+5
+    started=time.monotonic()
+    deadline=started+5
     data=bytearray()
     while True:
         remaining=deadline-time.monotonic()
@@ -83,8 +92,12 @@ def exchange(peer,uid,controller):
             return
     obj=request(bytes(data))
     try:
-        state=controller.execute(obj["action"],obj["operation_id"],pid)
+        with budget(started+EXCHANGE_BUDGET):
+            remaining()
+            state=controller.execute(obj["action"],obj["operation_id"],pid)
+            remaining()
     except Exception:
         state="unsupported" if obj["action"]=="capability" else "uncertain"
     obj["state"]=state
+    peer.settimeout(1)
     peer.sendall(json.dumps(obj,separators=(",",":")).encode()+b"\n")

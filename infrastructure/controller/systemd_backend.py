@@ -10,6 +10,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from deadline import budget, remaining
 from topology import validate
 
 UNIT = re.compile(r"[a-zA-Z0-9_.@-]+\.service")
@@ -18,7 +19,7 @@ class Systemd:
     def call(self,*args):
         return subprocess.run(
             ["/usr/bin/systemctl",*args], check=True, capture_output=True,
-            text=True, timeout=20, cwd="/", env={"PATH":"/usr/bin:/bin","LANG":"C"}
+            text=True, timeout=remaining(20), cwd="/", env={"PATH":"/usr/bin:/bin","LANG":"C"}
         ).stdout.strip()
 
     def properties(self,unit):
@@ -58,6 +59,7 @@ class Backend:
                 return False
             previous[unit]=p["ActiveState"]
         # Provider must persist prior state and close admission before stop.
+        remaining()
         if self.admission.close(op,previous) is not True:
             return False
         self.systemd.call("stop","--",*self.units)
@@ -97,19 +99,16 @@ class Backend:
 
         # The child resolves and checks paths only after dropping privileges.
         probe = Path(__file__).with_name("dependency-access.py")
-        deadline = time.monotonic() + 15
-        for uid, gid, groups in sorted(identities):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return False
-            result = subprocess.run(
-                ["/usr/bin/python3", "-I", str(probe), app],
-                user=uid, group=gid, extra_groups=groups, timeout=remaining,
-                cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"},
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            if result.returncode != 0:
-                return False
+        with budget(time.monotonic() + 15):
+            for uid, gid, groups in sorted(identities):
+                result = subprocess.run(
+                    ["/usr/bin/python3", "-I", str(probe), app],
+                    user=uid, group=gid, extra_groups=groups, timeout=remaining(),
+                    cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                if result.returncode != 0:
+                    return False
         return bool(identities)
 
     def may_release(self,op):
@@ -124,6 +123,7 @@ class Backend:
             previous = self.restoration.begin(op, self.units)
             if not self.held(op):
                 return False
+            remaining()
             self.lease.release()
             if self.admission.restore(op,self.units) is not True:
                 return False
@@ -132,6 +132,7 @@ class Backend:
             if self.admission.finalize(op, self.units) is not True:
                 return False
             return self.topology_valid() and self.released(op)
+        remaining()
         self.lease.release()
         return self.admission.restore(op,self.units) is True and self.released(op)
 

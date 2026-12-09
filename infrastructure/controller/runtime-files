@@ -4,6 +4,7 @@ admission_state.py
 controller.py
 controller-launch.py
 daemon.py
+deadline.py
 dedicated_admission.py
 dependency-access.py
 journal.py

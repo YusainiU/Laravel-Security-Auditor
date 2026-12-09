@@ -143,7 +143,7 @@ def staged_runtime(source, binary, target):
     trusted(binary, stat.S_ISREG)
     names = manifest.read_text().splitlines()
     if (len(names) != len(set(names)) or any(not re.fullmatch(r"[a-z][a-z0-9_-]*\.py", name) for name in names)
-            or not {"controller-launch.py", "dependency-access.py", "workload-guard.py",
+            or not {"controller-launch.py", "deadline.py", "dependency-access.py", "workload-guard.py",
                     "admission-check.py", "recover-release.py", "maintain.py"}.issubset(names)):
         raise RuntimeError("Invalid controller runtime inventory")
     for name in names:

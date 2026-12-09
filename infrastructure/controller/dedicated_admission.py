@@ -1,5 +1,6 @@
 """Candidate only: requires independently accepted dedicated host topology."""
 from admission import Admission
+from deadline import remaining
 from restoration import Restoration
 from admission_state import AdmissionState
 from startup import Startup
@@ -113,7 +114,9 @@ class DedicatedAdmission(Admission):
         if not self.startup.closed(op):
             return False
         blocked = self.directory / "blocked.json"
-        if self.closed(op, units):
+        owned = self.closed(op, units)
+        remaining()
+        if owned:
             blocked.unlink()
         elif resume:
             # Interruption after removing the barrier file but before the
