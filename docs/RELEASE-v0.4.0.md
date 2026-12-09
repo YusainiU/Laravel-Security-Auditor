@@ -11,12 +11,12 @@ Dashboard-driven remediation orchestration for dedicated nonproduction Linux hos
 
 ## Validation
 
-At revision 367f4f0, the developer reported passing 40 Python controller tests, 19 PHP orchestration suites and 12 Rust tests, with a clean working tree. Composer validation and PHP, Python and Bash syntax checks passed at the preceding implementation revision.
+The release-check revision `ef7d804` passed 83 Python controller tests, 24 PHP regression scripts and 12 Rust transport tests. Composer strict validation and syntax checks on 194 PHP files passed. The history secret scan reported zero findings.
 
-These are selected component regressions, not a complete package or deployed-host acceptance test. Actual installer execution, positive dashboard-to-host remediation and real systemd workload restoration remain unverified.
+Disposable Legal Desk Assistance rehearsals exercised the installer, dashboard-approved and manual Composer updates, dependency readability under workload identities, exact-revision reconciliation after an Ubuntu WSL restart, and archival retirement. A separate WSL fixture verified release at the eight-workload inventory limit. The final Legal Desk fixture was retired and its app, SQLite database and dependencies were removed after evidence was archived. See the [acceptance record](infrastructure-acceptance.md).
 
 ## Deployment
 
 See [Automated remediation installation](automated-remediation-installation.md). Automation is opt-in. Production mutation remains unsupported. Keep automation disabled on unvalidated hosts. Initial administrator provisioning is required. Do not bypass unresolved recovery state.
 
-This candidate is not a declaration of production readiness. Host deployment validation is a separate activity.
+This candidate is ready for non-production release review. Scheduled activation requires separate operator approval and validation of the intended guarded topology. Physical-host reboot recovery remains unverified.
