@@ -110,8 +110,15 @@ Schema::create('fixture_failed',function ($t) {
 });
 DB::table('security_auditor_remediations')->insert(['id'=>$legacy,'user_id'=>'1','scanner'=>'composer-rollback','status'=>'stopped','message'=>'Historical rollback stopped']);
 $check(!$settled(),'Unacknowledged rollback accepted');
+$check(!$service->settledForLifecycle(),'Unacknowledged rollback accepted for lifecycle work');
 DB::table('security_auditor_history_acknowledgements')->insert(['remediation_id'=>$legacy,'original_message'=>'Historical rollback stopped','baseline_backup_id'=>'manual-fixture','baseline_fingerprint'=>str_repeat('a',64),'reason'=>'Independent review fixture','operator'=>'fixture','acknowledged_at'=>date('Y-m-d H:i:s')]);
 $check($settled(),'Acknowledged rollback blocked');
+$check($service->settledForLifecycle(),'Settled history blocked lifecycle work');
+DB::table('fixture_jobs')->insert(['queue'=>'security-remediation','available_at'=>time()+60]);
+$check(!$service->settledForLifecycle(),'Delayed remediation accepted for lifecycle work');
+DB::table('fixture_jobs')->where('queue','security-remediation')->delete();
+
 DB::table('security_auditor_remediations')->where('id',$legacy)->update(['message'=>'Changed evidence']);
 $check(!$settled(),'Changed evidence accepted');
+$check(!$service->settledForLifecycle(),'Changed acknowledgement accepted for lifecycle work');
 echo "PASS: ".$count." queue settlement assertions\n";

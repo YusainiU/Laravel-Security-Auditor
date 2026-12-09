@@ -10,6 +10,16 @@ final class OrchestrationQueueSettlement
     public function settled(string $remediationId, string $userId, string $status = 'completed'): bool
     {
         if (!in_array($status, ['completed', 'stopped'], true)) return false;
+        return $this->check($remediationId, $userId, $status);
+    }
+
+    public function settledForLifecycle(): bool
+    {
+        return $this->check(null, null, null);
+    }
+
+    private function check(?string $remediationId, ?string $userId, ?string $status): bool
+    {
         try {
             $name = config('security-auditor.remediation.connection');
             if (!is_string($name) || $name === '') return false;
@@ -33,10 +43,12 @@ final class OrchestrationQueueSettlement
             // Conservatively block failures on the dedicated queue across aliases.
             if (DB::connection($failedDb)->table($failures)->useWritePdo()->where('queue',WorkerReadiness::QUEUE)->exists()) return false;
             $history = DB::table('security_auditor_remediations')->useWritePdo();
-            if (!(clone $history)->where('id',$remediationId)->where('user_id',$userId)
-                ->where('scanner','composer-orchestrated')->whereNull('source_backup_id')->where('status',$status)->exists()) return false;
-            return !$history->where('id','<>',$remediationId)
-                ->whereNotIn('status',['completed','refused','failed','rolled_back'])
+            if ($remediationId !== null) {
+                if (!(clone $history)->where('id',$remediationId)->where('user_id',$userId)
+                    ->where('scanner','composer-orchestrated')->whereNull('source_backup_id')->where('status',$status)->exists()) return false;
+                $history->where('id','<>',$remediationId);
+            }
+            return !$history->whereNotIn('status',['completed','refused','failed','rolled_back'])
                 ->whereNotExists(function ($query) {
                     $query->selectRaw('1')->from('security_auditor_history_acknowledgements as a')
                         ->whereColumn('a.remediation_id','security_auditor_remediations.id')

@@ -99,6 +99,19 @@ If controller release is interrupted on an approved dedicated systemd host, pres
 
 The installer does not configure arbitrary web servers, create accounts, change application ownership, or certify the host topology. These remain administrator responsibilities.
 
+## Offline infrastructure maintenance checks
+
+Keep the timer disabled. Stop the controller, remediation service, and every provisioned workload before checking eligibility for an infrastructure refresh or retirement. Exclude other entry points and deployment activity throughout the maintenance window. Use the existing installation's trusted controller scripts and run the Artisan check as the configured remediation account.
+
+```bash
+sudo /usr/bin/python3 -I /usr/local/libexec/security-auditor/lifecycle-check.py
+sudo -u remediation-user /usr/bin/php /absolute/application/path/artisan security:orchestration-lifecycle-check
+```
+
+Both checks must pass. The host check verifies the prepared topology, a disabled timer, stopped workloads, matching admission and controller evidence, and a lock available for exclusive acquisition. The application check refuses pending or unresolved requests, maintenance mode, pending recovery markers, unresolved history, and any dedicated queue or failed-job records. These are point-in-time checks. Hold the maintenance window until the authorized work has finished.
+
+The fresh installer refuses an existing installation. These checks do not replace installed files, remove services, or archive state. Preserve the application database, controller journal, admission records, and backups during any separately authorized maintenance. A refusal requires investigation before infrastructure changes.
+
 ## Release candidate troubleshooting
 
 - Use the actual service PATH, including a trusted Node/npm installation if required. Do not rely on an interactive shell's NVM environment.
