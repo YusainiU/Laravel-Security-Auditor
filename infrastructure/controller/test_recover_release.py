@@ -75,6 +75,7 @@ class RecoverReleaseTest(unittest.TestCase):
         a = backend.admission
         a.directory.__truediv__.return_value.exists.return_value = True
         a.startup.closed.return_value = True
+        backend.systemd.stopped.return_value = False
         module.recover(journal, backend, OP)
         a.startup.wait_ready.assert_called_once_with(("web.service",))
         a.finalize.assert_called_once_with(OP, backend.units, resume=True)
@@ -85,11 +86,39 @@ class RecoverReleaseTest(unittest.TestCase):
         journal, backend = self.fixture()
         a = backend.admission
         a.directory.__truediv__.return_value.exists.return_value = True
+        backend.systemd.stopped.return_value = False
         a.startup.wait_ready.return_value = False
         with self.assertRaises(RuntimeError):
             module.recover(journal, backend, OP)
         a.finalize.assert_not_called()
         backend.systemd.call.assert_not_called()
+        journal.write.assert_not_called()
+
+    def test_persisted_result_after_reboot_reuses_guarded_startup(self):
+        journal, backend = self.fixture()
+        a = backend.admission
+        previous = dict.fromkeys(backend.units, "active")
+        record = {"operation_id": OP, "previous": previous}
+        a.read.side_effect = [record, record, record]
+        backend.systemd.stopped.return_value = True
+        a.directory.__truediv__.return_value.exists.return_value = True
+        module.recover(journal, backend, OP)
+        backend.lease.acquire.assert_called_once()
+        a.startup.start.assert_called_once_with(OP, backend.units)
+        a.evidence.finish.assert_not_called()
+        a.finalize.assert_called_once_with(OP, backend.units)
+        journal.write.assert_called_once_with(OP, "released")
+
+    def test_stopped_workloads_require_owned_barrier_for_restart(self):
+        journal, backend = self.fixture()
+        a = backend.admission
+        backend.systemd.stopped.return_value = True
+        a.directory.__truediv__.return_value.exists.return_value = True
+        a.closed.return_value = False
+        with self.assertRaises(RuntimeError):
+            module.recover(journal, backend, OP)
+        a.startup.start.assert_not_called()
+        a.finalize.assert_not_called()
         journal.write.assert_not_called()
 
     def test_wrong_journal_refused(self):

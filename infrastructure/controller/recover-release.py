@@ -30,16 +30,18 @@ def recover(journal, backend, op):
     if not a.startup.closed(op):
         raise RuntimeError("Startup authorization still present")
     result = a.directory / a.evidence.name(op, "restored")
-    if result.exists() or result.is_symlink():
+    has_result = result.exists() or result.is_symlink()
+    if has_result:
         if not a.evidence.confirmed(op, backend.units):
             raise RuntimeError("Restoration result does not match intent")
         previous = a.read(a.evidence.name(op, "restored"))["previous"]
         active = tuple(u for u in backend.units if previous[u] == "active")
-        if (not a.startup.wait_ready(active) or not backend.topology_valid()
-                or not a.finalize(op, backend.units, resume=True) or not backend.released(op)):
-            raise RuntimeError("Previously restored workloads are not confirmed")
-        journal.write(op, "released")
-        return
+        if not active or not all(backend.systemd.stopped(u) for u in backend.units):
+            if (not a.startup.wait_ready(active) or not backend.topology_valid()
+                    or not a.finalize(op, backend.units, resume=True) or not backend.released(op)):
+                raise RuntimeError("Previously restored workloads are not confirmed")
+            journal.write(op, "released")
+            return
     if not a.closed(op, backend.units):
         raise RuntimeError("Admission evidence mismatch")
     previous = a.read("blocked.json")["previous"]
@@ -47,11 +49,12 @@ def recover(journal, backend, op):
         "operation_id": op, "previous": previous
     }:
         raise RuntimeError("Restoration intent mismatch")
-    backend.systemd.call("stop", "--", *backend.units)
-    failed = tuple(unit for unit in backend.units
-                   if backend.systemd.properties(unit).get("ActiveState") == "failed")
-    if failed:
-        backend.systemd.call("reset-failed", "--", *failed)
+    if not has_result:
+        backend.systemd.call("stop", "--", *backend.units)
+        failed = tuple(unit for unit in backend.units
+                       if backend.systemd.properties(unit).get("ActiveState") == "failed")
+        if failed:
+            backend.systemd.call("reset-failed", "--", *failed)
     if not all(backend.systemd.stopped(u) for u in backend.units):
         raise RuntimeError("Workloads not stopped")
     if not backend.lease.acquire():
@@ -65,8 +68,11 @@ def recover(journal, backend, op):
     try:
         if not a.startup.start(op, active) or not a.matches(previous):
             raise RuntimeError("Controlled startup failed")
-        a.evidence.finish(op, previous, lambda states:
-            backend.topology_valid() and a.matches(states))
+        if not backend.topology_valid():
+            raise RuntimeError("Recovery topology changed")
+        if not has_result:
+            a.evidence.finish(op, previous, lambda states:
+                backend.topology_valid() and a.matches(states))
         if not a.finalize(op, backend.units) or not backend.released(op):
             raise RuntimeError("Release not confirmed")
         journal.write(op, "released")
