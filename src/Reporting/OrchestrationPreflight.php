@@ -15,6 +15,11 @@ final class OrchestrationPreflight
             return 'environment_refused';
         }
         if (!OrchestrationServiceIdentity::allowed()) return 'identity_refused';
+        try {
+            app(ApplicationVerification::class)->preflight();
+        } catch (\Throwable) {
+            return 'verification_preflight_failed';
+        }
         $lock = new DeploymentLock();
         try {
             if (!app()->bound(HostQuiescence::class)) {
