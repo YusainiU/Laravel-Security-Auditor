@@ -13,6 +13,15 @@
 - End the turn only when the approved package is complete or no authorized work can advance because operator input or explicit approval is required. Report the exact blocker and the work already verified.
 - Apply all project security safeguards, including SECURITY-REQUIREMENTS.md where present. Obtain explicit approval before destructive testing, changes to actual Windows policies, privilege elevation, merging into main, or publishing a release. Treat the approved disposable fixture as reusable unless the operator requests retirement.
 
+## Resource-efficient autonomous development
+
+- Finish existing objectives first. Batch related implementation, tests, documentation and verification. Reuse existing code, architecture and test infrastructure. Prefer targeted, maintainable changes and avoid speculative features, refactoring or extra phases.
+- Inspect relevant files with targeted searches. Avoid broad rescans, rereading unchanged files, repeated diagnostics and lengthy output. Keep explanations concise and maintain a short development checkpoint for resuming work.
+- Start from the checkpoint and repository status. Take the shortest safe path through authorized, reversible work without waiting for routine confirmation. Respect sandbox and approval requirements. Seek operator intervention for destructive actions, required privileges or credentials, major architecture decisions, production deployment, security-sensitive approvals or persistent failures that cannot be resolved efficiently.
+- Run targeted tests during development and full regressions at meaningful milestones. Reuse passing results when subsequent changes cannot affect them. Diagnose failures systematically. Usage limits never justify weaker assertions, skipped required checks or compromised security, data integrity, access controls, backup, recovery, rollback, production stability or maintainability.
+- Use bounded batches with clear exit criteria. When the operator sets an allowance target, use it for the active session and check actual usage at meaningful checkpoints if available. Avoid invented estimates. Ask the operator to check `/status` when needed. Preserve progress and report concrete blockers when work becomes unexpectedly complex.
+- For resource-limited milestones, report the work completed, files changed, verification results, outstanding issues, Git commit details when applicable and the next action. Keep the report concise.
+
 ## Security invariants
 - Production auditing only until explicitly approved and independently validated; production remediation and rollback remain unsupported. Never bypass environment restrictions or change APP_ENV to evade them.
 - Preserve fail-closed authorization, separate audit/remediation/rollback gates, queue isolation, subprocess environment sanitization, trusted executable paths, private cache directories, atomic locks, revision checks, snapshot integrity and recovery evidence.
