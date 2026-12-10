@@ -1,6 +1,11 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from controller import Controller
+from journal import Journal
+from workload_lock import WorkloadLock
 from systemd_backend import Backend
 
 OP="12345678-1234-1234-1234-123456789abc"
@@ -70,6 +75,50 @@ class Tests(unittest.TestCase):
         self.a.approved=True
         self.assertFalse(self.b.release(OP))
         self.assertTrue(self.a.blocked)
+
+    def test_restart_after_barrier_closes_during_acquisition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Journal(directory)
+            with patch.object(self.s, "call", side_effect=TimeoutError):
+                with self.assertRaises(TimeoutError):
+                    Controller(journal, self.b).execute("acquire", OP)
+            self.assertTrue(self.a.blocked)
+            self.assertEqual(self.s.active, set(UNITS))
+            self.check_restarted_controller(directory, "acquiring")
+
+    def test_restart_with_held_journal_and_lost_workload_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lock_path = Path(directory) / "workloads.lock"
+            lock_path.touch(mode=0o600)
+            self.b.lease = WorkloadLock(lock_path)
+            try:
+                self.assertEqual(Controller(Journal(directory), self.b).execute("acquire", OP), "held")
+                self.assertTrue(self.b.lease.held())
+            finally:
+                self.b.lease.release()
+            self.assertFalse(self.s.active)
+            self.check_restarted_controller(directory, "held")
+
+    def check_restarted_controller(self, directory, phase):
+        journal = Journal(directory)
+        backend = Backend(UNITS, self.a, self.s, WorkloadLock(Path(directory) / "workloads.lock"), EXPECTED)
+        controller = Controller(journal, backend)
+        other = "22345678-1234-1234-1234-123456789abc"
+        events = self.a.events.copy()
+        self.a.approved = True
+        self.assertEqual(controller.execute("capability", None), "unsupported")
+        with (patch.object(backend, "dependencies_readable") as probe,
+              patch.object(backend.lease, "acquire") as reacquire):
+            for operation in (OP, other):
+                for action in ("acquire", "inspect", "verify_dependencies", "release"):
+                    with self.subTest(phase=phase, action=action, operation=operation):
+                        self.assertEqual(controller.execute(action, operation), "uncertain")
+            probe.assert_not_called()
+            reacquire.assert_not_called()
+        self.assertEqual(journal.read(), {"operation_id": OP, "state": phase})
+        self.assertEqual(self.a.events, events)
+        self.assertTrue(self.a.blocked)
+        self.assertFalse(backend.lease.held())
 
     def test_topology_change(self):
         self.assertTrue(self.b.acquire(OP))

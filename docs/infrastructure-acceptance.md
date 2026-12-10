@@ -127,3 +127,16 @@ The original failure and passing rerun logs were retained outside the fixture. T
 | Original failure log | `9242f10d44abc0ecb120778fa8da5d6f4612cbc9083cc6bef1365383fbf6adff` |
 | Patched helper | `74f45635ce0fff25d7a611ab29dbc47a31efa1cae24cc4a934af6f06209d0fa9` |
 | Passing rerun log | `b57fa464a8a764c4c57da0477ddd58a5f6b778ad6623bcce05bae99f0c2f7d82` |
+
+## Rehearsing interruption before release
+
+Use separate disposable fixtures for acquisition and mutation. Both runs end with an unresolved operation. Keep the timer disabled. Record the Windows restart separately from the WSL boot ID change.
+
+| Checkpoint | Evidence to capture before restart |
+| --- | --- |
+| Acquisition | Interrupt after the operation owns `blocked.json` and before the service stop completes. Verify the journal and admission state both say `acquiring`. Record the previous workload states and the current application row. An existing process can still be active at this point. |
+| Mutation | Interrupt during a synthetic dependency update after the journal and admission state both reach `held`. Record the last completed update step, manifest and lockfile hashes, guarded workload states, maintenance ownership, and recovery evidence. |
+
+For each run, save the operation ID, application revision and active slot, admission record, controller journal, boot ID, and workload and timer states outside the distro. After reboot, inspect them before starting any services. Verify the same operation still owns the barrier, the application retains the unresolved row, and no new operation or release was recorded. Verify each guarded unit is stopped and its ordinary startup is denied by the admission guard before application code runs. Record the guard outcome and workload process state. A failed HTTP request alone cannot establish that the guard ran. For the mutation case, compare the dependency and recovery evidence before any recovery action. Preserve each unresolved fixture for review.
+
+Controller regressions reopen the journal with a fresh backend after a simulated stop timeout or loss of the exclusive workload lock. Both checkpoints refuse acquisition, dependency verification and release while retaining the original journal and barrier. The systemd units and admission provider in these tests are test doubles. Live Windows reboot results for these two checkpoints are pending.
