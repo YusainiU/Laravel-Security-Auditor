@@ -162,3 +162,11 @@ Ordinary start attempts for both guarded services produced fresh systemd admissi
 | --- | --- |
 | Pre-restart checkpoint | `444f9b581b2c1e812d58205b9c541a07c4e20cc6d8ce7f2a87c226671c4dc4b5` |
 | Passing post-restart log | `dd345bd731cbe5c2f84224b40b203552bfd5c09fe0eb89a472754725b4f99893` |
+
+## Legal Desk dashboard submission on rc.4
+
+On 10 December 2026, a disposable WSL 2 installation of Legal Desk Assistance at `7e6dfa6` ran Auditor `v0.4.0-rc.4`. An authenticated operator session previewed the synthetic Composer update from 1.0.3 to 1.0.4, verified that the submit button was enabled, and submitted through Livewire. A manual start of the coordinator processed request `da15e2d6-e214-43d6-af1d-512e2fd08c1b`. The timer stayed disabled. The verifier found a single completed operation with the active slot cleared, the lockfile and installed marker at 1.0.4, and no pending recovery or maintenance marker. Both guarded services were active, the workload dependency access probe passed, and the health endpoint returned HTTP 200.
+
+In an earlier run the synthetic update shipped two files with mode 0600. The updated application passed PHPUnit under the remediation identity, but the guarded workload account lacked read access to those files. Recovery restored 1.0.3 and held maintenance for review. The passing run used the same release with group-readable synthetic package files (0640). A separate fixture configuration error used a 600-second verification timeout. Development commit `e8b8978` checks verification prerequisites before the coordinator claims a request.
+
+Passing dashboard log SHA-256: `f64f8a966ec70acabf1d83d96c3d15286ef533fbd6561fd22b77e0d5e0b10d27`.
