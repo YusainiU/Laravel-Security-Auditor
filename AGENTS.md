@@ -74,3 +74,29 @@ Avoid unnecessary repetition and lengthy unstructured responses.
 - Never merge into main without explicit approval.
 - Report the commit SHA, branch name, test results and push status.
 - Verify that the remote branch contains the completed commit.
+
+## Quality Assurance and Model Escalation
+
+Resource conservation must never take precedence over correctness, security, data integrity or application stability.
+
+When operating with a more resource-efficient model:
+
+- Follow the existing architecture and established implementation patterns.
+- Verify assumptions against the actual source code.
+- Do not invent APIs, configuration options, methods or dependencies.
+- Consider edge cases, failure conditions and backward compatibility.
+- Review all modified code before declaring implementation complete.
+- Add appropriate regression tests for every significant bug fix.
+- Do not weaken existing tests to obtain successful results.
+- Do not treat passing tests as conclusive evidence of security or correctness.
+- Avoid speculative fixes and repeated unsuccessful implementation attempts.
+
+If a task involves complex architectural decisions, security boundaries, concurrency, transaction integrity, authentication, authorisation, destructive operations, backup, rollback or production recovery, assess whether the current model and reasoning effort are sufficient.
+
+If greater reasoning capability is required, stop at a safe checkpoint and recommend switching to GPT-6.2-Astra or increasing reasoning effort.
+
+Preserve sufficient context so development can resume without repeating previous work.
+
+For significant security-sensitive milestones, recommend an independent review using a stronger model before merging or releasing the changes.
+
+The objective is to reduce unnecessary resource consumption, not to reduce engineering standards.
