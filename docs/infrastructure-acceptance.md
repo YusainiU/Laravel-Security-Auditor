@@ -60,13 +60,13 @@ The configured dedicated provider implements guarded startup, durable admission 
 
 The observed WSL cases support review of a non-production candidate for dedicated hosts. The Legal Desk fixture used two workloads and an offline synthetic Composer dependency. A separate WSL fixture tested controller timing at the eight-workload inventory limit. Tests across an Ubuntu WSL distro restart do not establish behavior after a physical host reboot, and the HTTP dashboard test did not exercise browser rendering.
 
-The package suite checks approval replay, duplicate claims, stale revisions, and per-user status lookup. The single-operator HTTP case exercised the real systemd coordinator. The separate multi-user HTTP case used a synthetic readiness observation and left the only request pending, so it covers submission and status isolation without running a controller. Interrupted mutation across a host reboot remains open. The acquisition rehearsal below covers the tested Windows and WSL topology. The controller applies a shared 27-second budget to each authenticated exchange, including systemd polling and dependency probes, inside the native transport’s 30-second budget. Timeout regressions verify that an interrupted operation retains its transitional journal and a late probe does not report success. A deliberately slow systemd stop was exercised in WSL. The controller regression covers serialization of an eight-service inventory against the existing 4,096-byte limit and verifies command drift detection with both profile formats. Live eight-workload timing passed for synthetic services. Review workload stop, startup and dependency verification times for each target host. Keep automated activation disabled pending review of the target topology.
+The package suite checks approval replay, duplicate claims, stale revisions, and per-user status lookup. The single-operator HTTP case exercised the real systemd coordinator. The separate multi-user HTTP case used a synthetic readiness observation and left the only request pending, so it covers submission and status isolation without running a controller. The acquisition and mutation rehearsals below cover the tested Windows and WSL topology. The controller applies a shared 27-second budget to each authenticated exchange, including systemd polling and dependency probes, inside the native transport’s 30-second budget. Timeout regressions verify that an interrupted operation retains its transitional journal and a late probe does not report success. A deliberately slow systemd stop was exercised in WSL. The controller regression covers serialization of an eight-service inventory against the existing 4,096-byte limit and verifies command drift detection with both profile formats. Live eight-workload timing passed for synthetic services. Review workload stop, startup and dependency verification times for each target host. Keep automated activation disabled pending review of the target topology.
 
 ## Development branch release checks on 9 December 2026
 
 At `ef7d804`, 83 Python controller tests, 24 PHP regression scripts and 12 Rust transport tests passed. The PHP rerun covered orchestration, administrative acknowledgement, host quiescence and native transport. It used the candidate source in an isolated checkout with dependencies from the local package checkout. The Rust suite used the locked dependencies offline under normal WSL Unix-socket permissions. All 194 checked PHP files passed syntax validation, Composer metadata passed strict validation, and Gitleaks reported zero findings across 820 reachable commits.
 
-The development branch is ready for non-production release review. Before enabling automatic remediation on a target host, review its guarded service topology and timing, and verify recovery on that host. The [December 10 rehearsal](#windows-reboot-during-release-on-wsl-2) covers interrupted release on the tested Windows and WSL topology. The [acquisition rehearsal](#windows-reboot-during-acquisition-on-wsl-2) also passed.
+The development branch is ready for non-production release review. Before enabling automatic remediation on a target host, review its guarded service topology and timing, and verify recovery on that host. The [December 10 rehearsal](#windows-reboot-during-release-on-wsl-2) covers interrupted release on the tested Windows and WSL topology. The [interrupted acquisition rehearsal](#windows-reboot-during-acquisition-on-wsl-2) and [interrupted mutation rehearsal](#windows-reboot-during-mutation-on-wsl-2) also passed.
 
 ## Separate Legal Desk activation rehearsal
 
@@ -139,7 +139,7 @@ Use separate disposable fixtures for acquisition and mutation. Both runs end wit
 
 For each run, save the operation ID, application revision and active slot, admission record, controller journal, boot ID, and workload and timer states outside the distro. After reboot, inspect them before starting any services. Verify the same operation still owns the barrier, the application retains the unresolved row, and no new operation or release was recorded. Verify each guarded unit is stopped and its ordinary startup is denied by the admission guard before application code runs. Record the guard outcome and workload process state. A failed HTTP request alone cannot establish that the guard ran. For the mutation case, compare the dependency and recovery evidence before any recovery action. Preserve each unresolved fixture for review.
 
-Controller regressions reopen the journal with a fresh backend after a simulated stop timeout or loss of the exclusive workload lock. Both checkpoints refuse acquisition, dependency verification and release while retaining the original journal and barrier. The systemd units and admission provider in these tests are test doubles. The live Windows reboot result for mutation is pending.
+Controller regressions reopen the journal with a fresh backend after a simulated stop timeout or loss of the exclusive workload lock. Both checkpoints refuse acquisition, dependency verification and release while retaining the original journal and barrier. The systemd units and admission provider in these tests are test doubles.
 
 ## Windows reboot during acquisition on WSL 2
 
@@ -151,3 +151,14 @@ The verifier attempted an ordinary start of each guarded web and queue service. 
 | --- | --- |
 | Pre-restart checkpoint | `3344762004a48e484f8948863da75bce072e2af5ad6c1f1572028550e2de222f` |
 | Passing post-restart log | `232dc70f5ec2cb519cd591bd46eb587e44324f7b45b87832bd4f36ada587bbd1` |
+
+## Windows reboot during mutation on WSL 2
+
+On 10 December 2026, the disposable fixture running commit `9f21055` paused after Composer updated the synthetic dependency lock to `1.0.4` and before installation. The installed marker still read `1.0.3`. After Windows restarted and the WSL boot ID changed, operation `0633b266-9949-4410-a220-988979e07c73` remained `executing` at revision 4. It retained the active slot and maintenance ownership. The controller journal and admission state still recorded `held`. The Composer manifests, pending recovery marker, backup file digest, maintenance file, journal and admission records matched the saved checkpoint.
+
+Ordinary start attempts for both guarded services produced fresh systemd admission-condition skips. Both services stayed inactive with no main PID or main executable start timestamp. The checkpoint matched again after both attempts. The remediation timer was disabled and inactive. The operator then retired `Auditor-Mutation-Acceptance` with the operation still unresolved.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Pre-restart checkpoint | `444f9b581b2c1e812d58205b9c541a07c4e20cc6d8ce7f2a87c226671c4dc4b5` |
+| Passing post-restart log | `dd345bd731cbe5c2f84224b40b203552bfd5c09fe0eb89a472754725b4f99893` |
