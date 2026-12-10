@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recover an interrupted release after reboot when matching restoration evidence survives and all guarded workloads are stopped. The helper uses controlled startup behind the operation’s existing admission barrier before confirming release.
 - Make the recovery permission smoke test portable across environments with different group permissions.
 - Record retained Legal Desk acceptance, recovery smoke results across PHP versions, and native transport build verification.
 

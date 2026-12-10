@@ -66,7 +66,7 @@ The package suite checks approval replay, duplicate claims, stale revisions, and
 
 At `ef7d804`, 83 Python controller tests, 24 PHP regression scripts and 12 Rust transport tests passed. The PHP rerun covered orchestration, administrative acknowledgement, host quiescence and native transport. It used the candidate source in an isolated checkout with dependencies from the local package checkout. The Rust suite used the locked dependencies offline under normal WSL Unix-socket permissions. All 194 checked PHP files passed syntax validation, Composer metadata passed strict validation, and Gitleaks reported zero findings across 820 reachable commits.
 
-The development branch is ready for non-production release review. Before enabling automatic remediation on a target host, review its guarded service topology and timing, and verify recovery on that host. Physical-reboot recovery is still unverified.
+The development branch is ready for non-production release review. Before enabling automatic remediation on a target host, review its guarded service topology and timing, and verify recovery on that host. The [December 10 rehearsal](#windows-reboot-during-release-on-wsl-2) covers interrupted release on the tested Windows and WSL topology.
 
 ## Separate Legal Desk activation rehearsal
 
@@ -112,4 +112,18 @@ A fresh Ubuntu 24.04.5 WSL 2 distro used a separate systemd manager and the publ
 
 The disabled timer was started for one trigger. Request inspection passed, the coordinator recorded `completed` and exited 0, and the lockfile comparison showed exactly one change from synthetic version 1.0.0 to 1.0.1. Remediation `d52c4ba6-0883-4bd6-8a60-cd3dc09c05cf` completed and orchestration `28f5935f-cd6a-4756-a47f-a206f9cf5fee` settled at revision 8. Baseline and post-update isolated PHPUnit verification passed. Both restored workload identities read the new installed marker on PHP 8.5.13, HTTP health returned 200, and application lifecycle evidence was settled. The timer ended disabled and inactive.
 
-The log was saved outside the disposable distro before it was unregistered. Its SHA-256 is `2c0a113cc6c1aad6738fdf45ae5e17fae191b4e635cf11b2b1ae1ccdb5c875ff`. The disposable virtual disk and installation directory were confirmed absent. The retained Ubuntu fixture returned HTTP 200 after deletion. Physical-host reboot recovery remains open.
+The log was saved outside the disposable distro before it was unregistered. Its SHA-256 is `2c0a113cc6c1aad6738fdf45ae5e17fae191b4e635cf11b2b1ae1ccdb5c875ff`. The disposable virtual disk and installation directory were confirmed absent. The retained Ubuntu fixture returned HTTP 200 after deletion.
+
+## Windows reboot during release on WSL 2
+
+On 10 December 2026, the operator restarted Windows with an interrupted release in the disposable `Auditor-Reboot-Acceptance` distro. The WSL boot ID changed. Operation `1de6f988-99bc-4cd1-86da-f413220c2c2b` retained its admission barrier, matching restoration records and application revision 8. Both previously active services were inactive and dead. The published rc.4 helper waited for readiness and exited 1 before reconciliation.
+
+The patched helper verified that all workloads were stopped, the operation owned the barrier, and the workload lease was available. It used guarded startup for the previously active units and confirmed release. The staged test reconciled that exact operation to `completed` at revision 9 with the active slot cleared and maintenance ownership released. Both services returned active, the guarded web account read the synthetic 1.0.4 dependency marker, and the web health endpoint returned HTTP 200. The timer ended disabled and inactive. The application lifecycle check reported settled evidence and the rerun exited 0.
+
+The original failure and passing rerun logs were retained outside the fixture. Their SHA-256 digests are recorded below.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Original failure log | `9242f10d44abc0ecb120778fa8da5d6f4612cbc9083cc6bef1365383fbf6adff` |
+| Patched helper | `74f45635ce0fff25d7a611ab29dbc47a31efa1cae24cc4a934af6f06209d0fa9` |
+| Passing rerun log | `b57fa464a8a764c4c57da0477ddd58a5f6b778ad6623bcce05bae99f0c2f7d82` |
