@@ -121,6 +121,22 @@ class RecoverReleaseTest(unittest.TestCase):
         a.finalize.assert_not_called()
         journal.write.assert_not_called()
 
+    def test_review_required_refuses_restart_despite_matching_release_intent(self):
+        journal, backend = self.fixture()
+        a = backend.admission
+        a.state.read.return_value = {"state": "review_required", "operation_id": OP}
+        record = {"operation_id": OP, "previous": dict.fromkeys(backend.units, "active")}
+        a.read.side_effect = [record, record]
+        with self.assertRaisesRegex(RuntimeError, "Unsupported admission recovery state"):
+            module.recover(journal, backend, OP)
+        backend.systemd.call.assert_not_called()
+        backend.lease.acquire.assert_not_called()
+        a.startup.start.assert_not_called()
+        a.state.transition.assert_not_called()
+        a.evidence.finish.assert_not_called()
+        a.finalize.assert_not_called()
+        journal.write.assert_not_called()
+
     def test_wrong_journal_refused(self):
         journal, backend = self.fixture()
         journal.read.return_value = None
