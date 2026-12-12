@@ -155,6 +155,18 @@ foreach (['release_pending', 'review_required'] as $state) {
     ]);
     $host->done = true;
     $calls = $host->calls;
+    // Older coordinators recorded successful tests without release digests.
+    $history = DB::table('security_auditor_remediations')->where('id', $id);
+    $operation = DB::table('security_auditor_orchestrations')->where('id', $op);
+    $before = (array) $operation->first();
+    foreach ([['release_fingerprint'], ['release_vendor_digest'], ['release_fingerprint', 'release_vendor_digest']] as $missing) {
+        $partial = array_diff_key($verification, array_flip($missing));
+        $history->update(['verification'=>json_encode($partial, JSON_THROW_ON_ERROR)]);
+        $check(!$repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision),
+            'Accepted incomplete release evidence for '.$state);
+        $check((array) $operation->first() === $before, 'Incomplete evidence changed operation ownership or revision');
+    }
+    $history->update(['verification'=>json_encode($verification, JSON_THROW_ON_ERROR)]);
     foreach (['unconfirmed', 'vendor_changed', 'manifest_changed', 'queue'] as $scenario) {
         ReleaseFixture::$scenario = $scenario;
         $check(!$repo->reconcileCompletedRelease(new DeploymentLock(), $host, $op, $revision), 'Reconciled with '.$scenario);

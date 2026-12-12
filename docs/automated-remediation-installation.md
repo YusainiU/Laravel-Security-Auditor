@@ -103,6 +103,14 @@ Inspect systemctl status and journalctl for security-auditor-controller.service 
 
 If controller release is interrupted on an approved dedicated systemd host, preserve the application row and controller journal. The installed offline `recover-release.py` helper is for an already authorized release, with the controller and timer stopped and unguarded workloads excluded. It can finish from matching restoration evidence and live workload readiness. With the development fix, if all managed workloads are stopped after reboot and the operation still owns the admission barrier, the helper uses controlled startup for the previously active units and checks readiness before confirming release. Uncertain evidence requires manual review. Once the controller positively confirms release, use the application's `security:orchestration-reconcile` command with the exact operation and revision. See the [CLI reference](cli-reference.md).
 
+### Completed updates awaiting release review
+
+A completed Composer update and passing application tests do not establish that the guarded workloads restarted. Check the original workload journals for startup failures, including dependency read or directory traversal errors under each workload identity. Match the controller journal, admission state and restoration evidence to the same operation and host. An absent Laravel maintenance file alone cannot prove release.
+
+For a completed update, `security:orchestration-reconcile` requires both `release_fingerprint` and `release_vendor_digest` in the original remediation verification record. They must match the current manifests and dependency tree. An older record containing only successful baseline and post-update checks cannot be reconciled by this command. Preserve the active operation and recovery evidence for independent review. Never backfill missing digests from the current installation, reuse another host's release evidence or use rollback history acknowledgement to clear an orchestration.
+
+An unresolved operation takes precedence over coordinator freshness. After supported settlement and target-host acceptance, the dashboard requires a successful coordinator observation (`no_request` or `completed`) less than 90 seconds old. A preflight check alone does not publish that observation. Run a fresh preview under the authorized account before submitting.
+
 The installer does not configure arbitrary web servers, create accounts, change application ownership, or certify the host topology. These remain administrator responsibilities.
 
 ## Offline infrastructure maintenance checks
