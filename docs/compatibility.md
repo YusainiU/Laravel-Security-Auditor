@@ -17,6 +17,8 @@ Use composer check-platform-reqs on the actual host. CLI, FPM and worker PHP ver
 
 On PHP 8.3.37 with Symfony Process 7.4.24, the Composer subprocess regression verified credential isolation. A separate disposable filesystem fixture passed all nine worker executable and permission checks with automatic Composer discovery. Worker readiness and Composer environment smoke checks also passed on PHP 8.3.37.
 
+The recovery branch at `8b42c3d` plus the Composer environment smoke test correction passed all 61 package PHP scripts on PHP 8.4.28 with Illuminate Console 13.44.1, Illuminate Database 13.45.0 and Symfony Process 8.2.0. The run used an isolated source export and a copy of the development workspace's installed dependencies. Host application checks were outside this run. The live recovery smoke test verified baseline ownership and modes and skipped the supplementary-group case because no assignable group was available.
+
 The standalone live and interrupted recovery smoke tests passed on PHP 8.3.37, 8.4.28 and 8.5.13 on the recovery development branch. Each interrupted run passed 258 checks. The restricted environment exercised restored baseline groups and modes.
 
 At `e4f2628`, nine additional package regressions passed on PHP 8.5.13 with Illuminate Database 13.45.0 and in-memory SQLite. They covered recovery transactions and final review, history acknowledgement, host finalization, release ownership, readiness, refusal, concurrency, and database-backed dashboard status isolation. The tests loaded matching SQLite and mbstring extensions from a temporary directory.
