@@ -21,6 +21,7 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:recovery-reconcile ID --confirm-quiesced | Inspect interrupted dependency recovery |
 | security:history-acknowledge ID BACKUP --message-sha256=HASH --reason=REASON --confirm-quiesced | Record independent review of a historical stopped rollback |
 | security:orchestration-reconcile OPERATION REVISION --confirm-reviewed | Settle an already confirmed orchestration release |
+| security:orchestration-retire OPERATION 8 BASELINE | [Offline legacy retirement](legacy-orchestration-retirement.md) with independent approval and retained admission hold |
 
 ## Audits and previews
 Audit accepts --php, --composer and --npm together; no flags selects all. Exit 0 clean/not applicable, 1 findings, 2 incomplete (takes precedence). PHP inspection is incomplete by design, not CVE matching. Fix requires exactly one scanner, is preview-only, and can return 2 for refusal/failure. Composer preview uses the dedicated sanitized environment and preserves installation mode. Both Composer and npm previews suppress raw subprocess output and report fixed diagnostics; use the protected web preview for recognized Composer operations. Dry runs may contact repositories and write caches.

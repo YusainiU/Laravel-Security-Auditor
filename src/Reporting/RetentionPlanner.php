@@ -24,7 +24,7 @@ final class RetentionPlanner
             if ($count > $policy->maxCount) $reasons[] = 'count';
             if ($bytes > $policy->maxBytes) $reasons[] = 'storage';
             if (!$reasons) continue;
-            if ($verified < $policy->minVerified || ($row['verified'] && $verified <= $policy->minVerified)) {
+            if (($row['retirement'] ?? false) || $verified < $policy->minVerified || ($row['verified'] && $verified <= $policy->minVerified)) {
                 $protected[] = $row['id']; continue;
             }
             $candidates[] = ['id'=>$row['id'],'bytes'=>$row['bytes'],'reasons'=>$reasons];

@@ -22,6 +22,7 @@ final class RetentionPreview
             if (!$uid || !WorkerPermissions::privateDirectory($root,$uid)) throw new \RuntimeException('Backup inventory unavailable');
             if (Remediation::query()->whereIn('status',['queued','running','interrupted','recovery_failed'])->exists()) throw new \RuntimeException('Pending or unresolved recovery');
             $inventory = new BackupInventory();
+            $protected = RetirementBackups::protectedIds();
             $rows = [];
             foreach ($inventory->ids($root) as $id) {
                 if (!WorkerPermissions::privateDirectory($root.'/'.$id,$uid)) throw new \RuntimeException('Unsafe backup permissions');
@@ -33,7 +34,7 @@ final class RetentionPreview
                     try { (new DependencySnapshot())->verify($root.'/'.$id); $verified = true; }
                     catch (\Throwable) { /* Not a verified recovery point. */ }
                 }
-                $rows[] = ['id'=>$id,'modified'=>$row['modified'],'bytes'=>$details['total_bytes'],'verified'=>$verified];
+                $rows[] = ['id'=>$id,'retirement'=>in_array($id, $protected, true),'modified'=>$row['modified'],'bytes'=>$details['total_bytes'],'verified'=>$verified];
             }
             return (new RetentionPlanner())->plan($rows,$policy,time());
     }

@@ -105,6 +105,8 @@ If controller release is interrupted on an approved dedicated systemd host, pres
 
 ### Completed updates awaiting release review
 
+For an independently decommissioned legacy installation, see the optional [retirement procedure](legacy-orchestration-retirement.md). Retirement retains the admission hold.
+
 A completed Composer update and passing application tests do not establish that the guarded workloads restarted. Check the original workload journals for startup failures, including dependency read or directory traversal errors under each workload identity. Match the controller journal, admission state and restoration evidence to the same operation and host. An absent Laravel maintenance file alone cannot prove release.
 
 A controller journal in `releasing` can coexist with admission in `review_required`. Matching `blocked.json` and `<operation>.restoring.json` show which workloads the controller intended to restore. They do not prove readiness or completed restoration. Unless release is already confirmed, the offline helper requires admission in `restoring` for the same operation. Admission in `review_required` has no supported outgoing transition. Preserve archived records separately from any replacement controller. Never copy them into the active installation or run recovery against another host's workloads.

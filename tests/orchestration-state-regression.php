@@ -14,6 +14,7 @@ $edges = [
     'completed' => [],
     'refused' => [],
     'review_required' => [],
+    'retired' => [],
     'unknown' => [],
 ];
 $count = 0;

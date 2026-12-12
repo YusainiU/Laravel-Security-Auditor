@@ -24,6 +24,11 @@ namespace Simplydigital\SecurityAuditor\Models {
         public function exists(): bool { return in_array(self::$status,$this->statuses,true); }
     }
 }
+namespace Simplydigital\SecurityAuditor\Reporting {
+    final class RetirementBackups {
+        public static function protectedIds(): array { return []; }
+    }
+}
 namespace {
     use Simplydigital\SecurityAuditor\Reporting\{BackupDeletion,BackupInventory,DependencySnapshot,DeploymentLock};
     use Simplydigital\SecurityAuditor\Models\{Remediation,RetentionSettings};

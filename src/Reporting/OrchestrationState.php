@@ -19,6 +19,7 @@ final class OrchestrationState
         'completed' => [],
         'refused' => [],
         'review_required' => [],
+        'retired' => [],
     ];
 
     public static function allows(string $from, string $to): bool

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{DB, Facade, Schema};
 
 use Simplydigital\SecurityAuditor\Reporting\OrchestrationDashboardStatus as Status;
 
-$states = ['requested','preparing','quiesced','executing','verifying','release_pending','completed','refused','review_required'];
+$states = ['requested','preparing','quiesced','executing','verifying','release_pending','completed','refused','review_required','retired'];
 $messages = array_map([Status::class,'message'],$states);
 if (count(array_unique($messages)) !== count($states)) throw new RuntimeException('Ambiguous lifecycle messages.');
 if (Status::message('secret diagnostic') !== Status::message(null)) throw new RuntimeException('Unexpected state disclosed.');

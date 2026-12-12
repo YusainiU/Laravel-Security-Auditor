@@ -16,6 +16,7 @@ final class BackupDeletion
             if (!$uid || !WorkerPermissions::privateDirectory($root,$uid)
                 || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/D',$id)) return 'Unsafe backup selection or permissions.';
             if (!$lock->acquire(DeploymentLock::path())) return 'Deployment lock occupied.';
+            if (in_array($id, RetirementBackups::protectedIds(), true)) return 'Protected retirement evidence.';
             $workspace=storage_path('app/security-auditor/live-recovery');
             clearstatcache(true);
             if (is_link($workspace) || (file_exists($workspace) && !WorkerPermissions::privateDirectory($workspace,$uid))

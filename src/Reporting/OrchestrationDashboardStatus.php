@@ -19,6 +19,7 @@ final class OrchestrationDashboardStatus
             'release_pending' => 'Service restoration pending confirmation.',
             'completed' => 'Remediation and host release recorded as completed.',
             'refused' => 'Request refused. Review history before retrying.',
+            'retired' => 'Legacy operation retired without confirmed host release. Replacement infrastructure requires separate approval.',
             'review_required' => 'Independent recovery review required. Do not manually reopen services.',
             default => 'Status unavailable. Consult remediation history.',
         };
