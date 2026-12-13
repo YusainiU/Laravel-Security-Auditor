@@ -29,7 +29,13 @@ prepare)
         if (hash("sha256", json_encode($p, JSON_THROW_ON_ERROR)) !== $id) exit(1);
         $files = ["composer.json","composer.lock"];
         if (is_file("package.json")) $files = ["composer.json","package.json","composer.lock","package-lock.json"];
-        if (array_keys($p["before"]) !== $files || array_diff(array_keys($p["changed"]), ["composer.lock","package-lock.json"])) exit(1);
+        $locks = array_intersect($files, ["composer.lock","package-lock.json"]);
+        if (array_diff(array_keys($p["changed"]), $locks)) exit(1);
+        foreach (array_diff(array_keys($p["before"]), $files) as $path) {
+            if (!preg_match("~^packages/([A-Za-z0-9_-][A-Za-z0-9_.-]*/)+composer[.]json$~D", $path)) exit(1);
+            $files[] = $path;
+        }
+        if (array_keys($p["before"]) !== $files) exit(1);
         foreach ($files as $file) {
             $new = $p["changed"][$file] ?? "-";
             if (!preg_match("/^[a-f0-9]{64}$/D", $p["before"][$file]) || ($new !== "-" && !preg_match("/^[a-f0-9]{64}$/D", $new))) exit(1);

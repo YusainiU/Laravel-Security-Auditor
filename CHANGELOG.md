@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support tracked, locked Composer path packages under `packages/` during isolated preparation. Keep their lock entries unchanged and verify their manifest hashes against the Git base.
+
 - Add a read-only `proposal-ci verify-target` check for existing server updaters before checkout. It requires the installed and resolved revisions to match the administrator-approved pair.
 
 - Prepare Composer and npm lockfile changes in disposable CI and verify the exact reviewed Git revision with [proposal-ci](docs/update-proposals.md). Production deployment remains blocked.

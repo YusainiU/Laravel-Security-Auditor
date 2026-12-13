@@ -11,6 +11,8 @@ git config user.name Fixture
 git config user.email fixture@example.invalid
 refuse() { if "$ci" "$@" >/dev/null 2>&1; then echo "Unexpected success $*" >&2; exit 1; fi; }
 for file in composer.json package.json composer.lock package-lock.json; do echo '{}' >"$file"; done
+mkdir -p packages/Example/demo
+echo '{}' >packages/Example/demo/composer.json
 cat >artisan <<'PHP'
 <?php
 if (array_slice($argv,1) !== ['security:propose-updates','--isolated','--no-ansi','--no-interaction']) exit(1);
@@ -18,8 +20,13 @@ foreach (['composer.json','package.json','composer.lock','package-lock.json'] as
     $before[$name] = hash_file('sha256',$name);
 }
 $mode = getenv('MODE');
+$local = 'packages/Example/demo/composer.json';
+if ($mode !== 'plain') $before[$local] = hash_file('sha256',$local);
+if ($mode === 'stale-local') $before[$local] = str_repeat('0',64);
+if ($mode === 'outside') $before['packages/../composer.json'] = $before[$local];
 if ($mode === 'stale') $before['composer.json'] = str_repeat('0',64);
 $changed = $mode === 'clean' ? [] : array_fill_keys(['composer.lock','package-lock.json'],hash('sha256','{"fixed":true}'));
+if ($mode === 'change-local') $changed[$local] = $changed['composer.lock'];
 $data = compact('before','changed');
 $id = hash('sha256',json_encode($data));
 $dir = "storage/app/security-auditor/proposals/$id";
@@ -27,9 +34,14 @@ if (!is_dir($dir)) mkdir($dir,0700,true);
 foreach ($changed as $name=>$digest) file_put_contents("$dir/$name",$mode === 'tamper' ? '{}' : '{"fixed":true}');
 echo json_encode(['id'=>$id]+$data);
 PHP
-git add artisan composer.json package.json composer.lock package-lock.json
+git add packages artisan composer.json package.json composer.lock package-lock.json
 git commit -qm base
 base=$(git rev-parse HEAD)
+MODE=stale-local refuse prepare "$base"
+MODE=outside refuse prepare "$base"
+MODE=change-local refuse prepare "$base"
+plain=$(MODE=plain "$ci" prepare "$base")
+[[ -n $plain ]]
 MODE=tamper refuse prepare "$base"
 MODE=stale refuse prepare "$base"
 clean=$(MODE=clean "$ci" prepare "$base")

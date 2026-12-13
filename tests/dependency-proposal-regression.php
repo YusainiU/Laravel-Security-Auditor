@@ -68,6 +68,11 @@ case "$*" in
     '--no-plugins --no-scripts --no-interaction update demo/library --with-all-dependencies --minimal-changes --no-install --no-audit')
         [ -z "${COMPOSER_AUTH+x}" ] || exit 92
         sed -i 's/"demo\/library","version":"1.0.0"/"demo\/library","version":"1.0.1"/' composer.lock
+        if [ "$mode" = local-change ]; then sed -i 's/dev-main/dev-other/g' composer.lock; fi
+        if [ "$mode" = local-drift ]; then echo '{}' >packages/Example/demo/composer.json; fi
+        if [ -f packages/Example/demo/composer.json ]; then
+            test "$GIT_CEILING_DIRECTORIES" = "$(dirname "$PWD")" || exit 93
+        fi
         if [ "$mode" = auditor ]; then sed -i 's/1.0.0/2.0.0/g' composer.lock; fi
         if [ "$mode" = manifest ]; then echo '{}' >composer.json; fi
         if [ "$mode" = drift ]; then echo '{}' >"$source_dir/composer.json"; fi;;
@@ -123,6 +128,34 @@ SH);
     unlink(base_path('package-lock.json'));
     file_put_contents(base_path('mode'), 'update');
     check(array_keys(propose(0)['changed']) === ['composer.lock'], 'Composer-only project');
+    $path = 'packages/Example/demo';
+    $file = $path.'/composer.json';
+    mkdir(base_path($path), 0700, true);
+    $repository = ['type'=>'path', 'url'=>$path, 'options'=>['symlink'=>true]];
+    $manifest = ['repositories'=>[$repository]];
+    $lockData = json_decode($sources['composer.lock'], true);
+    $lockData['packages'][] = ['name'=>'example/demo','version'=>'dev-main','dist'=>['type'=>'path','url'=>$path]];
+    file_put_contents(base_path('composer.lock'), json_encode($lockData, JSON_UNESCAPED_SLASHES));
+    propose(1); // Undeclared path lock.
+    file_put_contents(base_path('composer.json'), json_encode($manifest));
+    propose(1); // Missing manifest.
+    symlink(base_path('composer.json'), base_path($file));
+    propose(1);
+    unlink(base_path($file));
+    file_put_contents(base_path($file), '{"name":"example/other"}');
+    propose(1);
+    file_put_contents(base_path($file), '{"name":"example/demo"}');
+    file_put_contents(base_path($path.'/private.txt'), 'fixture');
+    foreach (['local-change', 'local-drift'] as $mode) {
+        file_put_contents(base_path('mode'), $mode);
+        propose(1);
+    }
+    file_put_contents(base_path('mode'), 'update');
+    $result = propose(0);
+    $target = $storage.'/proposals/'.$result['id'];
+    check($result['before'][$file] === hash_file('sha256', base_path($file)), 'Unbound local metadata');
+    check(!file_exists($target.'/'.$path.'/private.txt'), 'Bundled source copied');
+    check(array_keys($result['changed']) === ['composer.lock'], 'Unexpected package changes');
     echo "PASS: $count dependency proposal assertions\n";
 } finally {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),

@@ -27,16 +27,10 @@ final class DependencyProposal
         if (isset($locks['npm'])) $this->npmCache();
         $before = [];
         foreach (array_merge(['composer.json'], isset($locks['npm']) ? ['package.json'] : [], array_values($locks)) as $file) {
-            $raw = $this->read(base_path($file));
-            $before[$file] = hash('sha256', $raw);
-            $stream = fopen($directory.'/'.$file, 'xb');
-            if (!$stream) throw new \RuntimeException();
-            try {
-                if (fwrite($stream, $raw) !== strlen($raw)) throw new \RuntimeException();
-            } finally {
-                fclose($stream);
-            }
+            $before[$file] = $this->stage($directory, $file);
         }
+        $local = $this->localPackages($directory);
+        $before += $this->stageLocalManifests($directory, $local);
         $entry = AuditorPackageGuard::entry($directory.'/composer.lock');
         if (isset($locks['npm'])) {
             $manifest = json_decode($this->read($directory.'/package.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -53,6 +47,7 @@ final class DependencyProposal
             if ($changed[$file] === $before[$file]) throw new \RuntimeException('Unresolved findings.');
         }
 
+        if ($local !== $this->localPackages($directory)) throw new \RuntimeException('Local package changed.');
         AuditorPackageGuard::assertUnchanged($entry, $directory.'/composer.lock');
         foreach ($locks as $name => $file) {
             if ($this->scanner->scan($name, $directory)['code'] !== 0) throw new \RuntimeException('Audit not clean.');
@@ -64,6 +59,60 @@ final class DependencyProposal
             }
         }
         return ['before'=>$before, 'changed'=>$changed];
+    }
+
+    private function stageLocalManifests(string $directory, array $local): array
+    {
+        $manifest = json_decode($this->read($directory.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $inputs = [];
+        $declared = [];
+        foreach ($manifest['repositories'] ?? [] as $repo) {
+            if (!is_array($repo) || ($repo['type'] ?? null) !== 'path') continue;
+            $path = $repo['url'] ?? null;
+            if (!is_string($path) || !preg_match('~^packages/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$~D', $path)
+                || !isset($local[$path]) || isset($declared[$path])) {
+                throw new \RuntimeException('Expected a unique locked package under packages/.');
+            }
+            $file = $path.'/composer.json';
+            if (!is_dir($directory.'/'.$path) && !mkdir($directory.'/'.$path, 0700, true)) throw new \RuntimeException();
+            $inputs[$file] = $this->stage($directory, $file);
+            $package = json_decode($this->read($directory.'/'.$file), true, 512, JSON_THROW_ON_ERROR);
+            if (!is_string($package['name'] ?? null) || $package['name'] !== $local[$path]['entry']['name']) {
+                throw new \RuntimeException('Local package identity mismatch.');
+            }
+            $declared[$path] = true;
+        }
+        if (array_diff_key($local, $declared)) throw new \RuntimeException('Undeclared local package.');
+        return $inputs;
+    }
+
+    private function stage(string $directory, string $file): string
+    {
+        $raw = $this->read(base_path($file));
+        $stream = fopen($directory.'/'.$file, 'xb');
+        if (!$stream) throw new \RuntimeException();
+        try {
+            if (fwrite($stream, $raw) !== strlen($raw)) throw new \RuntimeException();
+        } finally {
+            fclose($stream);
+        }
+        return hash('sha256', $raw);
+    }
+
+    private function localPackages(string $directory): array
+    {
+        $lock = json_decode($this->read($directory.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+        $local = [];
+        foreach (['packages','packages-dev'] as $group) {
+            foreach ($lock[$group] ?? [] as $entry) {
+                if (($entry['dist']['type'] ?? null) !== 'path') continue;
+                $path = $entry['dist']['url'] ?? null;
+                if (!is_string($path) || !is_string($entry['name'] ?? null) || isset($local[$path])) throw new \RuntimeException('Invalid path lock.');
+                $local[$path] = ['group'=>$group, 'entry'=>$entry];
+            }
+        }
+        ksort($local);
+        return $local;
     }
 
     private function read(string $path): string
@@ -99,6 +148,8 @@ final class DependencyProposal
             $args = [$binary, '--no-plugins', '--no-scripts', '--no-interaction', 'update', ...$packages,
                 '--with-all-dependencies', '--minimal-changes', '--no-install', '--no-audit'];
             $env = ComposerInstallMode::environment(true);
+            // Keep the CI branch name out of Composer path-package version inference.
+            $env['GIT_CEILING_DIRECTORIES'] = dirname($directory);
         } else {
             $runtime = (new NpmRuntime())->resolve();
             $args = [$runtime['binary'], 'audit', 'fix', '--package-lock-only', '--ignore-scripts', '--no-force'];

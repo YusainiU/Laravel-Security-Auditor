@@ -62,3 +62,9 @@ A separate synthetic integration used a local Composer advisory repository and l
 ### Server updater preflight
 
 On 13 December 2026, the shell regression passed with Git 2.43.0 in both SHA-1 and SHA-256 repositories. It verified a synthetic installed checkout without changing HEAD or tracked files. It accepted ignored runtime data and refused untracked files, dirty locks, changed targets, missing objects, stale bases, repeated deployments, merges and unrelated edits. ShellCheck passed. No application updater, migration, installation or activation ran.
+
+### Bundled Composer packages
+
+On 13 December 2026 the isolated proposal failed with a missing path repository. Copying its manifest exposed a second issue where Composer inferred a different package version from the checkout branch. With the Git discovery boundary in place, the native solver rehearsal retained the bundled package version and reference. The fixture used the tracked law resources manifest from Legal Desk `5ca671c` with synthetic dependencies and advisory services. Its reference matched the application's committed lock. Composer and npm resolved the two synthetic updates and the updater accepted the candidate with its pinned `0fcdb22` verifier. No application deployment or installation ran.
+
+64 standalone PHP scripts passed, including 66 proposal assertions. Host-only INT16 and INT18 were excluded and the supplementary-group check was unavailable. Both changed PHP files passed lint. ShellCheck and Git handoff tests passed with SHA-1 and SHA-256. The server verifier at the older pinned revision remains required by that updater.

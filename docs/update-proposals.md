@@ -6,7 +6,9 @@ Development branch only. Production remains audit-only. The package prepares a l
 
 Use a fresh disposable Linux clone of a trusted application revision with the auditor installed from its lockfile. Use a dedicated non-root runner, Bash, Git with a job identity, PHP with POSIX, trusted executable paths and private temporary storage. Use a clean job environment with no deployment secrets, inherited npm overrides, production services or shared writable caches. The application must already be configured for isolated CI. Never change a live application's environment to run this command.
 
-Use ordinary tracked files at the repository root, including composer.json and composer.lock. npm projects require both package.json and package-lock.json. Projects with npm workspaces, project .npmrc or shrinkwrap are refused. Use self-contained manifests without local path dependencies. Check advisory service access and disclosure policy before running.
+Use ordinary tracked files at the repository root, including composer.json and composer.lock. npm projects require both package.json and package-lock.json. Projects with npm workspaces, project .npmrc or shrinkwrap are refused. Check advisory service access and disclosure policy before running.
+
+For bundled Composer packages, declare an exact relative path under `packages/` with a tracked composer.json and a matching path entry in composer.lock. The solver copies just the package metadata. It rejects symlinked inputs, wildcards, absolute paths and changes to the bundled package lock entry. The CI helper checks the metadata against the base commit and allows only root lockfiles in the candidate.
 
 In a newly provisioned CI workspace with default storage paths, run the following. Supply BASE_SHA from the trusted deployment record for the application and target. Use a trusted copy of the helper from this branch.
 
@@ -41,7 +43,7 @@ This checks Git identity, sole parent, workspace cleanliness and lockfile-only c
 
 ## Existing server deployment script
 
-Use the server's existing updater for deployment. Keep preparation and build verification isolated. The following read-only check is for the updater author. It is not a deployment command.
+Use the server's existing updater for deployment. If the updater pins a specific verifier release, retain that exact verifier on the server. Use the current helper for preparation. The additional bundled-package input checks apply to preparation only. Keep preparation and build verification isolated. The following read-only check is for the updater author. It is not a deployment command.
 
 Inside the updater, take its exclusive deployment lock and fetch the reviewed objects into a trusted full clone. Get BASE_SHA and APPROVED_SHA from the protected administrator decision for this application and server. Resolve the actual fetched target independently to its full commit ID. Use a protected copy of the helper outside the candidate checkout. Before maintenance, backup or checkout, run this check from the installation root.
 
