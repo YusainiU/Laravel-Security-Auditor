@@ -68,3 +68,11 @@ On 13 December 2026, the shell regression passed with Git 2.43.0 in both SHA-1 a
 On 13 December 2026 the isolated proposal failed with a missing path repository. Copying its manifest exposed a second issue where Composer inferred a different package version from the checkout branch. With the Git discovery boundary in place, the native solver rehearsal retained the bundled package version and reference. The fixture used the tracked law resources manifest from Legal Desk `5ca671c` with synthetic dependencies and advisory services. Its reference matched the application's committed lock. Composer and npm resolved the two synthetic updates and the updater accepted the candidate with its pinned `0fcdb22` verifier. No application deployment or installation ran.
 
 64 standalone PHP scripts passed, including 66 proposal assertions. Host-only INT16 and INT18 were excluded and the supplementary-group check was unavailable. Both changed PHP files passed lint. ShellCheck and Git handoff tests passed with SHA-1 and SHA-256. The server verifier at the older pinned revision remains required by that updater.
+
+### Synthetic installation and build on 13 December 2026
+
+Auditor `c5cd11f` produced a combined candidate using a local Composer repository and a loopback npm registry. Both initial audits reported findings. Legal Desk `5ca671c` accepted the Git target in verification-only mode using its pinned verifier. The rehearsal supplied the expected commit IDs directly.
+
+In the verified disposable checkout, Composer 2.11.3 installed the locked dependencies with plugins and scripts disabled. Platform checks passed on PHP 8.4.28. The installed PHP library returned 1.0.1 and the bundled package link resolved inside the checkout. With Node 22.21.0 and npm 11.19.1, `npm ci --ignore-scripts --no-audit --no-fund` and `npm run build` succeeded. The generated JavaScript contained the installed dependency version 1.0.1. Fresh Composer and npm audits were clean against the synthetic advisory sources. Both manifests and both lockfiles remained byte-identical to the candidate.
+
+The temporary checkout was removed. This test used a small Node build script and synthetic packages. Legal Desk's full Vite build, administrator authentication, live admission, activation, health and recovery remain unverified.
