@@ -37,7 +37,29 @@ clean=$(MODE=clean "$ci" prepare "$base")
 candidate=$("$ci" prepare "$base")
 [[ $(git rev-parse HEAD) == "$base" ]]
 git diff --exit-code HEAD
+# Simulate an installed server before checkout, with ignored runtime files.
+git worktree add -q --detach server "$base"
+(
+    cd server
+    refuse verify-target "$base" "$candidate" "$base"
+    refuse verify-target "$base" "$base" "$candidate"
+    refuse verify-target "$candidate" "$candidate" "$candidate"
+    refuse verify-target "$base" "$candidate" HEAD
+    refuse verify-target "$base" "$candidate"
+    missing=$(printf '%040d' 1)
+    refuse verify-target "$base" "$missing" "$missing"
+    touch untracked
+    refuse verify-target "$base" "$candidate" "$candidate"
+    mv untracked runtime
+    echo /runtime >> "$(git rev-parse --git-path info/exclude)"
+    result=$("$ci" verify-target "$base" "$candidate" "$candidate")
+    [[ $result == "$candidate" && $(git rev-parse HEAD) == "$base" && -f runtime ]]
+    git diff --exit-code HEAD
+    echo dirty >> composer.lock
+    refuse verify-target "$base" "$candidate" "$candidate"
+)
 git checkout -q --detach "$candidate"
+refuse verify-target "$base" "$candidate" "$candidate"
 refuse verify "$base" "$candidate" # Untracked solver output.
 git worktree add -q --detach verification "$candidate"
 cd verification
@@ -50,4 +72,11 @@ refuse verify "$base" "$candidate"
 git add composer.json
 git commit -qm unrelated
 refuse verify "$candidate" "$(git rev-parse HEAD)"
-echo 'PASS Git proposal handoff'
+unrelated=$(git rev-parse HEAD)
+git checkout -q --detach "$candidate"
+refuse verify-target "$candidate" "$unrelated" "$unrelated"
+tree=$(git rev-parse "$candidate^{tree}")
+merge=$(git commit-tree "$tree" -p "$base" -p "$unrelated" -m merge)
+git checkout -q --detach "$base"
+refuse verify-target "$base" "$merge" "$merge"
+echo 'PASS Git proposal handoff and server target checks'

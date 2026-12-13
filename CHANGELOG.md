@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only `proposal-ci verify-target` check for existing server updaters before checkout. It requires the installed and resolved revisions to match the administrator-approved pair.
+
 - Prepare Composer and npm lockfile changes in disposable CI and verify the exact reviewed Git revision with [proposal-ci](docs/update-proposals.md). Production deployment remains blocked.
 - Treat malformed npm totals, inconsistent counts and mismatched package names as incomplete audits. Preserve package identifiers in CLI findings and print advisory text literally.
 - Use the configured npm cache for CLI previews. Limit npm previews to lockfile resolution and explain nonzero dry-run results in the CLI and dashboard. Neither preview applies updates.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run only in a fresh, trusted, disposable clone. The protected CI job owns approval.
+# Prepare and verify in disposable clones. Only verify-target inspects an installed checkout.
 set -euo pipefail
 umask 077
-export GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
 fail() { echo "Proposal refused. $*" >&2; exit 1; }
 sha() { [[ $1 =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || fail 'Expected a full Git object ID.'; }
 [[ $EUID != 0 && $(git rev-parse --show-toplevel) == "$PWD" ]] || fail 'Use a non-root clone at its root.'
@@ -51,18 +51,26 @@ prepare)
     if [[ $tree == "$original" ]]; then echo 'No updates needed.' >&2; exit 0; fi
     git commit-tree "$tree" -p "$base" -m "Resolve dependency advisories ($id)"
     ;;
-verify)
-    [[ $# == 3 ]] || fail 'Missing approved candidate.'
+verify|verify-target)
+    if [[ $1 == verify ]]; then
+        [[ $# == 3 && $head == "$3" ]] || fail 'Expected the approved checkout.'
+        extras=$(git ls-files --others --directory)
+        [[ -z $extras ]] || fail 'Verify in a fresh checkout before installing or building.'
+    else
+        # The updater resolves the target under its own deployment lock.
+        [[ $# == 4 && $head == "$base" && $3 == "$4" ]] || fail 'Stale installation or different target.'
+        extras=$(git ls-files --others --exclude-standard)
+        [[ -z $extras ]] || fail 'Untracked files in installation.'
+    fi
     sha "$3"
-    extras=$(git ls-files --others --directory)
-    [[ -z $extras ]] || fail 'Verify in a fresh checkout before installing or building.'
-    parents=$(git show -s --format=%P HEAD)
-    [[ $head == "$3" && $parents == "$base" ]] || fail 'Stale or unapproved candidate.'
-    changes=$(git diff-tree --no-commit-id --no-renames -r --raw --no-abbrev "$base" HEAD)
+    candidate=$(git rev-parse --verify "$3^{commit}")
+    parents=$(git show -s --format=%P "$candidate")
+    [[ $candidate == "$3" && $parents == "$base" ]] || fail 'Stale or unapproved candidate.'
+    changes=$(git diff-tree --no-commit-id --no-renames -r --raw --no-abbrev "$base" "$candidate")
     while IFS=$'\t' read -r meta path; do
         [[ $meta == ':100644 100644 '*" M" && ($path == composer.lock || $path == package-lock.json) ]] || fail 'Expected lockfile modifications only.'
     done <<<"$changes"
-    echo "$head"
+    echo "$candidate"
     ;;
-*) fail 'Use prepare BASE or verify BASE APPROVED_COMMIT.' ;;
+*) fail 'Use prepare BASE, verify BASE APPROVED or verify-target BASE APPROVED RESOLVED.' ;;
 esac

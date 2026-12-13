@@ -39,6 +39,23 @@ bash "$TRUSTED_HELPER" verify "$CURRENT_SHA" "$APPROVED_SHA"
 
 This checks Git identity, sole parent, workspace cleanliness and lockfile-only changes. Only the protected job can authenticate the administrator. The helper accepts no deployment credentials and performs no network publication.
 
+## Existing server deployment script
+
+Use the server's existing updater for deployment. Keep preparation and build verification isolated. The following read-only check is for the updater author. It is not a deployment command.
+
+Inside the updater, take its exclusive deployment lock and fetch the reviewed objects into a trusted full clone. Get BASE_SHA and APPROVED_SHA from the protected administrator decision for this application and server. Resolve the actual fetched target independently to its full commit ID. Use a protected copy of the helper outside the candidate checkout. Before maintenance, backup or checkout, run this check from the installation root.
+
+```bash
+verified=$(bash "$TRUSTED_HELPER" verify-target "$BASE_SHA" "$APPROVED_SHA" "$target") || exit 1
+[[ $verified == "$target" ]] || exit 1
+```
+
+Keep the lock through promotion and use only the verified commit ID. Never resolve a moving branch again. The helper requires the installed HEAD to equal the approved base, the target to equal the approved candidate, and the candidate to be a direct child changing only regular lockfiles. It refuses staged or tracked changes and non-ignored untracked files. Ignored runtime files are outside Git verification. Success prints the commit ID and leaves the checkout in place.
+
+The script must independently authenticate the approval, check the deployed release and enforce admission and maintenance ownership. Git checks cannot detect a held application, establish that workers are paused or authorize a migration. A script that requires an operator to confirm these conditions must retain that prompt until equivalent checks are available. Never supply an automatic yes. A preflight outside the updater lock is insufficient.
+
+## Release acceptance
+
 The following integration and acceptance checks remain required for Version 1.0.
 
 1. Automatically build the exact approved revision from its locks with Composer install and npm ci where applicable. Run application tests, asset build, platform checks and fresh locked audits. Reject changed inputs or any incomplete or failed check.

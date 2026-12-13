@@ -58,3 +58,7 @@ These tests cover dependency resolution. They do not establish production instal
 Following `db082cc`, 64 standalone PHP scripts passed including 49 proposal assertions, with the same host exclusions and unavailable supplementary group. Four PHP lints, strict Composer validation, ShellCheck and `bash tests/proposal-ci.sh` passed. The Git fixture rejected artifact substitution, stale inputs, incorrect approval SHA, dirty workspaces and unrelated changes.
 
 A separate synthetic integration used a local Composer advisory repository and loopback npm registry with the versions above. Both native solvers resolved 1.0.0 to 1.0.1 in the same proposal, with clean follow-up audits. The original inputs remained intact and neither dependency tree was installed. Both proposed lockfiles matched the verified Git checkout byte for byte. The experiment used a console test harness. Protected administrator approval, application build, deployment and recovery remain unverified.
+
+### Server updater preflight
+
+On 13 December 2026, the shell regression passed with Git 2.43.0 in both SHA-1 and SHA-256 repositories. It verified a synthetic installed checkout without changing HEAD or tracked files. It accepted ignored runtime data and refused untracked files, dirty locks, changed targets, missing objects, stale bases, repeated deployments, merges and unrelated edits. ShellCheck passed. No application updater, migration, installation or activation ran.
