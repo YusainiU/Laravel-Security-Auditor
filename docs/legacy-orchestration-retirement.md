@@ -2,6 +2,8 @@
 
 This is an opt-in development feature for a dedicated non-production Linux host. It records that an administrator retired a failed legacy installation after independent review. It cannot restore services, reconcile a release, repair a dependency tree or activate another controller.
 
+See the [security review, DBA procedure and disposable acceptance gates](retirement-acceptance.md) before rehearsal.
+
 ## Outcome and boundaries
 
 | Before | After approved retirement |
@@ -21,7 +23,7 @@ Use ordinary [release reconciliation](automated-remediation-installation.md#comp
 
 - Keep the original application database, complete backup directories, controller journal, admission records and system logs under independent retention. Verify the archive belongs to this application and operation, including the workload inventory and former working directories. A hash alone cannot establish provenance.
 - Use a separate trusted administrator for archive review and signing. Keep the Ed25519 private key off the application host. Provision its dedicated public key at `/etc/security-auditor/retirement.pub` as 64 lowercase hexadecimal characters with an optional newline. The file must have one link. The file and parent directories must be root-owned, free of symlinks and unwritable by group and others. The remediation identity must be able to read it. Use a distinct key per host and retain its fingerprint independently. PHP sodium is required for verification.
-- Have the database administrator review the optional [migration](../database/retirement/2026_12_12_000001_create_orchestration_retirements.php) separately. It is outside automatic package migrations. Use a disposable rehearsal first. On an approved installation, use Laravel's migration path option for `vendor/simplydigital/laravel-security-auditor/database/retirement`. The migration creates an append-only ledger and rejects routine rollback. SQLite and transactional MySQL are tested. MariaDB requires separate validation. Other drivers are refused.
+- Have the database administrator review the optional [migration](../database/retirement/2026_12_12_000001_create_orchestration_retirements.php) separately. It is outside automatic package migrations. Use a disposable rehearsal first. For approved SQLite installations, use Laravel's migration path option for `vendor/simplydigital/laravel-security-auditor/database/retirement`. The migration creates an append-only ledger and rejects routine rollback. SQLite and transactional MySQL are tested. MariaDB requires separate validation. Other drivers are refused.
 - MySQL binary logging can restrict trigger creation. Arrange installation through an authorized database administrator. Never grant the application administrative privileges or weaken server logging or trust settings for this feature. Verify the update and delete triggers and InnoDB tables independently. MySQL may commit partial DDL. The required timestamp column is installed last. Stop and investigate any migration error. SQLite also guards against replacement inserts. The command checks SQLite triggers and MySQL storage engines. It relies on the MySQL administrator to maintain the triggers.
 - Restrict the service to SELECT and INSERT on the ledger and deny web access to its contents except for any required read-only retention checks. Deny application DDL privileges. Retain the signed evidence separately. A database owner can alter schema, remove triggers or replace a database. The ledger contains private operation metadata. Do not copy it to public logs.
 - Require explicit operator approval before any target change. Exclude all entry points, including web, queues, scheduled jobs, development servers and deployments. Verify the old workload units are removed, the former host is decommissioned and automatic restart is impossible. Keep other installations isolated. The collector cannot discover unmanaged processes or prove an operator's inventory is exhaustive.
@@ -30,7 +32,7 @@ Use ordinary [release reconciliation](automated-remediation-installation.md#comp
 ## Review sequence
 
 1. After separately authorized isolation, create a fresh verified `security:backup-create` snapshot under the service identity. Keep its `manual-...` identifier. This is the new baseline. Never put its hashes into the historical verification fields.
-2. As that identity, run the inspection below. Inspection takes coordination locks and reads the database and files. It writes no retirement history. Protect the output. It includes the operation, backup identities, current path, file hashes and proposal SHA-256. The proposal commits to both original database rows, the application filesystem identity, service UID, current maintenance identity, both backup inventories and current dependency digests.
+2. As that identity, run the inspection below. Inspection takes coordination locks and reads the database and files. It writes no retirement history. Protect the output. It includes the operation, backup identities, current path, file hashes and proposal SHA-256. The proposal commits to both original database rows, the installed public key, persistent database identity, application filesystem identity, service UID, current maintenance identity, both backup inventories and current dependency digests.
 
 ```sh
 php artisan security:orchestration-retire OPERATION 8 BASELINE --inspect --confirm-quiesced
@@ -58,4 +60,4 @@ Exit 0 means the requested inspection or recording completed. Exit 1 requires in
 
 ## Verification
 
-Run `php tests/orchestration-retirement-regression.php` in a package checkout with dependencies, and `python3 -B -m unittest discover -s infrastructure/controller -p 'test_*.py'`. The PHP fixture uses an in-memory SQLite database, real file locks and snapshots, simulated system key storage and ephemeral signing keys. The controller tests substitute the protected archive and systemd boundary. No test establishes acceptance of a particular deployment.
+Run `php tests/orchestration-retirement-regression.php` in a package checkout with dependencies, and `python3 -B -m unittest discover -s infrastructure/controller -p 'test_*.py'`. The PHP fixture uses a temporary file-backed SQLite database, real file locks and snapshots, simulated system key storage and ephemeral signing keys. The controller tests substitute the protected archive and systemd boundary. No test establishes acceptance of a particular deployment.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add optional signed offline retirement for legacy revision 8. Preserve failed release history, maintenance ownership, the active slot and admission denial. Protect both backups and reject conflicting live restoration evidence. See the [security review and deployment gates](docs/retirement-acceptance.md).
+
+## v0.4.0-rc.5 — non-production orchestration candidate
+
 - Recover an interrupted release after reboot when matching restoration evidence survives and all guarded workloads are stopped. The helper uses controlled startup behind the operation’s existing admission barrier before confirming release.
 - Refuse to claim a scheduled remediation request when enabled application verification fails preflight.
 - Make the recovery permission smoke test portable across environments with different group permissions.

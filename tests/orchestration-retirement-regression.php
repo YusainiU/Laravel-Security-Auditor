@@ -14,6 +14,12 @@ namespace Simplydigital\SecurityAuditor\Reporting {
     }
 }
 
+namespace Simplydigital\SecurityAuditor\Commands {
+    function hrtime(bool $asNumber): int {
+        return \hrtime($asNumber) + (array_shift($GLOBALS['clockOffsets']) ?? 0);
+    }
+}
+
 namespace {
 require __DIR__.'/../vendor/autoload.php';
 
@@ -40,6 +46,8 @@ function base_path(string $path = ''): string { return $GLOBALS['root'].($path =
 function storage_path(string $path): string { return base_path('storage/'.$path); }
 function config(string $key, mixed $default = null): mixed {
     return match ($key) {
+        'cache.default'=>'fixture',
+        'cache.stores.fixture.driver'=>$GLOBALS['cacheDriver'],
         'security-auditor.orchestration.service_uid'=>$GLOBALS['uid'],
         'security-auditor.remediation.connection'=>'database',
         'queue.connections'=>['database'=>['driver'=>'database','table'=>'jobs']],
@@ -50,6 +58,9 @@ function config(string $key, mixed $default = null): mixed {
 function app(): object { return $GLOBALS['container']; }
 $uid = posix_geteuid();
 $production = false;
+$clockOffsets = [];
+$untrusted = false;
+$cacheDriver = 'file';
 $container = new class extends Container {
     public function runningUnitTests(): bool { return true; }
     public function runningInConsole(): bool { return true; }
@@ -58,20 +69,27 @@ $container = new class extends Container {
 };
 Container::setInstance($container);
 $capsule = new Manager($container);
-$capsule->addConnection(['driver'=>'sqlite','database'=>':memory:']);
+touch(base_path('fixture.sqlite'));
+$capsule->addConnection(['driver'=>'sqlite','database'=>base_path('fixture.sqlite')]);
 $capsule->bootEloquent();
 $container->instance('db', $capsule->getDatabaseManager());
-$container->instance('cache', new Illuminate\Cache\Repository(new Illuminate\Cache\ArrayStore()));
+$container->instance('cache', new Illuminate\Cache\Repository(new Illuminate\Cache\FileStore(
+    new Illuminate\Filesystem\Filesystem(), base_path('cache')
+)));
 $container->bind('db.schema', fn () => $capsule->getConnection()->getSchemaBuilder());
 Facade::setFacadeApplication($container);
 foreach (glob(__DIR__.'/../database/migrations/*.php') as $path) (require $path)->up();
 $migration = require __DIR__.'/../database/retirement/2026_12_12_000001_create_orchestration_retirements.php';
+if (DB::connection()->getDriverName() === 'sqlite') {
+    DB::statement("ATTACH DATABASE ':memory:' AS unrelated");
+    DB::statement("CREATE TABLE unrelated.security_auditor_retirements (unrelated TEXT)");
+}
+if (RetirementBackups::protectedIds() !== []) throw new RuntimeException('optional ledger required');
 $migration->up();
 foreach (['jobs','failed_jobs'] as $name) Schema::create($name, fn ($t) => $t->string('queue'));
 
 $id = '12345678-1234-1234-1234-123456789abc';
 $rid = '22345678-1234-1234-1234-123456789abc';
-$baseline = 'manual-20261212-120000-0123456789abcdef';
 $storage = storage_path('app/security-auditor');
 mkdir($storage.'/backups', 0700, true);
 mkdir($storage.'/live-recovery', 0700);
@@ -80,19 +98,29 @@ mkdir(storage_path('framework'), 0700);
 $down = storage_path('framework/down');
 file_put_contents($down, '{}');
 mkdir(base_path('vendor'), 0700);
-foreach ([$rid, $baseline] as $name) {
+foreach ([$rid, 'current'] as $name) {
     $backup = $storage.'/backups/'.$name;
-    mkdir($backup, 0700);
+    if ($name === $rid) mkdir($backup, 0700);
     file_put_contents(base_path('vendor/example.php'), $name);
     foreach (['composer.json'=>'{}','composer.lock'=>'{"packages":[],"test":"'.$name.'"}'] as $file=>$raw) {
         file_put_contents(base_path($file), $raw);
-        file_put_contents($backup.'/'.$file, $raw);
+        if ($name === $rid) file_put_contents($backup.'/'.$file, $raw);
         $checksums[$file] = hash('sha256', $raw);
     }
-    file_put_contents($backup.'/checksums.json', json_encode($checksums));
-    (new DependencySnapshot())->create(base_path('vendor'), $backup);
-    if ($name === $rid) $original = hash('sha256', implode('', $checksums));
+    if ($name === $rid) {
+        file_put_contents($backup.'/checksums.json', json_encode($checksums));
+        (new DependencySnapshot())->create(base_path('vendor'), $backup);
+        $original = hash('sha256', implode('', $checksums));
+    }
 }
+$create = new Simplydigital\SecurityAuditor\Commands\BackupCreateCommand();
+$create->setLaravel(app());
+$tester = new CommandTester($create);
+if ($tester->execute([]) !== 0 || !preg_match('/manual-[0-9]{8}-[0-9]{6}-[a-f0-9]{16}/', $tester->getDisplay(), $created)) {
+    throw new RuntimeException('baseline creation failed');
+}
+$baseline = $created[0];
+$backup = $storage.'/backups/'.$baseline;
 $ops = DB::table('security_auditor_orchestrations');
 $history = DB::table('security_auditor_remediations');
 $ledger = DB::table('security_auditor_retirements');
@@ -122,6 +150,10 @@ function run(array $input, int $expected): string {
 }
 $args = ['operation'=>$id,'revision'=>'8','baseline'=>$baseline,'--confirm-quiesced'=>true];
 $preview = $args + ['--inspect'=>true];
+$cacheDriver = 'array';
+run($preview, 1);
+$cacheDriver = 'file';
+check(RetirementBackups::protectedIds() === [$rid], 'review backup unprotected');
 $production = true;
 run($preview, 1);
 $production = false;
@@ -160,6 +192,11 @@ foreach (['revision'=>7,'active_slot'=>null,'owns_maintenance'=>0,'host_release_
     run($preview, 1);
     $ops->update([$field=>$row[$field]]);
 }
+if (DB::connection()->getDriverName() === 'sqlite') {
+    $ops->update(['owns_maintenance'=>'1x']);
+    run($preview, 1);
+    $ops->update(['owns_maintenance'=>1]);
+}
 $ops->update(['maintenance_digest'=>Simplydigital\SecurityAuditor\Reporting\MaintenanceIdentity::capture($down)]);
 run($preview, 1);
 $ops->update(['maintenance_digest'=>$row['maintenance_digest']]);
@@ -183,6 +220,9 @@ foreach ([$storage.'/backups/'.$rid.'/vendor/example.php', $backup.'/composer.lo
     run($preview, 1);
     file_put_contents($path, $saved);
 }
+$untrusted = true;
+run($preview, 1);
+$untrusted = false;
 $output = run($preview, 0);
 check(preg_match('/SHA-256 ([a-f0-9]{64})/', $output, $matches) === 1,'missing digest');
 $approval = ['purpose'=>'retire-legacy-without-release-v1','operation'=>$id,'proposal'=>$matches[1],
@@ -194,6 +234,13 @@ $sign = function (array $data) use ($pair,$args): array {
         '--signature'=>bin2hex(sodium_crypto_sign_detached($json,sodium_crypto_sign_secretkey($pair)))];
 };
 $apply = $sign($approval);
+$clockOffsets = [0, 60_000_000_000];
+run($apply, 1);
+check(!$ledger->exists() && !$clockOffsets, 'expired lease committed');
+$rotated = sodium_crypto_sign_keypair();
+$public = bin2hex(sodium_crypto_sign_publickey($rotated));
+run(['--signature'=>bin2hex(sodium_crypto_sign_detached($apply['--approval'], sodium_crypto_sign_secretkey($rotated)))]+$apply, 1);
+$public = bin2hex(sodium_crypto_sign_publickey($pair));
 $untrusted = true;
 run($apply, 1);
 $untrusted = false;
@@ -223,9 +270,17 @@ check($after->state === 'retired' && $after->revision === 9 && $after->active_sl
     && $after->host_release_intent === 1 && $after->maintenance_digest === $row['maintenance_digest']
     && $after->owner_digest === $row['owner_digest'] && (array) $history->first() === $before && is_file($down),'ownership lost');
 check($ledger->count() === 1 && hash('sha256',$ledger->value('evidence')) === $matches[1], 'ledger mismatch');
+$stored = json_decode($ledger->value('evidence'), true, 512, JSON_THROW_ON_ERROR);
+check($stored['review_key'] === $public && $stored['storage'][0] === DB::connection()->getDriverName()
+    && ($stored['storage'][0] === 'sqlite' ? $stored['storage'][2][0] === base_path('fixture.sqlite') : isset($stored['storage'][2]['server_id'])), 'proposal binding');
 DB::table('security_auditor_service_observations')->insert(['id'=>1,'observed_at'=>time(),'result'=>'no_request']);
 check((new OrchestrationRepository())->hasUnresolvedOperation() && (new OrchestrationServiceReadiness())->inspect() === 'review_required','admission reopened');
 check(RetirementBackups::protectedIds() === [$rid,$baseline], 'missing backup protection');
+$ops->update(['state'=>'review_required', 'revision'=>8]);
+run($preview, 1);
+check((new BackupDeletion())->delete($baseline, 'fixture', true) === 'Backup deletion refused or incomplete. Inspect inventory and logs.',
+    'orphan ledger ignored');
+$ops->update(['state'=>'retired', 'revision'=>9]);
 foreach ([$rid,$baseline] as $protected) {
     check((new BackupDeletion())->delete($protected, 'fixture', true) === 'Protected retirement evidence.', 'backup deletion');
 }
@@ -241,6 +296,15 @@ if (DB::connection()->getDriverName() === 'sqlite') {
         DB::statement('INSERT OR REPLACE INTO security_auditor_retirements SELECT * FROM security_auditor_retirements');
         throw new RuntimeException('Unexpected replacement');
     } catch (Illuminate\Database\QueryException) { ++$count; }
+    try {
+        DB::statement("INSERT OR REPLACE INTO security_auditor_retirements
+            (rowid, operation_id, remediation_id, baseline_id, evidence, approval, signature, review_key, recorded_at)
+            SELECT rowid, 'other', 'different', 'replacement', evidence, approval, signature, review_key, recorded_at
+            FROM security_auditor_retirements");
+        throw new RuntimeException('Unexpected rowid replacement');
+    } catch (Illuminate\Database\QueryException $e) {
+        check(str_contains($e->getMessage(), 'append only'), 'rowid replacement guard missing');
+    }
     DB::statement('DROP TRIGGER auditor_retirement_no_replace');
     $method = new ReflectionMethod(OrchestrationRetireCommand::class, 'requireStorage');
     $refused = false;

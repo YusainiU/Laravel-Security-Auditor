@@ -58,6 +58,14 @@ class ReviewTest(unittest.TestCase):
         review.absent.return_value = False
         self.assertRaises(ValueError, self.collect)
 
+    def test_live_operation_artifacts(self):
+        for name in ("startup.json", "release-approved.json", OP + ".restoring.json", OP + ".restored.json"):
+            with self.subTest(name=name):
+                path = self.live / "security-auditor-admission" / name
+                self.save(path, {"operation_id": OP})
+                self.assertRaises(ValueError, self.collect)
+                path.unlink()
+
     def test_wrong_phase(self):
         self.save(self.journal, {"operation_id": OP, "state": "released"})
         self.assertRaises(ValueError, self.collect)

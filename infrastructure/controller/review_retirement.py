@@ -71,8 +71,17 @@ def collect(archive, op, proposal, units):
         pass
     else:
         raise ValueError("Restoration result requires independent investigation")
+    live_admission = LIVE / "security-auditor-admission"
+    for phase in ("restoring", "restored"):
+        try:
+            trusted(live_admission)
+            (live_admission / f"{op}.{phase}.json").lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("Live restoration evidence requires review")
     for name in ("security-auditor-controller/operation.json", "security-auditor-admission/state.json",
-                 "security-auditor-admission/blocked.json"):
+                 "security-auditor-admission/blocked.json", "security-auditor-admission/startup.json",
+                 "security-auditor-admission/release-approved.json"):
         try:
             current, _ = read(LIVE / name)
         except FileNotFoundError:

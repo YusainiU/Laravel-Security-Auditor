@@ -34,7 +34,7 @@ return new class extends Migration {
             // SQLite REPLACE can otherwise bypass DELETE triggers when recursive triggers are off.
             $trigger = DB::connection()->getQueryGrammar()->wrapTable('auditor_retirement_no_replace');
             DB::statement("CREATE TRIGGER $trigger BEFORE INSERT ON $table
-                WHEN EXISTS (SELECT 1 FROM $table WHERE operation_id = NEW.operation_id
+                WHEN EXISTS (SELECT 1 FROM $table WHERE rowid = NEW.rowid OR operation_id = NEW.operation_id
                     OR remediation_id = NEW.remediation_id OR baseline_id = NEW.baseline_id)
                 BEGIN SELECT RAISE(ABORT, 'Retirement evidence is append only'); END");
         }

@@ -49,6 +49,9 @@ final class OrchestrationRetireCommand extends Command
             if ($prior->expiresAt >= time() || $prior->fingerprint !== $files['original']['fingerprint']) {
                 throw new \RuntimeException();
             }
+            // A database lock owner read may use the transaction's earlier snapshot.
+            // Bound the transaction independently of the cache driver's owner check.
+            $deadline = hrtime(true) + 55_000_000_000;
             $submission = Cache::lock('security-auditor:submission', 60);
             if (!$submission->get()) {
                 $submission = null;
@@ -56,23 +59,26 @@ final class OrchestrationRetireCommand extends Command
             }
 
             $digest = DB::transaction(function () use ($id, $baseline, $lock, $submission, $maintenance,
-                $recovery, $initial, $files, $inspect, $approval, $signature): string {
+                $deadline, $recovery, $initial, $files, $inspect, $approval, $signature): string {
                 $records = $this->records($id, true);
                 if (json_encode($initial, JSON_THROW_ON_ERROR) !== json_encode($records, JSON_THROW_ON_ERROR)
-                    || DB::table('security_auditor_retirements')->where('operation_id', $id)->exists()
+                    || DB::table('security_auditor_retirements')->where('operation_id', $id)
+                        ->orWhere('remediation_id', $records['operation']->remediation_id)
+                        ->orWhere('baseline_id', $baseline)->exists()
                     || DB::table('security_auditor_orchestrations')->where('id', '<>', $id)
                         ->where(fn ($q) => $q->whereNotIn('state', ['completed','refused'])->orWhereNotNull('active_slot'))
                         ->lockForUpdate()->first()) throw new \RuntimeException();
 
                 $op = $records['operation'];
+                $key = RetirementReviewKey::publicKey();
                 $evidence = json_encode([
                     'purpose'=>'retire-legacy-without-release-v1', 'application'=>base_path(),
                     'identity'=>[fileinode(base_path()), stat(base_path())['dev']], 'uid'=>posix_geteuid(),
+                    'storage'=>$this->storageIdentity(), 'review_key'=>$key,
                     'maintenance'=>$maintenance, 'original'=>$records, 'baseline_id'=>$baseline, 'files'=>$files,
                 ], JSON_THROW_ON_ERROR);
                 $digest = hash('sha256', $evidence);
                 if (!$inspect) {
-                    $key = RetirementReviewKey::publicKey();
                     RetirementApproval::verify($approval, $signature, $id, $digest, $key);
                 }
                 if ($files['live'] !== (new DependencySnapshot())->liveDigest(base_path('vendor'))
@@ -92,11 +98,12 @@ final class OrchestrationRetireCommand extends Command
                         ->update(['state'=>'retired','revision'=>9,'updated_at'=>Carbon::now()]) !== 1) {
                         throw new \RuntimeException();
                     }
-                    RetirementApproval::verify($approval, $signature, $id, $digest, RetirementReviewKey::publicKey());
+                    RetirementApproval::verify($approval, $signature, $id, $digest, $key);
                 }
                 $recovery->assertClear();
                 if (!$this->offline() || !MaintenanceIdentity::matches(storage_path('framework/down'), $maintenance)
-                    || !$submission->isOwnedByCurrentProcess() || !$lock->held(DeploymentLock::path())) {
+                    || RetirementReviewKey::publicKey() !== $key || !$submission->isOwnedByCurrentProcess()
+                    || !$lock->held(DeploymentLock::path()) || hrtime(true) >= $deadline) {
                     throw new \RuntimeException();
                 }
                 return $digest;
@@ -114,6 +121,21 @@ final class OrchestrationRetireCommand extends Command
         } finally {
             try { $submission?->release(); } finally { $lock->release(); }
         }
+    }
+
+    private function storageIdentity(): array
+    {
+        $db = DB::connection();
+        if ($db->getDriverName() === 'sqlite') {
+            $file = $db->selectFromWriteConnection('PRAGMA database_list')[0]->file;
+            $stat = $file !== '' ? stat($file) : false;
+            if (!$stat) throw new \RuntimeException('Persistent database required.');
+            $identity = [$file, $stat['dev'], $stat['ino']];
+        } else {
+            $server = $db->isMaria() ? '@@server_id' : '@@server_uuid';
+            $identity = $db->selectFromWriteConnection("SELECT DATABASE() AS db_name, $server AS server_id")[0];
+        }
+        return [$db->getDriverName(), $db->getTablePrefix(), $identity];
     }
 
     private function requireStorage(): void
@@ -143,6 +165,7 @@ final class OrchestrationRetireCommand extends Command
     private function offline(): bool
     {
         return app()->runningInConsole() && !app()->environment('production')
+            && in_array(config('cache.stores.'.config('cache.default').'.driver'), ['database','redis','file','memcached'], true)
             && OrchestrationServiceIdentity::allowed() && config('app.maintenance.driver', 'file') === 'file'
             && app()->isDownForMaintenance() && PHP_OS_FAMILY === 'Linux';
     }
@@ -152,9 +175,9 @@ final class OrchestrationRetireCommand extends Command
         $query = DB::table('security_auditor_orchestrations')->useWritePdo()->where('id', $id);
         $op = ($locked ? $query->lockForUpdate() : $query)->first();
         if (!$op || $op->id !== $id || $op->state !== 'review_required' || (string) $op->revision !== '8'
-            || (int) $op->active_slot !== 1 || (int) $op->owns_maintenance !== 1 || (int) $op->host_release_intent !== 1
+            || (string) $op->active_slot !== '1' || (string) $op->owns_maintenance !== '1' || (string) $op->host_release_intent !== '1'
             || !is_string($op->approved_payload) || !HostQuiescenceProtocol::validOperationId($op->remediation_id)
-            || $op->user_id === '' || !preg_match('/^[a-f0-9]{64}$/D', (string) $op->owner_digest)
+            || !is_string($op->user_id) || trim($op->user_id) === '' || !preg_match('/^[a-f0-9]{64}$/D', (string) $op->owner_digest)
             || !preg_match('/^[a-f0-9]{64}$/D', (string) $op->maintenance_digest)) throw new \RuntimeException();
         $query = DB::table('security_auditor_remediations')->useWritePdo()->where('id', $op->remediation_id);
         $history = ($locked ? $query->lockForUpdate() : $query)->first();
