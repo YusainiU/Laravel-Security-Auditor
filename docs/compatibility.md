@@ -52,3 +52,9 @@ On the development changes following `a0210c2`, 63 standalone PHP scripts passed
 The Composer 2.11.3 integration fixture verified that a dry run preserved the lockfile, a changed solver plan was detected and the synthetic resolved lock matched the approved plan. A separate local experiment used Node.js 22.21.0 and npm 11.19.1 with a loopback registry and one synthetic dependency. The package reported findings (1), returned an inconclusive preview (2) when npm's dry run returned 1 and preserved the original lockfile. In that temporary directory, native npm audit fix with package-lock-only and ignore-scripts advanced the test dependency from 1.0.0 to 1.0.1. The manifest remained unchanged, no node_modules directory was installed and the package's fresh audit returned clean (0).
 
 These tests cover dependency resolution. They do not establish production installation, deployment, application health or rollback.
+
+## Isolated proposals on 13 December 2026
+
+Following `db082cc`, 64 standalone PHP scripts passed including 49 proposal assertions, with the same host exclusions and unavailable supplementary group. Four PHP lints, strict Composer validation, ShellCheck and `bash tests/proposal-ci.sh` passed. The Git fixture rejected artifact substitution, stale inputs, incorrect approval SHA, dirty workspaces and unrelated changes.
+
+A separate synthetic integration used a local Composer advisory repository and loopback npm registry with the versions above. Both native solvers resolved 1.0.0 to 1.0.1 in the same proposal, with clean follow-up audits. The original inputs remained intact and neither dependency tree was installed. Both proposed lockfiles matched the verified Git checkout byte for byte. The experiment used a console test harness. Protected administrator approval, application build, deployment and recovery remain unverified.

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Run only in a fresh, trusted, disposable clone. The protected CI job owns approval.
+set -euo pipefail
+umask 077
+export GIT_NO_REPLACE_OBJECTS=1
+fail() { echo "Proposal refused. $*" >&2; exit 1; }
+sha() { [[ $1 =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || fail 'Expected a full Git object ID.'; }
+[[ $EUID != 0 && $(git rev-parse --show-toplevel) == "$PWD" ]] || fail 'Use a non-root clone at its root.'
+base=${2:-}
+sha "$base"
+head=$(git rev-parse --verify HEAD)
+git diff --quiet HEAD -- || fail 'Dirty checkout.'
+git diff --cached --quiet HEAD -- || fail 'Dirty index.'
+
+case ${1:-} in
+prepare)
+    [[ $# == 2 && $head == "$base" ]] || fail 'Stale base.'
+    result=$(php artisan security:propose-updates --isolated --no-ansi --no-interaction)
+    # Use a separate index so even a failed preparation leaves the checkout untouched.
+    scratch=$(mktemp -d)
+    trap 'rm -f -- "$scratch/index" "$scratch/index.lock"; rmdir -- "$scratch"' EXIT
+    export GIT_INDEX_FILE="$scratch/index"
+    git read-tree "$base"
+    # shellcheck disable=SC2016 # PHP variables must reach the interpreter unchanged.
+    rows=$(php -r '
+        $p = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
+        $id = $p["id"];
+        unset($p["id"]);
+        if (hash("sha256", json_encode($p, JSON_THROW_ON_ERROR)) !== $id) exit(1);
+        $files = ["composer.json","composer.lock"];
+        if (is_file("package.json")) $files = ["composer.json","package.json","composer.lock","package-lock.json"];
+        if (array_keys($p["before"]) !== $files || array_diff(array_keys($p["changed"]), ["composer.lock","package-lock.json"])) exit(1);
+        foreach ($files as $file) {
+            $new = $p["changed"][$file] ?? "-";
+            if (!preg_match("/^[a-f0-9]{64}$/D", $p["before"][$file]) || ($new !== "-" && !preg_match("/^[a-f0-9]{64}$/D", $new))) exit(1);
+            echo "$file {$p["before"][$file]} $new $id\n";
+        }' <<<"$result")
+    while read -r file old new id; do
+        entry=$(git ls-tree "$base" -- "$file")
+        [[ $entry == "100644 blob "* ]] || fail 'Expected tracked regular files.'
+        actual=$(git cat-file blob "$base:$file" | sha256sum)
+        [[ ${actual%% *} == "$old" ]] || fail 'Inputs differ from Git.'
+        [[ $new != - ]] || continue
+        blob=$(git hash-object -w --no-filters -- "storage/app/security-auditor/proposals/$id/$file")
+        actual=$(git cat-file blob "$blob" | sha256sum)
+        [[ ${actual%% *} == "$new" ]] || fail 'Changed proposal.'
+        git update-index --cacheinfo "100644,$blob,$file"
+    done <<<"$rows"
+    tree=$(git write-tree)
+    original=$(git rev-parse "$base^{tree}")
+    if [[ $tree == "$original" ]]; then echo 'No updates needed.' >&2; exit 0; fi
+    git commit-tree "$tree" -p "$base" -m "Resolve dependency advisories ($id)"
+    ;;
+verify)
+    [[ $# == 3 ]] || fail 'Missing approved candidate.'
+    sha "$3"
+    extras=$(git ls-files --others --directory)
+    [[ -z $extras ]] || fail 'Verify in a fresh checkout before installing or building.'
+    parents=$(git show -s --format=%P HEAD)
+    [[ $head == "$3" && $parents == "$base" ]] || fail 'Stale or unapproved candidate.'
+    changes=$(git diff-tree --no-commit-id --no-renames -r --raw --no-abbrev "$base" HEAD)
+    while IFS=$'\t' read -r meta path; do
+        [[ $meta == ':100644 100644 '*" M" && ($path == composer.lock || $path == package-lock.json) ]] || fail 'Expected lockfile modifications only.'
+    done <<<"$changes"
+    echo "$head"
+    ;;
+*) fail 'Use prepare BASE or verify BASE APPROVED_COMMIT.' ;;
+esac

@@ -1,0 +1,48 @@
+# Automated Composer and npm proposals
+
+Development branch only. Production remains audit-only. The package prepares a local Git commit for administrator review in CI. The application’s protected deployment workflow must own approval, installation, testing, promotion and recovery. No deployment destination is configured by this package.
+
+## Prepare in an isolated job
+
+Use a fresh disposable Linux clone of a trusted application revision with the auditor installed from its lockfile. Use a dedicated non-root runner, Bash, Git with a job identity, PHP with POSIX, trusted executable paths and private temporary storage. Use a clean job environment with no deployment secrets, inherited npm overrides, production services or shared writable caches. The application must already be configured for isolated CI. Never change a live application's environment to run this command.
+
+Use ordinary tracked files at the repository root, including composer.json and composer.lock. npm projects require both package.json and package-lock.json. Projects with npm workspaces, project .npmrc or shrinkwrap are refused. Use self-contained manifests without local path dependencies. Check advisory service access and disclosure policy before running.
+
+In a newly provisioned CI workspace with default storage paths, run the following. Supply BASE_SHA from the trusted deployment record for the application and target. Use a trusted copy of the helper from this branch.
+
+```bash
+set -euo pipefail
+umask 077
+root=storage/app/security-auditor
+mkdir -p "$root"/{proposals,composer,composer-cache,npm-cache}
+( set -C; : > "$root/deployment.lock" )
+candidate=$(bash "$TRUSTED_HELPER" prepare "$BASE_SHA")
+if [[ -z "$candidate" ]]; then exit 0; fi
+printf '%s\n' "$candidate"
+git diff "$BASE_SHA" "$candidate"
+```
+
+The helper calls `php artisan security:propose-updates --isolated` once. The flag acknowledges isolation. The runner must enforce it. The command uses a private copy, [Composer partial update](https://getcomposer.org/doc/03-cli.md#update-u-upgrade) with minimal changes and no install, and [npm audit fix](https://docs.npmjs.com/cli/v11/commands/npm-audit/) with package-lock-only, scripts disabled and no force. It refuses incomplete or remaining findings, Auditor changes, manifest changes and source drift. Successful output contains SHA-256 hashes of the inputs and changed locks. Identical proposals cannot overwrite earlier output. Discard the private workspace after retaining the review commit and job evidence.
+
+The helper verifies Git input and output bytes and writes a local commit using a separate index. It leaves HEAD, branches and application files alone. On success stdout is the candidate SHA or empty for a clean project. Any failure stops the job. The existing CI system must retain the commit before the clone expires and present the full diff for administrator review.
+
+## After administrator approval
+
+Require protected CI approval tied to the repository, target, base SHA and exact candidate SHA. Dismiss approval if any value changes. Protect the workflow and verifier from candidate edits. Retrieve APPROVED_SHA from that approval and CURRENT_SHA independently from the deployment record. Never derive either from user inputs or the candidate itself.
+
+In a fresh checkout of the approved commit with its parent available, before installing dependencies, run the following trusted step.
+
+```bash
+set -euo pipefail
+bash "$TRUSTED_HELPER" verify "$CURRENT_SHA" "$APPROVED_SHA"
+```
+
+This checks Git identity, sole parent, workspace cleanliness and lockfile-only changes. Only the protected job can authenticate the administrator. The helper accepts no deployment credentials and performs no network publication.
+
+The following integration and acceptance checks remain required for Version 1.0.
+
+1. Automatically build the exact approved revision from its locks with Composer install and npm ci where applicable. Run application tests, asset build, platform checks and fresh locked audits. Reject changed inputs or any incomplete or failed check.
+2. Serialize promotion in the existing deployment workflow. Recheck the target revision, approval and admission under that lock. Refuse unresolved operations, recovery markers and maintenance conflicts. Retain the previous release including assets. Promote only the tested artifact once.
+3. Verify the running release, assets and health. On failure demonstrate recovery of the previous release and retain evidence. Require independent acceptance on an approved disposable target before enabling production.
+
+Do not deploy a regenerated lockfile, a different merge commit or an unverified artifact. Keep direct production apply and rollback disabled.

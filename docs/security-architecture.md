@@ -30,3 +30,5 @@ For each package manager, demonstrate the following on an authorized disposable 
 - Preserve the existing authorization and production denials for every path outside the approved workflow. Never infer approval from the environment name or a configuration flag.
 
 Legacy controller replacement and infrastructure retirement are separate from this acceptance boundary.
+
+The approved [CI proposal workflow](update-proposals.md) separates resolution from deployment. The protected host pipeline authenticates the administrator and binds the exact Git revision to the intended target. A proposal digest, a local commit or a successful verifier run alone grants no authority. The isolated CI deployment lock cannot establish live target admission.

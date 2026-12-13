@@ -8,6 +8,7 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:audit --npm | Audit npm dependencies using package-lock.json |
 | security:audit --php | Inspect PHP version without CVE matching |
 | security:fix --composer | Preview Composer changes; --npm selects npm instead; --apply is refused |
+| security:propose-updates --isolated | [Prepare lockfiles for review](update-proposals.md) in disposable CI only |
 | security:doctor | Installation diagnostics |
 | security:composer-doctor | Composer runtime diagnostics |
 | security:composer-repository --initialize | Create missing isolated minimal composer.json |

@@ -23,6 +23,7 @@ The scanners contact configured advisory services. Review repository access and 
 |---|---|---|
 | Audit input | composer.lock | package.json and package-lock.json |
 | Preview | `php artisan security:fix --composer` | `php artisan security:fix --npm` |
+| [Isolated CI proposal](docs/update-proposals.md) | Resolve composer.lock | Resolve package-lock.json |
 | Apply in this branch | Authorized, isolated non-production queue worker | Unavailable |
 | Recovery | Verified Composer manifests and dependency snapshots | Host release and asset backups required |
 
