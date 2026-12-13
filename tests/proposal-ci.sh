@@ -89,6 +89,8 @@ git clone -q --no-local . approval
     cp "$request.original" "$request"
     refuse accept-proposal "$base" "$candidate" "$base" "$request"
     [[ -z $(find "$policy" -name 'accepted-*') ]]
+    refuse check-deployment "${args[@]}" "$request"
+    refuse claim-deployment "${args[@]}" "$request"
     accept(){ "$ci" accept-proposal "${args[@]}" "$request"; }
     accept > "$fixture/one" 2>/dev/null & one=$!
     accept > "$fixture/two" 2>/dev/null & two=$!
@@ -100,6 +102,17 @@ git clone -q --no-local . approval
     cmp "$request" "$policy"/accepted-*/request
     cmp "$request.sig" "$policy"/accepted-*/request.sig
     [[ $(git rev-parse HEAD) == "$base" ]]
+    "$ci" deployment-request "${args[@]}" > "$request"
+    grep -Fxq 'purpose=deploy-dependencies-writers-paused-v1' "$request"
+    sign other
+    refuse check-deployment "${args[@]}" "$request"
+    sign admin
+    refuse accept-proposal "${args[@]}" "$request"
+    [[ $("$ci" check-deployment "${args[@]}" "$request") == "$candidate" ]]
+    [[ $("$ci" claim-deployment "${args[@]}" "$request") == "$candidate" ]]
+    refuse check-deployment "${args[@]}" "$request"
+    refuse claim-deployment "${args[@]}" "$request"
+    echo 'PASS distinct deployment purpose, signature recheck and single claim'
     echo 'PASS signed administrator approval, freshness, target binding and concurrent replay refusal'
 )
 # Simulate an installed server before checkout, with ignored runtime files.

@@ -86,3 +86,9 @@ The following integration and acceptance checks remain required for Version 1.0.
 3. Verify the running release, assets and health. On failure demonstrate recovery of the previous release and retain evidence. Require independent acceptance on an approved disposable target before enabling production.
 
 Do not deploy a regenerated lockfile, a different merge commit or an unverified artifact. Keep direct production apply and rollback disabled.
+
+## Signed execution in disposable acceptance
+
+Keep production disabled. A recorded decision cannot trigger a deployment. For execution use a fresh `deployment-request BASE CANDIDATE RESOLVED` under the same policy and sign it in the same OpenSSH namespace. Its distinct purpose, `deploy-dependencies-writers-paused-v1`, authorizes the exact dependency deployment and attests that the administrator has paused traffic and all writers and will keep them paused through verification or recovery. Only sign after reviewing the diff, testing the candidate in isolation and confirming the recovery plan. Do not sign if the pause cannot be guaranteed.
+
+The host updater calls `check-deployment BASE CANDIDATE RESOLVED REQUEST` before preparation and `claim-deployment` with the same arguments immediately before promotion. Check is read-only and grants no right to mutate. Claim repeats the Git, signer, target and expiry checks and consumes the approval atomically. Require the exact candidate on stdout and exit 0. Keep exclusive coordination throughout and retain the receipt on every outcome. A failed or interrupted claim requires manual inspection and a fresh decision. These helpers never start deployment themselves.
