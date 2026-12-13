@@ -1,22 +1,38 @@
 # Installation and upgrade
 
-The v0.3.0 candidate is unreleased. For the currently documented public release use ^0.2.0; do not request ^0.3.0 until a tag exists. Run from the host Laravel root, not the package checkout. Back up application and database first.
+## Install for auditing
 
-```bash
+Run commands in a backed-up development checkout of the Laravel host, alongside `artisan` and the application's lockfile. Use a non-root account. The package requires PHP ^8.3 and Illuminate 12 or 13 subject to the host's constraints. Install a compatible Composer version and, for npm projects, working Node.js and npm executables.
+
+The public stable tag is v0.3.0. The v0.4.0-rc.5 tag is a prerelease. This branch's corrections are unpublished. In particular, older tags can report malformed npm totals as clean. Independently check npm results before relying on those versions. Do not request Version 1.0 until it is published.
+
+For a **new installation** using the stable line, add the VCS repository only if the host does not already resolve the package. Review the dry run and dependency changes first.
+
+```sh
 composer config repositories.security-auditor vcs https://github.com/YusainiU/Laravel-Security-Auditor.git
-composer require simplydigital/laravel-security-auditor:^0.2.0
+composer require 'simplydigital/laravel-security-auditor:^0.3.0' --dry-run
+```
+
+After approving those changes in the development checkout, install and verify discovery.
+
+```sh
+composer require 'simplydigital/laravel-security-auditor:^0.3.0'
+composer show --locked simplydigital/laravel-security-auditor
 composer show simplydigital/laravel-security-auditor
 php artisan list security
-php artisan vendor:publish --tag=security-auditor-config
-php artisan migrate:status
-php artisan migrate
-php artisan config:clear
 php artisan security:audit --composer
 ```
 
-Stop on installation or migration errors; audit exit 1 means findings, 2 incomplete. Review pending migrations before applying. Do not duplicate migrations or regenerate an existing APP_KEY. See README for detailed account permissions and discovery troubleshooting. Candidate-only commands may not exist in older tags.
+Stop on any installation or discovery error. Audit exit 1 means findings and 2 means incomplete. Run `php artisan security:audit --npm` in projects with npm manifests. Provide a trusted executable path and separate private writable cache directories per identity if the defaults are unsuitable. See [configuration](environment.md).
 
-## Upgrade
-Prepare the upgrade in development. Stop idle remediation workers after active operations finish; never interrupt mutation merely to upgrade. Resolve pending recovery first. Back up, inspect the desired release tag and update the host constraint if moving between minor versions (0.2 and 0.3 are distinct constraints). Preview the Composer update, review lock changes, then apply in development. Compare published config with vendor defaults and merge manually. Review migrations, test, check platform requirements and run audits. Deploy the tested lock file with composer install --no-dev --optimize-autoloader, reviewed migrations and normal deployment controls. Restart appropriate host workers. Production auditing only; do not start a remediation worker on production.
+## Optional features
 
-See [environment](environment.md), [web dashboard](web-dashboard.md), [CLI reference](cli-reference.md) and [compatibility](compatibility.md).
+Publish defaults once with `php artisan vendor:publish --tag=security-auditor-config` if you want a local config file. For the dashboard install compatible Livewire 4 and configure the [host gates](web-dashboard.md). Keep remediation, rollback and orchestration disabled for production auditing.
+
+Before using database-backed features, review `php artisan migrate:status` and the pending SQL with your administrator. Back up the database, then run the reviewed migrations through the host's normal deployment procedure. Never duplicate package migrations or replace an existing application key. The optional retirement ledger is outside ordinary migrations.
+
+## Upgrade an existing installation
+
+Do not use the fresh installation constraint to downgrade a candidate. Record the installed version, inspect the changelog and preserve existing configuration, snapshots, queues and history. Resolve outstanding recovery before upgrading. Never interrupt an active operation. Compare published settings with the release defaults and merge deliberately.
+
+Test the intended version in development. Review the Composer diff and migrations, verify platform requirements, run the application tests and repeat the audits. Deploy the reviewed lockfile through the existing deployment process. Clear affected caches and restart idle workers only when authorized. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).

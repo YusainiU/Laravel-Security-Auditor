@@ -110,8 +110,14 @@ final class DependencyScanner
                 return $error('Missing vulnerability data');
             }
             $findings = $data['vulnerabilities'];
-            if ((int) $data['metadata']['vulnerabilities']['total'] > 0 && !$findings) {
+            // npm reports one entry per affected package. Never coerce malformed totals to zero.
+            if ($data['metadata']['vulnerabilities']['total'] !== count($findings)) {
                 return $error('Inconsistent vulnerability data');
+            }
+            foreach ($findings as $package => $finding) {
+                if (!is_array($finding) || ($finding['name'] ?? null) !== (string) $package || $package === '') {
+                    return $error('Invalid npm package record');
+                }
             }
         }
         if (!$process->isSuccessful() && !$findings) {

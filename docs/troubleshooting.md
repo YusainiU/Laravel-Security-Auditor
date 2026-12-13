@@ -16,4 +16,4 @@ Run from the host Laravel root. Never paste credentials or unredacted verbose lo
 | Backup preflight fails | Inspect free space, private ownership, unsupported symlinks and recognized credential filenames |
 | Pending recovery marker | Keep offline, stop competing processes, preserve evidence and follow recovery guide; never blindly retry |
 
-Use dedicated private auth.json only when needed; do not copy personal credentials. Public verification keys are not credentials; copy only from a trusted source. Never chmod 777 or recursively change production ownership. See README for detailed installation and account-specific permissions.
+Use dedicated private auth.json only when needed; do not copy personal credentials. Public verification keys are not credentials; copy only from a trusted source. Never chmod 777 or recursively change production ownership. See [installation](installation-and-upgrade.md) and [account-specific permissions](environment.md#storage-and-locks).

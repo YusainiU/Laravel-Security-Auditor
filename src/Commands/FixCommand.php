@@ -11,7 +11,7 @@ use Symfony\Component\Process\ExecutableFinder;
 
 final class FixCommand extends Command
 {
-    protected $signature = 'security:fix {--composer : Preview or remedy Composer advisories} {--npm : Preview npm remediation} {--apply : Reserved; mutation disabled}';
+    protected $signature = 'security:fix {--composer : Preview Composer remediation} {--npm : Preview npm remediation} {--apply : Reserved; mutation disabled}';
     protected $description = 'Preview dependency remediation without applying updates';
 
     public function handle(DependencyScanner $scanner): int
@@ -52,8 +52,12 @@ final class FixCommand extends Command
         if (!is_string($binary) || !is_executable($binary)) return 2;
         $args = $name === 'composer'
             ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction']
-            : [$binary, 'audit', 'fix', '--ignore-scripts'];
-        $this->line('Previewing proposed changes:');
+            : [$binary, 'audit', 'fix', '--ignore-scripts', '--package-lock-only'];
+        if ($name === 'npm') {
+            $runtime['environment']['npm_config_cache'] = config('security-auditor.environment.npm_config_cache')
+                ?: storage_path('app/security-auditor/npm-cache');
+        }
+        $this->line('Checking dependency resolution in dry-run mode.');
         if (!$this->runProcess([...$args, '--dry-run'], $runtime['environment'] ?? null, $name)) return 2;
         return 0;
     }
@@ -64,10 +68,12 @@ final class FixCommand extends Command
             $process = new Process($args, base_path(), $environment, null, 600);
             $process->run();
             if (!$process->isSuccessful()) {
-                $this->error($name === 'composer' ? ComposerFailure::message(ComposerFailure::classify($process->getOutput().' '.$process->getErrorOutput())) : 'NPM preview failed. Review repository and runtime configuration privately.');
+                $this->error($name === 'composer' ? ComposerFailure::message(ComposerFailure::classify($process->getOutput().' '.$process->getErrorOutput())) : 'npm dry-run returned a nonzero exit. Findings may remain or resolution may have failed. No update applied.');
                 return false;
             }
-            $this->info('Dependency resolution dry-run passed; no update applied. Review a protected web preview for recognized Composer operations.');
+            $this->info($name === 'npm'
+                ? 'npm dry-run passed. No update applied. Review fixAvailable in the npm audit results.'
+                : 'Composer dry-run passed. No update applied. Review recognized operations in the protected web preview.');
             return true;
         } catch (ProcessTimedOutException) {
             $this->error('Dependency preview timed out.');

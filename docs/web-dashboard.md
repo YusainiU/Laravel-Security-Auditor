@@ -4,6 +4,8 @@ Install compatible Livewire 4 in the host if absent. Enable SECURITY_AUDITOR_WEB
 
 Routes relative to the application base URL: /security-auditor, /security-auditor/history, /security-auditor/backups. Test guest and unauthorized denial as well as authorized access. Web scans are synchronous. Use separate private audit directories for web and CLI identities; do not give web accounts write access to source/vendor.
 
+In the host's service provider, define gates against actual administrator capabilities. For example, when the user model has a trusted `mayAuditDependencies()` policy method, use `Gate::define('run-security-audit', fn (User $user) => $user->mayAuditDependencies());`. Define remediation and rollback separately only for eligible operators. Verify denial for guests and signed-in users without each permission.
+
 ## Non-production background workflow
 Only on a disposable backed-up host, provision database or Redis queue and shared atomic cache, reviewed migrations, private worker-owned directories and a stable deployment lock. Configure retry_after >1900 (2100 recommended), persistent failed-job storage and the dedicated connection. Enable remediation only after reviewing security architecture. Coordinate the maintenance window before submitting any mutation. Prepare and review the preview while the authorized dashboard is accessible. Keep the dedicated mutation worker stopped until the host is in file maintenance mode and competing processes are quiesced. Submit the approved operation before entering maintenance if normal maintenance middleware blocks dashboard access; do not weaken authorization or expose a maintenance bypass. Ensure no other worker consumes the dedicated queue. Start the non-root worker with the configured connection (database example):
 
@@ -16,7 +18,7 @@ php artisan queue:work database --queue=security-remediation --timeout=1800 --tr
 
 ## Experimental automated workflow (v0.4 development branch)
 
-Keep orchestration disabled until the dedicated host controller is implemented and independently validated. The example systemd units are not an installation procedure. Production mutation remains unsupported.
+Keep orchestration disabled for ordinary installations. Dedicated host acceptance requires separate authorization. The example systemd units are not an installation procedure. Production mutation remains unsupported.
 
 When orchestration is explicitly enabled, the dashboard requires a recent successful service observation before accepting an approved Composer request. This observation is not a liveness guarantee or permission to mutate. The request and remediation history are persisted together; the web request does not dispatch a manual queue job or start the infrastructure controller. Unavailable automation does not silently fall back to manual execution.
 

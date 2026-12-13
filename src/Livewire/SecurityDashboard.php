@@ -121,7 +121,7 @@ final class SecurityDashboard extends Component
             }
             $args = $scanner === 'composer'
                 ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction', '--dry-run']
-                : [$binary, 'audit', 'fix', '--ignore-scripts', '--dry-run', '--json'];
+                : [$binary, 'audit', 'fix', '--ignore-scripts', '--package-lock-only', '--dry-run', '--json'];
             $process = new \Symfony\Component\Process\Process($args, base_path(), $env, null, 180);
             $process->run();
             if ($scanner === 'composer' && !$process->isSuccessful()) {
@@ -131,6 +131,13 @@ final class SecurityDashboard extends Component
                 $this->preview = [
                     'status' => 'Composer dry-run failed.',
                     'output' => \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category),
+                ];
+                return;
+            }
+            if ($scanner === 'npm') {
+                $this->preview = [
+                    'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'npm dry-run returned exit '.$process->getExitCode().'.',
+                    'output' => 'No update applied. Review npm findings for available fixes. A nonzero exit can mean remaining findings or a resolution failure.',
                 ];
                 return;
             }
@@ -153,7 +160,7 @@ final class SecurityDashboard extends Component
             }
             $this->preview = [
                 'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
-                'output' => $operations ? implode("\n", array_slice(array_unique($operations), 0, 200)) : 'No recognized package operations to display. Use the terminal preview for full solver output.',
+                'output' => $operations ? implode("\n", array_slice(array_unique($operations), 0, 200)) : 'No recognized Composer operations to display. Raw solver output is withheld.',
             ];
         } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
             $this->previewFingerprint = null;

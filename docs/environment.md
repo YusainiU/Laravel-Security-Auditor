@@ -1,5 +1,13 @@
 # Environment configuration
 
+## Storage and locks
+
+Use dedicated private directories under `storage/app/security-auditor`. The default names are `composer`, `composer-cache` and `npm-cache`. Assign separate absolute paths for each executing identity. A dedicated non-root mutation worker also needs `backups` and `live-recovery`. Use owner-only directories (0700), protect credentials and keep source and vendor unwritable by the web account.
+
+For controlled changes, provision `storage/app/security-auditor/deployment.lock` once as a regular single-link file accessible to cooperating operators and the worker. Never replace or truncate an existing lock. Review existing ownership and recovery evidence before any setup. Use `php artisan security:deployment-lock` for a point-in-time check.
+
+## Host configuration
+
 No package-specific environment variable is mandatory for CLI audit with discoverable executables. Copy only relevant entries from the example into the host .env; never replace the host file. Existing published config must be merged manually, because literal settings override environment defaults. Clear config cache and restart workers after changes.
 
 ```dotenv

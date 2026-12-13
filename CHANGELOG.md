@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Treat malformed npm totals, inconsistent counts and mismatched package names as incomplete audits. Preserve package identifiers in CLI findings and print advisory text literally.
+- Use the configured npm cache for CLI previews. Limit npm previews to lockfile resolution and explain nonzero dry-run results in the CLI and dashboard. Neither preview applies updates.
+- Consolidate installation, worker, backup and recovery instructions. Production automation for Composer and npm remains a Version 1.0 requirement.
+
 - Refuse manual, rollback and automated submissions inside the shared submission transaction while a host operation remains unresolved or holds the active slot, including after Composer completes.
 - Add optional signed offline retirement for legacy revision 8. Preserve failed release history, maintenance ownership, the active slot and admission denial. Protect both backups and reject conflicting live restoration evidence. See the [security review and deployment gates](docs/retirement-acceptance.md).
 

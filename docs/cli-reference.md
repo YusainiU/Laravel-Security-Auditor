@@ -1,10 +1,12 @@
-# Artisan command reference (v0.3.0 candidate)
+# Artisan command reference
 
-Run from the host application root as the appropriate non-root account. Use php artisan list security and php artisan COMMAND --help to inspect installed commands. The candidate is unreleased; older tags may lack commands.
+Run from the host application root as the appropriate non-root account. Use php artisan list security and php artisan COMMAND --help to inspect installed commands. This guide describes the development branch. Older tags can differ.
 
 | Command (prefix with php artisan) | Purpose |
 |---|---|
 | security:audit --composer | Audit locked Composer dependencies |
+| security:audit --npm | Audit npm dependencies using package-lock.json |
+| security:audit --php | Inspect PHP version without CVE matching |
 | security:fix --composer | Preview Composer changes; --npm selects npm instead; --apply is refused |
 | security:doctor | Installation diagnostics |
 | security:composer-doctor | Composer runtime diagnostics |
@@ -26,13 +28,17 @@ Run from the host application root as the appropriate non-root account. Use php 
 ## Audits and previews
 Audit accepts --php, --composer and --npm together; no flags selects all. Exit 0 clean/not applicable, 1 findings, 2 incomplete (takes precedence). PHP inspection is incomplete by design, not CVE matching. Fix requires exactly one scanner, is preview-only, and can return 2 for refusal/failure. Composer preview uses the dedicated sanitized environment and preserves installation mode. Both Composer and npm previews suppress raw subprocess output and report fixed diagnostics; use the protected web preview for recognized Composer operations. Dry runs may contact repositories and write caches.
 
+For dependency-only checks use `php artisan security:audit --composer --npm`. Findings are printed as JSON records keyed by package. Abandoned Composer packages require manual review. With no package.json, npm is reported as not applicable.
+
+The npm preview runs `npm audit fix --ignore-scripts --package-lock-only --dry-run` with the configured cache. A nonzero npm exit can indicate remaining findings even when dependency resolution succeeded. The package returns 2 for an unsuccessful preview. Inspect the audit's fixAvailable field and repeat the audit after any separately authorized update. Neither preview supplies the full solver log.
+
 ## Diagnostics
 Doctor exit 0 means no failed checks, not absence of warnings. Composer-doctor exit 0 requires clean runtime diagnostics; mixed warnings return 1. Repository diagnostic accepts a locked vendor/package instead of --initialize; successful dry run does not prove fresh authentication. Quota checks public allowance only. Worker-check dispatches a diagnostic job; requires persistent cache and a running dedicated worker. Do not start a remediation worker on production. Deployment-lock exits 0 available, 1 busy, 2 unavailable; it does not reserve the lock.
 
 ## Backups and recovery
 Use backup-check before backup-create, then backup-verify with the returned ID. These commands return 0 on success and 1 on refusal/failure. Keep backups private. Delete requires interactive confirmation and may offer a second confirmation for the last verified backup. Cleanup --apply deletes according to enabled retention policy outside production; preview first. Stage-only restore is non-production and does not replace live dependencies. Never execute staged code.
 
-Reconciliation is an advanced operator workflow: --record-recovery records verified history, --remove-job=ID removes an exact matching reserved database job, --finish-review finalizes review. Do not use these as generic retry commands. Follow [backup and recovery](backup-and-recovery.md) and the detailed recovery workflow in the README. Keep the application offline until independent review. Production mutation is unsupported.
+Reconciliation is an advanced operator workflow: --record-recovery records verified history, --remove-job=ID removes an exact matching reserved database job, --finish-review finalizes review. Do not use these as generic retry commands. Follow [backup and recovery](backup-and-recovery.md) and [external recovery](external-recovery.md). Keep the application offline until independent review. Production mutation is unsupported.
 
 
 ## Orchestration review

@@ -44,3 +44,11 @@ A disposable Laravel 13.46.0 app used PHP 8.4.28, Composer 2.11.3, Livewire 4.4.
 - A real PHPUnit verification subprocess compiled a Blade view and wrote to its private SQLite database. The fixture's original database, maintenance file and compiled-view sentinel retained their checksums. The temporary verification directory was cleaned up.
 
 These checks used a local development server. Dedicated systemd workload startup, runtime access under deployed identities, and end-to-end remediation remain unverified. Keep the remediation timer disabled on the acceptance installation.
+
+## Composer and npm checks on 13 December 2026
+
+On the development changes following `a0210c2`, 63 standalone PHP scripts passed on PHP 8.4.28. These included 32 audit and preview assertions, with synthetic advisory subprocesses and a component action exercised using test doubles for the optional web dependencies. Host-specific INT16 and INT18 scripts were excluded. The supplementary-group case was unavailable. Five changed PHP files passed lint. Composer strict metadata validation passed.
+
+The Composer 2.11.3 integration fixture verified that a dry run preserved the lockfile, a changed solver plan was detected and the synthetic resolved lock matched the approved plan. A separate local experiment used Node.js 22.21.0 and npm 11.19.1 with a loopback registry and one synthetic dependency. The package reported findings (1), returned an inconclusive preview (2) when npm's dry run returned 1 and preserved the original lockfile. In that temporary directory, native npm audit fix with package-lock-only and ignore-scripts advanced the test dependency from 1.0.0 to 1.0.1. The manifest remained unchanged, no node_modules directory was installed and the package's fresh audit returned clean (0).
+
+These tests cover dependency resolution. They do not establish production installation, deployment, application health or rollback.

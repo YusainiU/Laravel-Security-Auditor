@@ -3,6 +3,7 @@
 namespace Simplydigital\SecurityAuditor\Commands;
 
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 
 final class AuditCommand extends Command
@@ -29,8 +30,11 @@ final class AuditCommand extends Command
             }
             $result = $scanner->scan($name, base_path());
             $this->line(strtoupper($name).': '.$result['status']);
-            foreach ($result['findings'] as $finding) {
-                $this->line(json_encode($finding, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES));
+            foreach ($result['findings'] as $package => $finding) {
+                // Preserve the package key even when the advisory omits its name.
+                $record = $result['code'] === 1 ? (object) [$package => $finding] : $finding;
+                $this->output->writeln(json_encode($record, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES),
+                    OutputInterface::OUTPUT_RAW);
             }
             $status = max($status, $result['code']);
         }
