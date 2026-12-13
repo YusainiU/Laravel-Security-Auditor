@@ -12,6 +12,13 @@ final class Remediation extends Model
     protected $guarded = ['*'];
     protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array', 'verification'=>'array'];
 
+    public static function hasBlockingHistory(): bool
+    {
+        return self::query()->useWritePdo()->whereIn('status', [
+            'queued', 'running', 'interrupted', 'recovery_failed', 'recovered',
+        ])->exists();
+    }
+
     public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null, ?\Closure $afterInsert = null): void
     {
         $connection = (new self())->getConnection();
@@ -26,7 +33,7 @@ final class Remediation extends Model
             // Composer may have completed while the host still holds admission.
             // Check every submission path under the same lock as retirement.
             if ((new OrchestrationRepository())->hasUnresolvedOperation()
-                || self::query()->whereIn('status',['queued','running','interrupted','recovery_failed','recovered'])->exists()) {
+                || self::hasBlockingHistory()) {
                 throw new \RuntimeException('An active or unresolved operation already exists');
             }
             $record = new self();

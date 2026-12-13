@@ -28,9 +28,30 @@ The helper calls `php artisan security:propose-updates --isolated` once. The fla
 
 The helper verifies Git input and output bytes and writes a local commit using a separate index. It leaves HEAD, branches and application files alone. On success stdout is the candidate SHA or empty for a clean project. Any failure stops the job. The existing CI system must retain the commit before the clone expires and present the full diff for administrator review.
 
+## Signed administrator review on an existing server
+
+The deployment account and the installed Git repository are trusted. Use a dedicated full clone, a clean process environment and an updater lock. The web account, build jobs and candidate must have no write access to the updater, deployed tree, Git metadata or approval policy. Use a separate administrator signing key. Keep the private key off the server.
+
+For the signed workflow, the deployment account must own a private `.git/security-auditor` directory (0700) containing two regular files (0600).
+
+- `target` contains a unique application and installation identifier such as `legal-desk-example-staging-01`. Use a different identifier on every installation. Never copy the policy to another target.
+- `allowed_signers` contains the independently verified administrator public key in OpenSSH format, for example `administrator ssh-ed25519 PUBLIC_KEY_BASE64`. Restrict this file to explicitly authorized keys. Do not use wildcard principals.
+
+Under the updater lock, resolve the review branch independently, check the deployed base, and run `php artisan security:deployment-lock --check-admission`. Require exit 0 and exactly `auditor-preflight-clear-v1`. The command requires the shared lock file, a private live-recovery workspace and current Auditor tables. It checks maintenance, recovery markers and outstanding work. Missing support blocks the signed flow.
+
+The pinned helper accepts `approval-request BASE CANDIDATE RESOLVED` and emits the request on stdout. Store it privately outside the checkout. The administrator must compare the application identifier, base, candidate, timestamp and full diff with the intended change. On the separate administrator workstation, sign the exact file with OpenSSH.
+
+```bash
+ssh-keygen -Y sign -f "$ADMIN_KEY" -n security-auditor-update-v1 "$REQUEST"
+```
+
+Return the request and its adjacent `.sig` file to the deployment account. Under the same updater lock, repeat the revision and admission checks and run `accept-proposal BASE CANDIDATE RESOLVED ABSOLUTE_REQUEST_PATH`. The helper checks the administrator signature, exact fields and a 15-minute window. An atomic receipt directory under the protected policy records a single acceptance per signed request. Preserve partial receipts on failure. Obtain fresh review after failure or expiry. Keep clocks synchronized.
+
+Acceptance records a decision only. It never switches releases. A later deployment must not treat a saved receipt as a reusable grant. The deployment account must retain the policy and receipt history across restarts. A compromised deployment account is outside this trust boundary.
+
 ## After administrator approval
 
-Require protected CI approval tied to the repository, target, base SHA and exact candidate SHA. Dismiss approval if any value changes. Protect the workflow and verifier from candidate edits. Retrieve APPROVED_SHA from that approval and CURRENT_SHA independently from the deployment record. Never derive either from user inputs or the candidate itself.
+Require protected approval tied to the repository, target, base SHA and exact candidate SHA. Dismiss approval if any value changes. Protect the workflow and verifier from candidate edits. Retrieve APPROVED_SHA from that approval and CURRENT_SHA independently from the deployment record. Never derive either from user inputs or the candidate itself.
 
 In a fresh checkout of the approved commit with its parent available, before installing dependencies, run the following trusted step.
 
@@ -39,7 +60,7 @@ set -euo pipefail
 bash "$TRUSTED_HELPER" verify "$CURRENT_SHA" "$APPROVED_SHA"
 ```
 
-This checks Git identity, sole parent, workspace cleanliness and lockfile-only changes. Only the protected job can authenticate the administrator. The helper accepts no deployment credentials and performs no network publication.
+This checks Git identity, sole parent, workspace cleanliness and lockfile-only changes. The Git check alone cannot authenticate an administrator. The helper accepts no deployment credentials and performs no network publication.
 
 ## Existing server deployment script
 

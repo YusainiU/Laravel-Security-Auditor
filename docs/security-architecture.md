@@ -32,3 +32,5 @@ For each package manager, demonstrate the following on an authorized disposable 
 Legacy controller replacement and infrastructure retirement are separate from this acceptance boundary.
 
 The approved [CI proposal workflow](update-proposals.md) separates resolution from deployment. The protected host pipeline authenticates the administrator and binds the exact Git revision to the intended target. A proposal digest, a local commit or a successful verifier run alone grants no authority. The isolated CI deployment lock cannot establish live target admission.
+
+For [signed server approval](update-proposals.md), the protected deployment account maintains the installation ID, OpenSSH signer policy and one-time receipt history. The signing key stays with the independent administrator. Application preflight inspects the shared lock, maintenance, recovery marker and database state. Its lock is released on return. Approval and preflight cannot substitute for exclusive coordination through promotion, verified workload state or recovery. A stored receipt must never be replayed as a deployment token.

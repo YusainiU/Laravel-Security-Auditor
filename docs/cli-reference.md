@@ -15,6 +15,7 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:github-quota | Public unauthenticated GitHub API quota |
 | security:worker-check | Dedicated worker probe |
 | security:deployment-lock | Point-in-time lock availability |
+| security:deployment-lock --check-admission | Check lock, maintenance, recovery and pending operations for [signed review](update-proposals.md). Does not reserve deployment. |
 | security:backup-verify ID | Verify dependency snapshot |
 | security:backup-create | Create dependency backup |
 | security:backup-check | Backup compatibility preflight |

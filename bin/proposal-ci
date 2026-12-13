@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare and verify in disposable clones. Only verify-target inspects an installed checkout.
+# Prepare and verify in disposable clones. Server checks run under the updater lock.
 set -euo pipefail
 umask 077
 export GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
@@ -57,14 +57,16 @@ prepare)
     if [[ $tree == "$original" ]]; then echo 'No updates needed.' >&2; exit 0; fi
     git commit-tree "$tree" -p "$base" -m "Resolve dependency advisories ($id)"
     ;;
-verify|verify-target)
+verify|verify-target|approval-request|accept-proposal)
     if [[ $1 == verify ]]; then
         [[ $# == 3 && $head == "$3" ]] || fail 'Expected the approved checkout.'
         extras=$(git ls-files --others --directory)
         [[ -z $extras ]] || fail 'Verify in a fresh checkout before installing or building.'
     else
         # The updater resolves the target under its own deployment lock.
-        [[ $# == 4 && $head == "$base" && $3 == "$4" ]] || fail 'Stale installation or different target.'
+        expected=4
+        if [[ $1 == accept-proposal ]]; then expected=5; fi
+        [[ $# == "$expected" && $head == "$base" && $3 == "$4" ]] || fail 'Stale installation or different target.'
         extras=$(git ls-files --others --exclude-standard)
         [[ -z $extras ]] || fail 'Untracked files in installation.'
     fi
@@ -76,7 +78,48 @@ verify|verify-target)
     while IFS=$'\t' read -r meta path; do
         [[ $meta == ':100644 100644 '*" M" && ($path == composer.lock || $path == package-lock.json) ]] || fail 'Expected lockfile modifications only.'
     done <<<"$changes"
+    if [[ $1 == approval-request || $1 == accept-proposal ]]; then
+        # The deployment account provisions this directory outside the tracked tree.
+        policy=.git/security-auditor
+        [[ -d .git && ! -L .git && -d $policy && ! -L $policy && -O $policy &&
+           $(stat -c %a "$policy") == 700 ]] || fail 'Private approval policy required.'
+        for file in "$policy/target" "$policy/allowed_signers"; do
+            [[ -f $file && ! -L $file && -O $file && $(stat -c %a "$file") == 600 ]] ||
+                fail 'Unsafe approval policy.'
+        done
+        installation=$(cat "$policy/target")
+        [[ $installation =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]] || fail 'Invalid installation ID.'
+        issued=$(date +%s)
+        if [[ $1 == accept-proposal ]]; then
+            [[ $5 == /* && -f $5 && ! -L $5 && -f $5.sig && ! -L $5.sig ]] || fail 'Missing signed request.'
+            [[ $(stat -c %s "$5") -le 1024 && $(stat -c %s "$5.sig") -le 16384 ]] || fail 'Oversized approval.'
+            read -r line < "$5"
+            issued=${line#issued=}
+            [[ $issued =~ ^[1-9][0-9]{9}$ ]] || fail 'Invalid issuance time.'
+        fi
+        message=$(printf 'issued=%s\npurpose=approve-dependency-update-v1\ntarget=%s\nbase=%s\ncandidate=%s' \
+            "$issued" "$installation" "$base" "$candidate")
+        if [[ $1 == approval-request ]]; then
+            printf '%s\n' "$message"
+            exit 0
+        fi
+        cmp -s "$5" - <<<"$message" || fail 'Approval does not match this installation and revision.'
+        scratch=$(mktemp -d)
+        trap 'rm -f -- "$scratch/signature"; rmdir -- "$scratch"' EXIT
+        cp -- "$5.sig" "$scratch/signature"
+        ssh-keygen -q -Y verify -f "$policy/allowed_signers" -I administrator \
+            -n security-auditor-update-v1 -s "$scratch/signature" <<<"$message" ||
+            fail 'Administrator signature rejected.'
+        now=$(date +%s)
+        (( issued <= now && now - issued < 900 )) || fail 'Approval outside its 15-minute window.'
+        # One atomic claim per signed decision. Never remove a claim on failure.
+        digest=$(sha256sum <<<"$message")
+        receipt="$policy/accepted-${digest%% *}"
+        mkdir -- "$receipt" || fail 'Approval already used or receipt unavailable.'
+        printf '%s\n' "$message" > "$receipt/request"
+        cp -- "$scratch/signature" "$receipt/request.sig"
+    fi
     echo "$candidate"
     ;;
-*) fail 'Use prepare BASE, verify BASE APPROVED or verify-target BASE APPROVED RESOLVED.' ;;
+*) fail 'Use prepare BASE, verify BASE APPROVED, verify-target or approval-request BASE APPROVED RESOLVED, or accept-proposal BASE APPROVED RESOLVED REQUEST.' ;;
 esac

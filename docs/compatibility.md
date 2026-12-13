@@ -76,3 +76,9 @@ Auditor `c5cd11f` produced a combined candidate using a local Composer repositor
 In the verified disposable checkout, Composer 2.11.3 installed the locked dependencies with plugins and scripts disabled. Platform checks passed on PHP 8.4.28. The installed PHP library returned 1.0.1 and the bundled package link resolved inside the checkout. With Node 22.21.0 and npm 11.19.1, `npm ci --ignore-scripts --no-audit --no-fund` and `npm run build` succeeded. The generated JavaScript contained the installed dependency version 1.0.1. Fresh Composer and npm audits were clean against the synthetic advisory sources. Both manifests and both lockfiles remained byte-identical to the candidate.
 
 The temporary checkout was removed. This test used a small Node build script and synthetic packages. Legal Desk's full Vite build, administrator authentication, live admission, activation, health and recovery remain unverified.
+
+### Signed approval and admission checks
+
+On 13 December 2026, 65 standalone PHP scripts passed, including 17 deployment preflight checks and 41 submission and claim assertions. INT16 and INT18 remained excluded and the supplementary-group case was unavailable. Three PHP lints and ShellCheck passed. Ephemeral Ed25519 keys and SHA-1 and SHA-256 Git fixtures exercised invalid signatures, changed targets, expiry, future timestamps, unsafe policy permissions and replay. Exactly one of two concurrent acceptances succeeded.
+
+A synthetic Legal Desk checkout used the updated updater and an in-memory SQLite console harness running the actual deployment lock command. A simulated retired revision 8 with an active slot blocked a valid signature before receipt creation. A clear fixture accepted the signed request without changing HEAD. The tests used temporary keys. They did not involve independent human custody, production credentials or deployment.

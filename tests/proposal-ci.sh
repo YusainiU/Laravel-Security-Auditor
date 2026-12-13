@@ -49,6 +49,59 @@ clean=$(MODE=clean "$ci" prepare "$base")
 candidate=$("$ci" prepare "$base")
 [[ $(git rev-parse HEAD) == "$base" ]]
 git diff --exit-code HEAD
+# Exercise administrator approval in a standalone installation with disposable keys.
+git update-ref refs/heads/proposal "$candidate"
+git clone -q --no-local . approval
+(
+    cd approval
+    policy=.git/security-auditor
+    request="$fixture/request"
+    args=("$base" "$candidate" "$candidate")
+    refuse approval-request "${args[@]}"
+    mkdir -m 700 "$policy"
+    echo legal-desk-test > "$policy/target"
+    for key in admin other; do
+        ssh-keygen -q -t ed25519 -N '' -f "$fixture/$key"
+    done
+    printf 'administrator %s\n' "$(cat "$fixture/admin.pub")" > "$policy/allowed_signers"
+    "$ci" approval-request "${args[@]}" > "$request"
+    sign(){ ssh-keygen -q -Y sign -f "$fixture/$1" -n security-auditor-update-v1 < "$request" > "$request.sig"; }
+    refuse accept-proposal "${args[@]}" "$request"
+    sign other
+    refuse accept-proposal "${args[@]}" "$request"
+    sign admin
+    echo other-target > "$policy/target"
+    refuse accept-proposal "${args[@]}" "$request"
+    echo legal-desk-test > "$policy/target"
+    chmod 640 "$policy/allowed_signers"
+    refuse accept-proposal "${args[@]}" "$request"
+    chmod 600 "$policy/allowed_signers"
+    cp "$request" "$request.original"
+    for offset in -901 300; do
+        sed "1cissued=$(($(date +%s) + offset))" "$request.original" > "$request"
+        sign admin
+        refuse accept-proposal "${args[@]}" "$request"
+    done
+    cp "$request.original" "$request"
+    sign admin
+    echo extra >> "$request"
+    refuse accept-proposal "${args[@]}" "$request"
+    cp "$request.original" "$request"
+    refuse accept-proposal "$base" "$candidate" "$base" "$request"
+    [[ -z $(find "$policy" -name 'accepted-*') ]]
+    accept(){ "$ci" accept-proposal "${args[@]}" "$request"; }
+    accept > "$fixture/one" 2>/dev/null & one=$!
+    accept > "$fixture/two" 2>/dev/null & two=$!
+    passed=0
+    if wait "$one"; then ((++passed)); fi
+    if wait "$two"; then ((++passed)); fi
+    [[ $passed == 1 && $(cat "$fixture/one" "$fixture/two") == "$candidate" ]]
+    refuse accept-proposal "${args[@]}" "$request"
+    cmp "$request" "$policy"/accepted-*/request
+    cmp "$request.sig" "$policy"/accepted-*/request.sig
+    [[ $(git rev-parse HEAD) == "$base" ]]
+    echo 'PASS signed administrator approval, freshness, target binding and concurrent replay refusal'
+)
 # Simulate an installed server before checkout, with ignored runtime files.
 git worktree add -q --detach server "$base"
 (

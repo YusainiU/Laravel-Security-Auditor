@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify an administrator's OpenSSH signature over a specific installation and Git revision pair. Record each approved request once and check application holds before acceptance in the server updater. No production execution is enabled.
+
 - Support tracked, locked Composer path packages under `packages/` during isolated preparation. Keep their lock entries unchanged and verify their manifest hashes against the Git base.
 
 - Add a read-only `proposal-ci verify-target` check for existing server updaters before checkout. It requires the installed and resolved revisions to match the administrator-approved pair.
