@@ -24,12 +24,14 @@ The scanners contact configured advisory services. Review repository access and 
 | Audit input | composer.lock | package.json and package-lock.json |
 | Preview | `php artisan security:fix --composer` | `php artisan security:fix --npm` |
 | [Isolated CI proposal](docs/update-proposals.md) | Resolve composer.lock | Resolve package-lock.json |
-| Apply in this branch | Authorized, isolated non-production queue worker | Unavailable |
+| Direct package apply | Authorized, isolated non-production queue worker | Unavailable |
 | Recovery | Verified Composer manifests and dependency snapshots | Host release and asset backups required |
 
 Both CLI previews are dry runs. They can populate caches. They never authorize deployment. Direct `--apply` is refused. Review recognized Composer operations on the [dashboard](docs/web-dashboard.md) and npm's reported fixes in the audit results. Check for remaining findings after any change.
 
 For a non-production Composer change, follow the [dedicated worker procedure](docs/web-dashboard.md#non-production-background-workflow). Prepare [backups](docs/backup-and-recovery.md), approve the exact preview and coordinate a maintenance window. Keep the web account unable to modify source and dependencies. Never switch modes or clear evidence to work around an unresolved operation.
+
+The [signed host workflow](docs/update-proposals.md#signed-execution-in-disposable-acceptance) has exercised both lockfiles through a disposable application updater. See [acceptance results and limits](docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production remains audit-only.
 
 ## Reference
 
