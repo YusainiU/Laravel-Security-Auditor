@@ -72,6 +72,23 @@ $check(!Remediation::claim($id,'1',false,true), 'Rollback claimed orchestration'
 $check(!Remediation::claim($id,'2',true), 'Wrong user claimed orchestration');
 $check(Remediation::claim($id,'1',true), 'Orchestrated claim failed');
 $check(!Remediation::claim($id,'1',true), 'Duplicate claim accepted');
+// Completed Composer history does not settle host admission.
+$history()->where('id', $id)->update(['status'=>'completed']);
+foreach (['release_pending', 'review_required', 'retired'] as $state) {
+    $operations()->where('id', $op)->update(['state'=>$state, 'active_slot'=>1]);
+    foreach (['composer', 'composer-rollback', 'composer-orchestrated'] as $scanner) {
+        $source = $scanner === 'composer-rollback' ? $uuid() : null;
+        $reject(fn () => Remediation::enqueue($uuid(), '1', $scanner, $source));
+        $check($history()->count() === 1 && $operations()->count() === 1, 'Held submission changed history');
+    }
+}
+$operations()->where('id', $op)->update(['state'=>'retired','active_slot'=>null]);
+$reject(fn () => Remediation::enqueue($uuid(), '1'));
+$operations()->where('id', $op)->update(['state'=>'completed','active_slot'=>1]);
+$reject(fn () => Remediation::enqueue($uuid(), '1'));
+$operations()->where('id', $op)->update(['active_slot'=>null]);
+Remediation::enqueue($uuid(), '1');
+$check($history()->count() === 2, 'Settled operation blocked submission');
 $history()->delete();
 $operations()->delete();
 $id = $uuid();

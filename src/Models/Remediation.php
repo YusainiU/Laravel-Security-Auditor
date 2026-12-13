@@ -2,6 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Simplydigital\SecurityAuditor\Reporting\OrchestrationRepository;
 
 final class Remediation extends Model
 {
@@ -22,7 +23,10 @@ final class Remediation extends Model
         if (!$lock->get()) throw new \RuntimeException('Another submission is in progress');
         try {
             $connection->transaction(function () use ($id, $userId, $scanner, $source, $afterInsert, $lock): void {
-            if (self::query()->whereIn('status',['queued','running','interrupted','recovery_failed','recovered'])->exists()) {
+            // Composer may have completed while the host still holds admission.
+            // Check every submission path under the same lock as retirement.
+            if ((new OrchestrationRepository())->hasUnresolvedOperation()
+                || self::query()->whereIn('status',['queued','running','interrupted','recovery_failed','recovered'])->exists()) {
                 throw new \RuntimeException('An active or unresolved operation already exists');
             }
             $record = new self();

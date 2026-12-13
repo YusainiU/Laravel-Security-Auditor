@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refuse manual, rollback and automated submissions inside the shared submission transaction while a host operation remains unresolved or holds the active slot, including after Composer completes.
 - Add optional signed offline retirement for legacy revision 8. Preserve failed release history, maintenance ownership, the active slot and admission denial. Protect both backups and reject conflicting live restoration evidence. See the [security review and deployment gates](docs/retirement-acceptance.md).
 
 ## v0.4.0-rc.5 — non-production orchestration candidate
