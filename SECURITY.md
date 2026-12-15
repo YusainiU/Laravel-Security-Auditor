@@ -8,6 +8,6 @@ Include the affected package version or commit, Laravel/PHP versions, minimal re
 
 ## Operational scope
 
-Production dependency auditing is supported; production remediation and rollback are unsupported. PHP runtime inspection is not CVE matching. npm remediation is not implemented. See docs/security-architecture.md for trust boundaries.
+Production dependency auditing is supported; production remediation and rollback are unsupported. PHP runtime inspection is not CVE matching. Direct npm apply is unavailable. The signed host updater has exercised Composer and npm in disposable testing only. See docs/security-architecture.md for trust boundaries.
 
 Consult published release tags and advisories for available fixes. No response-time or long-term support guarantee is made by this policy.

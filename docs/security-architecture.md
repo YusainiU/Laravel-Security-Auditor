@@ -1,7 +1,7 @@
 # Security architecture
 
 ## Scope
-Production auditing only; production remediation and rollback are unsupported. Never change APP_ENV to bypass restrictions. PHP runtime inspection is not CVE matching; npm apply is not implemented.
+Production auditing only; production remediation and rollback are unsupported. Never change APP_ENV to bypass restrictions. PHP runtime inspection is not CVE matching; Direct npm apply is unavailable. The signed host updater has exercised Composer and npm in disposable testing only.
 
 ## Trust boundaries
 Use trusted host administrators, executable paths, queue/database/cache services and non-root execution accounts. Keep source and vendor unwritable by the web account. Separate private Composer home/cache directories by execution identity. Composer environment sanitization removes inherited COMPOSER_AUTH and disables interactive prompts; it is not a sandbox and does not eliminate Git helpers, SSH agents, proxy configuration or all other credential sources. Use dedicated least-privilege credentials. Authentication file checks do not establish token validity.

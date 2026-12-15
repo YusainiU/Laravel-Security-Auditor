@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the offline Vite rehearsal and [minimum host acceptance evidence](docs/production-acceptance.md) for signed Composer and npm updates. Production execution remains blocked.
+
 - Separate signed deployment authority from decision-only approval. Verify the signature before preparation and claim it once under the updater lock before promotion. Record [disposable Composer and npm deployment and in-place recovery](docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production execution remains disabled.
 
 - Verify an administrator's OpenSSH signature over a specific installation and Git revision pair. Record each approved request once and check application holds before acceptance in the server updater. No production execution is enabled.

@@ -95,3 +95,9 @@ On 13 December 2026 the Legal Desk updater based on `06fff42` with the testing-o
 - All 65 standalone PHP scripts passed, including 17 deployment checks and 41 submission assertions. Four integration scripts required a Laravel autoloader argument on rerun. INT16 and INT18 were excluded. The supplementary group case was unavailable. Both Git hash formats and ShellCheck passed.
 
 The administrator key was ephemeral. Builds ran as the disposable deployment user. The host accepted an explicit signed writer pause, with only the test listener active. This does not demonstrate independent key custody, isolation against hostile build scripts, live writer quiescence, production routing or recovery after a partial directory move. No migration or database restore was part of the signed update.
+
+### Follow-up evidence for the signed updater
+
+The 13 December 2026 rehearsal with Auditor `94bcd9c` and the five changes committed in Legal Desk `fefdb1d` ran Vite offline with Bubblewrap 0.9.0. A stylesheet failure restored 12,475 baseline checksums. The successful run matched 105 runtime packages and 12 assets, passed both audits and passed 25 PHPUnit tests with 134 assertions. Archive SHA-256 was `a85978468b7aab7d26e21357ae88b6933cc47fe54737f016d717d0c3a9d53930`. The npm finding was fixture-only. The results do not establish the live application's dependency status.
+
+On 15 December the same Auditor source passed 65 standalone PHP scripts and both Git hash formats. The supplementary group case remained unavailable. Subsequent host-side checks of CI asset comparison and partial promotion used synthetic directories and a signed fixture with simulated Laravel guards and audit responses. The earlier real application evidence does not cover those changes. See the [independent review brief](production-acceptance.md).
