@@ -1,6 +1,6 @@
 # Version 1.0 deployment review
 
-**Decision pending. Production remains audit-only.** This is a review brief for the existing host updater. The current signed implementation requires a disposable testing host, file maintenance and HTTP on 127.0.0.1 with an explicit port. It has no production HTTPS mode. Do not change the environment to pass these checks.
+**Decision pending. Production remains audit-only.** This is a review brief for the existing host updater. The signed rehearsal on Legal Desk `30a5558` required a disposable testing host, file maintenance and HTTP on 127.0.0.1 with an explicit port. The [follow-up HTTPS check](compatibility.md#full-application-verification-of-the-protected-ci-record) was limited to a loopback fixture. There is no production HTTPS mode. Do not change the environment to pass these checks.
 
 ## Installation and configuration
 
@@ -31,6 +31,6 @@ An independent reviewer should identify the exact Auditor and host commits, inst
 
 ## Decision
 
-Reuse [existing evidence](compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application) for unchanged behavior. Rehearse the changed host path with real Laravel admission and health before relying on it. Record who can keep writers stopped, the target HTTPS configuration and the recovery decision owner. The current private single-account fixture layout does not demonstrate access for a separate web identity. Leave all existing holds intact.
+Reuse [existing evidence](compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application) for unchanged behavior. The signed HTTP path has passed with real Laravel admission and health. Verify the intended HTTPS path through the full updater before relying on it. Record who can keep writers stopped, the target HTTPS configuration and the recovery decision owner. The current private single-account fixture layout does not demonstrate access for a separate web identity. Leave all existing holds intact.
 
 The reviewer records a signed or otherwise attributable accept or reject decision for the exact versions and configuration. Only the operator may authorize production enablement after independent acceptance. Deployment, merge, tagging and publication are separate decisions.
