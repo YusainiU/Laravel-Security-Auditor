@@ -31,6 +31,6 @@ An independent reviewer should identify the exact Auditor and host commits, inst
 
 ## Decision
 
-Reuse [existing evidence](compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application) for unchanged behavior. The signed HTTP path has passed with real Laravel admission and health. Verify the intended HTTPS path through the full updater before relying on it. Record who can keep writers stopped, the target HTTPS configuration and the recovery decision owner. The current private single-account fixture layout does not demonstrate access for a separate web identity. Leave all existing holds intact.
+Reuse [existing evidence](compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application) for unchanged behavior. The full updater passed on loopback HTTP and simulated loopback HTTPS. Verify the intended host configuration independently before relying on it. Record who can keep writers stopped, the target HTTPS configuration and the recovery decision owner. The current private single-account fixture layout does not demonstrate access for a separate web identity. Leave all existing holds intact.
 
 The reviewer records a signed or otherwise attributable accept or reject decision for the exact versions and configuration. Only the operator may authorize production enablement after independent acceptance. Deployment, merge, tagging and publication are separate decisions.
