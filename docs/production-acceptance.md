@@ -1,6 +1,6 @@
 # Version 1.0 deployment review
 
-**Decision pending. Production remains audit-only.** The signed updater and its runtime freshness probe are restricted to disposable testing. Keep the environment and existing recovery holds intact.
+**Disposable acceptance passed. Production remains audit-only.** The dependency updater and its runtime freshness probe are restricted to disposable testing. Keep the environment and existing recovery holds intact.
 
 ## Verified checkpoint
 
@@ -8,6 +8,14 @@
 - Legal Desk `9db79bc9f9a9bb6b16d98edf5fc7cbf53666a75f` on `main`. Its five-file runtime change reproduces the tree obtained by applying the archived rehearsal patch to `0b32361`. [Installer validation run 49623634300](https://github.com/YusainiU/Legal-Desk-Assistance/actions/runs/49623634300) passed and published no deployment artifact.
 - The [disposable freshness rehearsal](compatibility.md#disposable-php-runtime-freshness) rejected a stale PHP runtime and a replayed health response. Recovery matched 9,955 baseline checksums. The same approval was refused on retry. A fresh approval passed with 105 runtime packages, 12 served assets, both dependency audits and 25 PHPUnit tests with 134 assertions.
 - The evidence review checked the archive digest and its 70-entry checksum manifest, the fixture's lock-only candidate against its Git parent, all four fixture signatures and receipt digests, the runtime inventory against Composer's lock, and the manifest and assets against the archived checksums. Keep the archive and detailed evidence references private.
+
+## Disposable terminal confirmation
+
+On 17 December 2026 the five-file Legal Desk draft on `9db79bc9f9a9bb6b16d98edf5fc7cbf53666a75f` completed an actual disposable Composer and npm deployment. The final check matched those five draft files byte for byte with the rehearsal. The updater asked for one confirmation from the deployment account in its terminal and recorded the installation, base, candidate and protected asset record. This path used no signing request, signing key or signature receipt.
+
+The first attempt found new Composer advisories and restored the verified baseline. A refreshed lockfile-only candidate passed both fresh audits, runtime health on loopback and application admission. Its 105 Composer versions and references, installed fixture npm version and complete Vite tree matched the locks and separate build. The updated installer regressions also passed, covering non-terminal input, cancellation, a changed candidate, blocked admission, and the existing signed workflow.
+
+The draft remains local to Legal Desk. The fixture used a dedicated PHP built-in server and did not exercise production PHP-FPM, enforced writer holds through restart or manual restore after interruption.
 
 ## Installation and configuration
 
@@ -23,7 +31,7 @@ Use [isolated preparation and signed review](update-proposals.md) for acceptance
 
 ## Solo-operator key custody
 
-The operator approved automated verification and a signed owner attestation in place of the human custody witness. Record exclusive key custody and the absence of the key or a forwarded signing agent on CI and the deployment host as owner-attested. Automated verification establishes control of the pinned key for a fresh challenge. The other production acceptance controls still apply.
+For the signed approval path, the operator approved automated verification and a signed owner attestation in place of the human custody witness. Record exclusive key custody and the absence of the key or a forwarded signing agent on CI and the deployment host as owner-attested. Automated verification establishes control of the pinned key for a fresh challenge. For terminal confirmation, document who can authenticate to the deployment account and how the web identity and unattended jobs are excluded.
 
 Use trusted copies of `bin/verify-key-custody` and the documented OpenSSH policy. Run the verifier as the non-root policy owner in an approved environment. The policy directory must be mode 0700 and its `target` and `allowed_signers` files mode 0600. Use the explicit `administrator ssh-ed25519` entry for the expected public key. Obtain the expected `SHA256:` fingerprint from your previously trusted public key record. On the signing workstation compare it with `ssh-keygen -l -E sha256 -f /absolute/path/to/owner-key.pub`.
 
@@ -54,8 +62,8 @@ An independent reviewer should identify the exact Auditor and host commits, inst
 
 | Control | Evidence required before a production decision |
 |---|---|
-| Administrator | For the approved solo-operator path, retain the signed owner attestation and the verifier result for the pinned Ed25519 key, current policy and exact installation. Record exclusive custody as owner-attested. Retain disposable regression evidence for revoked keys and old challenges. Where an independent custody witness is used, record their fingerprint, custody and policy checks. |
-| Approval | Review the complete lock diff and candidate results. Check the execution purpose, installation, full base and candidate IDs and synchronized time. Require a valid signature at preparation and claim, age under 900 seconds and one atomic receipt. Preserve receipts across failure, restore and redeploy. |
+| Administrator | For terminal confirmation, establish that the operator alone can use the trusted deployment terminal and that unattended jobs and the web identity have no access. For the signed path, retain the signed owner attestation and verifier result for the pinned Ed25519 key, current policy and exact installation, or record the independent witness's fingerprint, custody and policy checks. |
+| Approval | Verify the candidate results, installation and full base and candidate IDs. For terminal confirmation, preserve the dated operation record and verify that a changed revision or protected asset record refuses promotion. For signed approval, verify the execution purpose, synchronized time, valid signature at preparation and claim, age under 900 seconds and one atomic receipt. Preserve the evidence across failure, restore and redeploy. |
 | Execution | Identify the non-root deployment and PHP-FPM accounts and their effective groups. Verify resolved executable paths and the ownership and permissions of their parent directories. Check the clean environment, private caches and protected Git, signer policy, receipt and backup paths. Review permissions and ACLs on the intended host, then demonstrate source and dependency reads and denied deployment-path writes under the web identity on an approved equivalent. Include replacement via writable parent directories in the check. Review download credentials and PHP trust separately. Bubblewrap covers only the offline frontend build. |
 | Writers | Inventory request traffic and in-flight requests, queues, scheduler, integrations and other deployment tools across every instance. Identify the control that prevents each writer from starting again. On an approved equivalent witness draining, verify both locks and application admission under contention, and show that supervision and restart leave writers held. Record the authorised owner and conditions for reopening. A signed pause is an attestation. It cannot independently establish process state. |
 | Inputs | Capture the baseline revision and checksums, tested runtime package versions and references, npm lock and complete CI asset hashes. Verify trusted transfer, same-filesystem moves, available space, maintenance ownership and protected backups. No migration or data restore belongs to this update. |
@@ -66,9 +74,9 @@ An independent reviewer should identify the exact Auditor and host commits, inst
 ## Independent handoff
 
 - The separate technical assessment of Legal Desk `0b32361` predates the freshness correction. The follow-up addresses the stale runtime finding for the disposable fixture. Independent reassessment and production evidence are pending.
-- **Signing owner** — submit the signed custody statement and automated verification record for the reviewed installation. The archived signer was ephemeral. Keep private key material off CI and the deployment host.
+- **Deployment operator** — record the trusted terminal and account controls if using terminal confirmation. For the signed path, retain the signed custody statement and automated verification record. Keep private key material off CI and the deployment host.
 - **CI and deployment owners** — record protected provenance for the exact candidate's lock diff and asset manifest, the approval and receipt lifecycle, trusted transfer, executable paths, account boundaries and the verified baseline. The installer smoke run establishes test success. Obtain a protected candidate asset record separately.
 - **Host and recovery owners** — supply a redacted target inventory and propose an equivalent isolated topology for the writer restart, HTTPS/PHP-FPM and interrupted restore rehearsals. Collect target evidence within the operator-approved scope.
-- **Independent reviewer** — create a dated record with both repository SHAs, installation ID, protected CI run and artifact digest, target configuration revision or digest, reviewer role and conflicts, and per-control Pass, Fail or Blocked results. Give each item a private evidence reference, the person or automation that verified it, and an owner for any gap. Record custody under the approved attestation path and sign or otherwise attribute the final decision and its scope.
+- **Independent reviewer** — create a dated record with both repository SHAs, installation ID, protected CI run and artifact digest, target configuration revision or digest, reviewer role and conflicts, and per-control Pass, Fail or Blocked results. Give each item a private evidence reference, the person or automation that verified it, and an owner for any gap. Record the applicable approval control and attribute the final decision and its scope.
 
-Production acceptance remains blocked pending the signed decision and final checks for the exact versions and configuration. Only the operator may authorize production enablement after independent acceptance. Deployment, merge, tagging and publication are separate decisions.
+Production acceptance remains blocked pending independent verification of the intended host and an attributable final decision for the exact versions and configuration. Only the operator may authorize production enablement after independent acceptance. Deployment, merge, tagging and publication are separate decisions.
