@@ -35,7 +35,7 @@ The deployment account and the installed Git repository are trusted. Use a dedic
 For the signed workflow, the deployment account must own a private `.git/security-auditor` directory (0700) containing two regular files (0600).
 
 - `target` contains a unique application and installation identifier such as `legal-desk-example-staging-01`. Use a different identifier on every installation. Never copy the policy to another target.
-- `allowed_signers` contains the independently verified administrator public key in OpenSSH format, for example `administrator ssh-ed25519 PUBLIC_KEY_BASE64`. Restrict this file to explicitly authorized keys. Do not use wildcard principals.
+- `allowed_signers` contains the verified administrator public key in OpenSSH format, for example `administrator ssh-ed25519 PUBLIC_KEY_BASE64`. Restrict this file to explicitly authorized keys. Do not use wildcard principals. For the approved solo-operator custody criterion, follow the [signed owner attestation procedure](production-acceptance.md#solo-operator-key-custody).
 
 Under the updater lock, resolve the review branch independently, check the deployed base, and run `php artisan security:deployment-lock --check-admission`. Require exit 0 and exactly `auditor-preflight-clear-v1`. The command requires the shared lock file, a private live-recovery workspace and current Auditor tables. It checks maintenance, recovery markers and outstanding work. Missing support blocks the signed flow.
 

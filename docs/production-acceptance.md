@@ -21,13 +21,40 @@ SECURITY_AUDITOR_ROLLBACK_ENABLED=false
 
 Use [isolated preparation and signed review](update-proposals.md) for acceptance. Pin the protected helper outside the candidate tree. The execution helper reviewed at Auditor `94bcd9c` has SHA-256 `8275548f9a2359e21d29c0d2b0c77f169488c5ad927f2aa0186e17c85cc41a17`. A compatible host must already support admission checks. The lockfile proposal cannot upgrade the Auditor itself.
 
+## Solo-operator key custody
+
+The operator approved automated verification and a signed owner attestation in place of the human custody witness. Record exclusive key custody and the absence of the key or a forwarded signing agent on CI and the deployment host as owner-attested. Automated verification establishes control of the pinned key for a fresh challenge. The other production acceptance controls still apply.
+
+Use trusted copies of `bin/verify-key-custody` and the documented OpenSSH policy. Run the verifier as the non-root policy owner in an approved environment. The policy directory must be mode 0700 and its `target` and `allowed_signers` files mode 0600. Use the explicit `administrator ssh-ed25519` entry for the expected public key. Obtain the expected `SHA256:` fingerprint from your previously trusted public key record. On the signing workstation compare it with `ssh-keygen -l -E sha256 -f /absolute/path/to/owner-key.pub`.
+
+1. Generate the request on the verifying side. Set `POLICY` to the protected policy directory, `REQUEST` to a new file in a private directory, and the other variables to the intended installation, reviewed full commits and expected fingerprint. Keep the original request under the verifier's control.
+
+   ```bash
+   umask 077
+   bash bin/verify-key-custody request "$POLICY" "$INSTALLATION" "$AUDITOR_SHA" "$APP_SHA" "$FINGERPRINT" > "$REQUEST"
+   ```
+
+2. Transfer a copy to the signing workstation. Read the complete statement and verify its installation, commits and fingerprint. Sign only if the custody statements are true. Return the detached signature while keeping the private key and any forwarded agent on the signing workstation.
+
+   ```bash
+   ssh-keygen -Y sign -n security-auditor-key-custody-v1 -f /absolute/path/to/owner-key "$REQUEST_COPY"
+   ```
+
+3. On the verifying side, verify the returned `SIGNATURE` against the locally retained `REQUEST` within 15 minutes of request issuance. Save the dated verification output, request and signature privately with the owner name and the evidence record. Generate a new request if the policy changes or the challenge expires.
+
+   ```bash
+   bash bin/verify-key-custody verify "$POLICY" "$INSTALLATION" "$AUDITOR_SHA" "$APP_SHA" "$FINGERPRINT" "$REQUEST" "$SIGNATURE"
+   ```
+
+The verifier uses a custody-only signature namespace and binds the challenge to the installation, both commits, exact public key and policy digest. A previous response fails against a fresh challenge. This attestation supplies custody evidence only. The deployment workflow still requires its own signed, short-lived approval and atomic receipt. Run `bash tests/key-custody.sh` to exercise the automated checks with disposable keys.
+
 ## Minimum acceptance record
 
 An independent reviewer should identify the exact Auditor and host commits, installation ID, protected CI run, reviewer, date, result and private evidence location for each row. Record exceptions as blocked. Share fingerprints and redacted results only.
 
 | Control | Evidence required before a production decision |
 |---|---|
-| Administrator | Witness an independent administrator confirm the Ed25519 public fingerprint out of band. Confirm only that administrator controls the private key, with no key or forwarded agent on CI or the server. Verify the exact principal, target and policy permissions. Remove a test key from the disposable policy and verify its pending signature fails. |
+| Administrator | For the approved solo-operator path, retain the signed owner attestation and the verifier result for the pinned Ed25519 key, current policy and exact installation. Record exclusive custody as owner-attested. Retain disposable regression evidence for revoked keys and old challenges. Where an independent custody witness is used, record their fingerprint, custody and policy checks. |
 | Approval | Review the complete lock diff and candidate results. Check the execution purpose, installation, full base and candidate IDs and synchronized time. Require a valid signature at preparation and claim, age under 900 seconds and one atomic receipt. Preserve receipts across failure, restore and redeploy. |
 | Execution | Identify the non-root deployment and PHP-FPM accounts and their effective groups. Verify resolved executable paths and the ownership and permissions of their parent directories. Check the clean environment, private caches and protected Git, signer policy, receipt and backup paths. Review permissions and ACLs on the intended host, then demonstrate source and dependency reads and denied deployment-path writes under the web identity on an approved equivalent. Include replacement via writable parent directories in the check. Review download credentials and PHP trust separately. Bubblewrap covers only the offline frontend build. |
 | Writers | Inventory request traffic and in-flight requests, queues, scheduler, integrations and other deployment tools across every instance. Identify the control that prevents each writer from starting again. On an approved equivalent witness draining, verify both locks and application admission under contention, and show that supervision and restart leave writers held. Record the authorised owner and conditions for reopening. A signed pause is an attestation. It cannot independently establish process state. |
@@ -39,9 +66,9 @@ An independent reviewer should identify the exact Auditor and host commits, inst
 ## Independent handoff
 
 - The separate technical assessment of Legal Desk `0b32361` predates the freshness correction. The follow-up addresses the stale runtime finding for the disposable fixture. Independent reassessment and production evidence are pending.
-- **Signing administrator and independent witness** — record the verified fingerprint, custody and policy evidence. The archived signer was ephemeral. Keep private key material off CI and the deployment host.
+- **Signing owner** — submit the signed custody statement and automated verification record for the reviewed installation. The archived signer was ephemeral. Keep private key material off CI and the deployment host.
 - **CI and deployment owners** — record protected provenance for the exact candidate's lock diff and asset manifest, the approval and receipt lifecycle, trusted transfer, executable paths, account boundaries and the verified baseline. The installer smoke run establishes test success. Obtain a protected candidate asset record separately.
 - **Host and recovery owners** — supply a redacted target inventory and propose an equivalent isolated topology for the writer restart, HTTPS/PHP-FPM and interrupted restore rehearsals. Collect target evidence within the operator-approved scope.
-- **Independent reviewer** — create a dated record with both repository SHAs, installation ID, protected CI run and artifact digest, target configuration revision or digest, reviewer role and conflicts, and per-control Pass, Fail or Blocked results. Give each item a private evidence reference, a witness and an owner for any gap. Sign or otherwise attribute the final decision and its scope.
+- **Independent reviewer** — create a dated record with both repository SHAs, installation ID, protected CI run and artifact digest, target configuration revision or digest, reviewer role and conflicts, and per-control Pass, Fail or Blocked results. Give each item a private evidence reference, the person or automation that verified it, and an owner for any gap. Record custody under the approved attestation path and sign or otherwise attribute the final decision and its scope.
 
 Production acceptance remains blocked pending the signed decision and final checks for the exact versions and configuration. Only the operator may authorize production enablement after independent acceptance. Deployment, merge, tagging and publication are separate decisions.

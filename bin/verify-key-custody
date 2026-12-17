@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Offline release evidence for the solo-operator signing-key custody criterion.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+fail() { printf 'Custody attestation refused. %s\n' "$*" >&2; exit 1; }
+
+case ${1:-}:$# in
+    request:6|verify:8) ;;
+    *) fail 'Use request POLICY INSTALLATION AUDITOR_SHA APP_SHA FINGERPRINT, or verify with REQUEST SIGNATURE appended.' ;;
+esac
+
+mode=$1
+policy=$2
+installation=$3
+auditor=$4
+application=$5
+fingerprint=$6
+namespace=security-auditor-key-custody-v1
+git_object='^[0-9a-f]{40}([0-9a-f]{24})?$'
+
+[[ $EUID != 0 ]] || fail 'Use a non-root account.'
+[[ $installation =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || fail 'Invalid installation ID.'
+[[ $auditor =~ $git_object && $application =~ $git_object ]] || fail 'Expected full Git object IDs.'
+[[ $fingerprint =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || fail 'Expected an OpenSSH SHA-256 fingerprint.'
+[[ -d $policy && ! -L $policy && -O $policy && $(stat -c %a -- "$policy") == 700 ]] ||
+    fail 'Use a private policy directory owned by this account.'
+for file in "$policy/target" "$policy/allowed_signers"; do
+    [[ -f $file && ! -L $file && -O $file && $(stat -c %a -- "$file") == 600 ]] ||
+        fail 'Unsafe policy file.'
+done
+[[ $(cat -- "$policy/target") == "$installation" ]] || fail 'Policy installation mismatch.'
+
+scratch=$(mktemp -d)
+trap 'rm -f -- "$scratch/policy" "$scratch/signer"; rmdir -- "$scratch"' EXIT
+cp -- "$policy/allowed_signers" "$scratch/policy"
+policy_hash=$(sha256sum < "$scratch/policy")
+
+# Pin the exact Ed25519 signer even if other administrators are authorised.
+while read -r principal type key _; do
+    [[ $principal == administrator && $type == ssh-ed25519 ]] || continue
+    if key_info=$(ssh-keygen -l -E sha256 -f /dev/stdin 2>/dev/null <<<"$type $key") &&
+        [[ $key_info == "256 $fingerprint "*" (ED25519)" ]]; then
+        printf 'administrator %s %s\n' "$type" "$key" > "$scratch/signer"
+        break
+    fi
+done < "$scratch/policy"
+[[ -s $scratch/signer ]] || fail 'Fingerprint absent from the plain Ed25519 administrator policy.'
+
+if [[ $mode == request ]]; then
+    issued=$(date +%s)
+    challenge=$(od -An -v -tx1 -N32 /dev/urandom | tr -d ' \n')
+else
+    request=$7
+    signature=$8
+    [[ -f $request && ! -L $request && -O $request && $(stat -c %a -- "$request") == 600 &&
+       -f $signature && ! -L $signature ]] || fail 'Use the original private request and a detached signature.'
+    [[ $(stat -c %s -- "$request") -le 2048 && $(stat -c %s -- "$signature") -le 16384 ]] ||
+        fail 'Oversized attestation.'
+    { read -r issue_line && read -r challenge_line; } < "$request" || fail 'Incomplete request.'
+    issued=${issue_line#issued=}
+    challenge=${challenge_line#challenge=}
+fi
+
+[[ $issued =~ ^[1-9][0-9]{9}$ && $challenge =~ ^[a-f0-9]{64}$ ]] || fail 'Invalid issuance or challenge.'
+message=$(printf '%s\n' \
+    "issued=$issued" "challenge=$challenge" "purpose=$namespace" "installation=$installation" \
+    "auditor=$auditor" "application=$application" "fingerprint=$fingerprint" \
+    "policy_sha256=${policy_hash%% *}" \
+    'I attest that I exclusively control this private signing key on my signing workstation.' \
+    'I keep the private key and any forwarded signing agent off CI and the deployment host.')
+
+if [[ $mode == request ]]; then
+    printf '%s\n' "$message"
+    exit 0
+fi
+
+cmp -s -- "$request" - <<<"$message" || fail 'Request differs from the current policy or acceptance scope.'
+now=$(date +%s)
+(( issued <= now && now - issued < 900 )) || fail 'Verify the response within 15 minutes of issuance.'
+ssh-keygen -q -Y verify -f "$scratch/signer" -I administrator -n "$namespace" \
+    -s "$signature" <<<"$message" || fail 'Signature rejected for the pinned key and challenge.'
+[[ $(sha256sum < "$policy/allowed_signers") == "$policy_hash" &&
+   $(cat -- "$policy/target") == "$installation" ]] || fail 'Policy changed during verification.'
+printf 'Verified key custody attestation for %s (%s) at %s UTC.\n' \
+    "$installation" "$fingerprint" "$(date -u +%FT%T)"
