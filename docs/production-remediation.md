@@ -5,8 +5,8 @@ Production auditing works with the default configuration. Composer remediation r
 ## Configure and activate Composer remediation
 
 1. Update the Auditor in a development checkout of the application. Select the approved Auditor version, review the Composer lock diff and any pending package migrations, and deploy through the application's normal release process. Preserve configuration, database data, dependency backups and operation history. This feature adds no package migration.
-2. Define `run-security-audit`, `run-security-remediation`, and `run-production-security-remediation` using your application's administrator policy. The jobs reload the approving identity and check its current permissions before changing files. Leave manual rollback disabled unless the host has a secure path to preview a private backup and defines both `run-security-rollback` and `run-production-security-rollback`.
-3. Use CLI PHP with POSIX and PCNTL. Select a non-root maintenance account that owns the deployment, Composer manifests, and dependency tree. Keep those files unwritable by the web account. Use a dedicated Laravel database or Redis queue on `security-remediation`, with `retry_after` greater than 1900 seconds. Configure a shared persistent cache for queue submission and execution locks. Protect and share the same deployment lock with every deployment tool touching the installation.
+2. Define `run-security-audit`, `run-security-remediation`, and `run-production-security-remediation` using your application's administrator policy. The jobs reload the approving identity and check its current permissions before changing files. For hosts with replicas or cached roles, make those authorization checks consult current authoritative state. Leave manual rollback disabled unless the host has a secure path to preview a private backup and defines both `run-security-rollback` and `run-production-security-rollback`.
+3. Use CLI PHP with POSIX and PCNTL and a maintained Composer release with current security fixes. Select a non-root maintenance account that owns the deployment, Composer manifests, and dependency tree. Keep those files unwritable by the web account, including replacement through writable parents. Use a dedicated Laravel database or Redis queue on `security-remediation`, with `retry_after` greater than 1900 seconds. For a dedicated connection, add a named entry to the host's `config/queue.php`, set its retry interval and use that name in `SECURITY_AUDITOR_QUEUE_CONNECTION`. Configure a shared persistent cache for the preview, submission and execution locks. Protect and share the same deployment lock with every deployment tool touching the installation.
 4. Have the application implement a read-only Artisan command named `security-health:<application>`. It must run under file maintenance, fail with a nonzero exit when the application cannot serve, and exercise the application's critical prerequisites. Legal Desk checks database connectivity and the built Vite assets. The package runs this command in a fresh PHP process before install, after install and after any automatic restore. It also checks the platform requirements, installed Composer identities, and a fresh advisory audit.
 5. Provision the private worker directories with mode 0700 under `storage/app/security-auditor`. Use the existing shared parent and existing lock when available. On a new installation only, create the lock while all writers are stopped. Use a local filesystem shared with the dependency tree so backup recovery can rename components atomically.
 
@@ -16,7 +16,7 @@ Production auditing works with the default configuration. Composer remediation r
    (umask 077; set -C; : > "$root/deployment.lock")
    ```
 
-   If the dashboard and worker run under different accounts, configure separate private audit caches for them. Keep the deployment lock usable only by cooperating deployment identities. Use `id -u` under the maintenance account to obtain the UID.
+   Configure a private Composer home and cache for each identity. When using Laravel's cached configuration, give PHP-FPM and the maintenance service separate protected configuration cache files or use identity-specific defaults in the host configuration. Both identities must use the same queue and cache namespace. Keep the deployment lock and recovery workspace under deployment-owned parent directories. Give the web process write access only to the runtime directories it needs. Use `id -u` under the maintenance account to obtain the UID.
 
 6. After the release and activation are approved, merge these settings into the production configuration. Keep `APP_ENV=production`. The UID, queue and health command below are examples. Set their actual values.
 
@@ -72,13 +72,21 @@ This schedules execution of an operation previously approved by an administrator
 
 ## Failed updates and recovery
 
-A failed install, platform check, fresh audit or application check triggers verified snapshot restoration while the maintenance state and lock remain valid. A failed result may represent a successfully restored baseline, an interrupted operation, or a failed restore. Keep traffic held and use operation history, the backup ID and the recovery journal to determine which occurred.
+A failed install, platform check, fresh audit or application check triggers verified snapshot restoration while the maintenance state and lock remain valid. Keep traffic held and use operation history, the backup ID and the recovery journal to distinguish a restored baseline from interrupted or failed recovery.
 
 ```sh
 php artisan security:backup-verify BACKUP_ID
 php artisan security-health:legal-desk
 php artisan security:audit --composer
 ```
+
+When history shows `recovered`, the automatic restore has passed application verification and still holds admission. With writers paused and the original maintenance state in place, use the configured maintenance account to review it.
+
+```sh
+php artisan security:recovery-reconcile OPERATION_ID --acknowledge-restored --confirm-quiesced
+```
+
+The command requires matching restore evidence, an empty remediation queue and a fresh application health pass. It records the reviewing UID and result, retains the backup and transaction plan, and changes history to `reconciled`. Recheck served HTTPS, PHP-FPM and assets before the maintenance owner reopens traffic.
 
 If Artisan cannot boot or recovery is uncertain, use the application's protected last known-good release and its matching built assets. Restore the exact approved baseline through the normal deployment mechanism under the shared deployment lock. Preserve the interrupted release, the private backup and any pending recovery evidence. Keep the application held until the restored runtime and HTTPS/assets are verified. A previous version can still have the original advisory findings. An interrupted in-place operation requires operator reconciliation before further in-place updates. See [backup and recovery](backup-and-recovery.md) for evidence and snapshot limits.
 
@@ -94,3 +102,5 @@ php installer/verify-assets.php
 ```
 
 Use the same trusted build environment as the standard Legal Desk release, including its reviewed build tools and dependencies. Deploy the vetted release from the explicit deployment account under the host's existing deployment lock. Retain the previous release including its npm lockfile and built assets. Verify HTTPS health and asset bytes before opening traffic. On failure restore the previous complete release. The Auditor only stages npm resolution in CI. The web dashboard and the Composer worker have no npm mutation permission.
+
+See the [application integration guide](production-applications.md) for Legal Desk Assistance and Case Management Application.

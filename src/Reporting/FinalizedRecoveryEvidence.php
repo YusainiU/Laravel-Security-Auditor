@@ -4,13 +4,16 @@ namespace Simplydigital\SecurityAuditor\Reporting;
 /** Read-only evidence check. Caller must hold deployment lock and quiesce application. */
 final class FinalizedRecoveryEvidence
 {
-    public function verify(string $app, string $root, string $id): array
+    public function verify(string $app, string $root, string $id, bool $pending = false): array
     {
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/D', $id)) {
             throw new \RuntimeException('Invalid operation identifier');
         }
         $workspace = $root.'/live-recovery';
-        (new LiveRecoveryState($workspace, $app))->assertClear();
+        $state = new LiveRecoveryState($workspace, $app);
+        if (!$pending) {
+            $state->assertClear();
+        }
         $uid = posix_geteuid();
         $dir = $workspace.'/transaction-'.$id;
         $backup = $root.'/backups/'.$id;
@@ -30,6 +33,9 @@ final class FinalizedRecoveryEvidence
             || ($marker['device'] ?? null) !== $identity['dev']
             || ($marker['inode'] ?? null) !== $identity['ino']) {
             throw new \RuntimeException('Recovery evidence identity mismatch');
+        }
+        if ($pending && $state->read($id) !== $marker) {
+            throw new \RuntimeException('Pending marker differs from the recovery plan');
         }
         if (((new BackupInventory())->inspect($root.'/backups', $id)['status'] ?? null) !== 'verified') {
             throw new \RuntimeException('Recovery backup verification failed');

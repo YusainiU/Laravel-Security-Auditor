@@ -4,8 +4,9 @@ namespace Simplydigital\SecurityAuditor\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Simplydigital\SecurityAuditor\Models\Remediation;
-use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, ProductionRemediation, WorkerPermissions, WorkerReadiness};
+use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, LiveRecoveryState, ProductionRemediation, WorkerPermissions, WorkerReadiness};
 
 final class ProductionRemediationCommand extends Command
 {
@@ -38,11 +39,16 @@ final class ProductionRemediationCommand extends Command
                         throw new \RuntimeException('Worker permission preflight failed.');
                     }
                     app(ApplicationVerification::class)->preflight();
+                    (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
                     $query = Remediation::query()->useWritePdo();
                     if ((clone $query)->whereIn('status', ['running', 'interrupted', 'recovery_failed', 'recovered'])->exists()) {
                         throw new \RuntimeException('An unresolved operation blocks execution.');
                     }
                     $pending = (clone $query)->where('status', 'queued')->limit(2)->get(['id', 'scanner']);
+                    $queue = Queue::connection($connection);
+                    if ($pending->count() !== $queue->size(WorkerReadiness::QUEUE)) {
+                        throw new \RuntimeException('The dedicated queue does not match approved history.');
+                    }
                     if ($pending->isEmpty()) {
                         $this->info('No approved operation is queued.');
                         return self::SUCCESS;
@@ -58,7 +64,8 @@ final class ProductionRemediationCommand extends Command
                     ]));
                     $state = (clone $query)->whereKey($operation->id)->value('status');
                     $this->line('Operation '.$operation->id.' ended with status '.($state ?? 'unknown').'.');
-                    if ($exit === 0 && in_array($state, ['completed', 'no_action'], true)) {
+                    if ($exit === 0 && in_array($state, ['completed', 'no_action'], true)
+                        && $queue->size(WorkerReadiness::QUEUE) === 0) {
                         $this->info('Keep traffic held until the external health check passes.');
                         return self::SUCCESS;
                     }

@@ -310,7 +310,8 @@ final class RemediateComposer implements ShouldQueue
                 $history['recovery'] = $recovered;
                 $recoveryAudit = $scanner->scan('composer', base_path());
                 Remediation::record($this->id, ['verification'=>$history,'recovery_count'=>RemediationSnapshot::count($recoveryAudit)]);
-                $finish('rolled_back', 'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
+                $finish(app()->environment('production') ? 'recovered' : 'rolled_back',
+                    'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
                 // Retain marker for independent operator review and finalization.
             } catch (\Throwable $restore) {
                 $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);

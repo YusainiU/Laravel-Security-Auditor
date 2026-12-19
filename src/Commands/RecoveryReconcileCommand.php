@@ -2,16 +2,21 @@
 namespace Simplydigital\SecurityAuditor\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Simplydigital\SecurityAuditor\Models\Remediation;
-use Simplydigital\SecurityAuditor\Reporting\{DeploymentLock, FinalizedRecoveryEvidence};
+use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, DeploymentLock, FinalizedRecoveryEvidence, LiveRecoveryState, ProductionRemediation, WorkerReadiness};
 
 final class RecoveryReconcileCommand extends Command
 {
-    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only} {--remove-job= : Remove the exact reserved database job after recording recovery} {--finish-review : Finish reconciliation after the existing audit lock expires}';
+    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only} {--remove-job= : Remove the exact reserved database job after recording recovery} {--finish-review : Finish reconciliation after the existing audit lock expires} {--acknowledge-restored : Review and close the hold after a verified automatic production restore}';
     protected $description = 'Inspect finalized recovery evidence and interrupted operation history and optionally record verified recovery history';
 
     public function handle(): int
     {
+        if ($this->option('acknowledge-restored')) {
+            return $this->acknowledgeProductionRestore();
+        }
         $lock = new DeploymentLock();
         $auditLockAcquired = false;
         $stage = 'preflight';
@@ -129,6 +134,87 @@ final class RecoveryReconcileCommand extends Command
             return 1;
         } finally {
             $lock->release();
+        }
+    }
+
+    private function acknowledgeProductionRestore(): int
+    {
+        $deployment = new DeploymentLock();
+        try {
+            if (!$this->option('confirm-quiesced') || $this->option('record-recovery')
+                || $this->option('remove-job') !== null || $this->option('finish-review')) {
+                throw new \RuntimeException('Select only production restore acknowledgement in a quiesced window.');
+            }
+            $id = (string) $this->argument('id');
+            $production = app(ProductionRemediation::class);
+            return $production->run(false, function (string $connection) use ($deployment, $id, $production): int {
+                return $production->work($id, function () use ($connection, $deployment, $id, $production): int {
+                    if (!$deployment->acquire(DeploymentLock::path())) {
+                        throw new \RuntimeException('Deployment lock occupied.');
+                    }
+                    $audit = Cache::lock('security-auditor:web-audit', 300);
+                    if (!$audit->get()) {
+                        throw new \RuntimeException('Audit lock occupied.');
+                    }
+                    try {
+                        $queue = Queue::connection($connection);
+                        if ($queue->size(WorkerReadiness::QUEUE) !== 0 || Remediation::hasBlockingHistory($id)) {
+                            throw new \RuntimeException('Queue or operation history unsettled.');
+                        }
+                        $record = Remediation::query()->useWritePdo()->whereKey($id)->where('backup_id', $id)
+                            ->whereIn('scanner', ['composer', 'composer-rollback'])
+                            ->whereIn('status', ['recovered', 'rolled_back'])->firstOrFail();
+                        $history = $record->verification ?? [];
+                        if (($history['recovery']['status'] ?? null) !== 'passed') {
+                            throw new \RuntimeException('Automatic verification evidence unavailable.');
+                        }
+
+                        $root = storage_path('app/security-auditor');
+                        $workspace = $root.'/live-recovery';
+                        clearstatcache(true, $workspace.'/pending.json');
+                        $pending = file_exists($workspace.'/pending.json') || is_link($workspace.'/pending.json');
+                        if (!$pending && !isset($history['production_restore_review'])) {
+                            throw new \RuntimeException('Automatic restore marker unavailable.');
+                        }
+                        $evidence = new FinalizedRecoveryEvidence();
+                        $evidence->verify(base_path(), $root, $id, pending: $pending);
+                        $health = app(ApplicationVerification::class)->run();
+                        if (($health['status'] ?? null) !== 'passed') {
+                            throw new \RuntimeException('Restored application failed verification.');
+                        }
+                        $evidence->verify(base_path(), $root, $id, pending: $pending);
+                        $production->assertActive($id, $deployment);
+                        if (!$audit->isOwnedByCurrentProcess() || $queue->size(WorkerReadiness::QUEUE) !== 0
+                            || Remediation::hasBlockingHistory($id)) {
+                            throw new \RuntimeException('Review prerequisites changed.');
+                        }
+                        $history['production_restore_review'] = ['verified_at' => gmdate('c'), 'operator_uid' => posix_geteuid(), 'health' => $health];
+                        $record->forceFill(['verification' => $history])->saveOrFail();
+                        $production->assertActive($id, $deployment);
+                        // The transaction plan retains the original marker and restored layout.
+                        if ($pending) {
+                            (new LiveRecoveryState($workspace, base_path()))->complete($id);
+                        }
+                        $updated = Remediation::query()->whereKey($id)->where('status', $record->status)
+                            ->where('backup_id', $id)->update([
+                                'status' => 'reconciled',
+                                'message' => 'Verified automatic restore reviewed. Keep traffic held until served application checks pass.',
+                            ]);
+                        if ($updated !== 1) {
+                            throw new \RuntimeException('Recovery history changed.');
+                        }
+                        $this->info('Automatic restore reviewed. Keep traffic held until served application checks pass.');
+                        return self::SUCCESS;
+                    } finally {
+                        $audit->release();
+                    }
+                });
+            });
+        } catch (\Throwable) {
+            $this->error('Production restore acknowledgement refused. Keep traffic held and review the retained evidence.');
+            return self::FAILURE;
+        } finally {
+            $deployment->release();
         }
     }
 }

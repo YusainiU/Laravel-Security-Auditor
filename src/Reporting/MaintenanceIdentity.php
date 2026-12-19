@@ -6,7 +6,7 @@ final class MaintenanceIdentity
 {
     // Evidence only: callers must hold exclusive host coordination and verify
     // that they created the transition. A matching digest is not a lock.
-    public static function capture(string $path): string
+    public static function capture(string $path, ?int $owner = null): string
     {
         clearstatcache(true);
         if (!WorkerPermissions::safePath($path) || !is_file($path)) {
@@ -17,6 +17,7 @@ final class MaintenanceIdentity
         try {
             $before = fstat($handle);
             if (!$before || ($before['mode'] & 0170000) !== 0100000
+                || ($owner !== null && $before['uid'] !== $owner)
                 || $before['nlink'] !== 1 || $before['size'] < 1 || $before['size'] > 65536) {
                 throw new \RuntimeException('Unsafe maintenance file metadata.');
             }

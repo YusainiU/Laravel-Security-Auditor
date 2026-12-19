@@ -12,11 +12,11 @@ final class Remediation extends Model
     protected $guarded = ['*'];
     protected $casts = ['started_at'=>'datetime', 'finished_at'=>'datetime', 'package_changes'=>'array', 'verification'=>'array'];
 
-    public static function hasBlockingHistory(): bool
+    public static function hasBlockingHistory(?string $except = null): bool
     {
         return self::query()->useWritePdo()->whereIn('status', [
             'queued', 'running', 'interrupted', 'recovery_failed', 'recovered',
-        ])->exists();
+        ])->when($except !== null, fn ($query) => $query->where('id', '<>', $except))->exists();
     }
 
     public static function enqueue(string $id, string $userId, string $scanner = 'composer', ?string $source = null, ?\Closure $afterInsert = null): void

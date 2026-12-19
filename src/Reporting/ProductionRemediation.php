@@ -74,9 +74,9 @@ final class ProductionRemediation
 
     private function maintenanceIdentity(): string
     {
-        if (!app()->isDownForMaintenance()) {
+        if (config('app.maintenance.driver', 'file') !== 'file' || !app()->isDownForMaintenance()) {
             throw new \RuntimeException('File maintenance is required.');
         }
-        return MaintenanceIdentity::capture(storage_path('framework/down'));
+        return MaintenanceIdentity::capture(storage_path('framework/down'), posix_geteuid());
     }
 }

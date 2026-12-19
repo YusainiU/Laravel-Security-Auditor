@@ -202,7 +202,13 @@ final class RollbackComposer implements ShouldQueue
                 $recovered = $verification->run();
                 if (!$verification::acceptable($recovered)) throw new \RuntimeException('Restored application verification failed');
                 $restore->restore(base_path(), $workspace, $safety, $marker, true);
-                $finish('rolled_back', 'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
+                if (app()->environment('production')) {
+                    $history = Remediation::query()->useWritePdo()->findOrFail($this->id)->verification ?? [];
+                    $history['recovery'] = $recovered;
+                    Remediation::record($this->id, ['verification' => $history]);
+                }
+                $finish(app()->environment('production') ? 'recovered' : 'rolled_back',
+                    'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
                 // Retain marker for independent operator review and finalization.
             } catch (\Throwable $recovery) {
                 $finish('recovery_failed','Rollback failed at '.$stage.' and recovery failed. Stop application and inspect safety backup.');

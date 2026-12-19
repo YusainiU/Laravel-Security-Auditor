@@ -31,6 +31,19 @@ Publish defaults once with `php artisan vendor:publish --tag=security-auditor-co
 
 Before using database-backed features, review `php artisan migrate:status` and the pending SQL with your administrator. Back up the database, then run the reviewed migrations through the host's normal deployment procedure. Never duplicate package migrations or replace an existing application key. The optional retirement ledger is outside ordinary migrations.
 
+## Install Version 1.0 after publication
+
+In the Laravel project, add the repository as shown above if needed, then run:
+
+```sh
+composer require 'simplydigital/laravel-security-auditor:^1.0' --dry-run
+composer require 'simplydigital/laravel-security-auditor:^1.0'
+php artisan vendor:publish --tag=security-auditor-config
+php artisan list security
+```
+
+Start with auditing. For a fresh development application using a local database, run `php artisan migrate` after reviewing the package migrations. For production, apply the reviewed migrations using the existing deployment process before enabling the dashboard or remediation. Keep remediation off until the [production runbook](production-remediation.md) and the [acceptance checklist](production-applications.md#record-acceptance-before-activation) pass on an authorized equivalent of the installation.
+
 ## Upgrade an existing installation
 
 Do not use the fresh installation constraint to downgrade a candidate. Record the installed version, inspect the changelog and preserve existing configuration, snapshots, queues and history. Resolve outstanding recovery before upgrading. Never interrupt an active operation. Compare published settings with the release defaults and merge deliberately.

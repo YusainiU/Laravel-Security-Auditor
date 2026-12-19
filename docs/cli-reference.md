@@ -23,6 +23,8 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:backup-cleanup | Retention preview |
 | security:backup-restore ID --stage-only | Offline staging, not live restore |
 | security:recovery-reconcile ID --confirm-quiesced | Inspect interrupted dependency recovery |
+| security:recovery-reconcile ID --acknowledge-restored --confirm-quiesced | Verify an automatic production restore, record review and settle its hold |
+| security:remediation-work --confirm-quiesced | Consume one approved production operation. Add `--scheduled` for the separately enabled maintenance schedule. |
 | security:history-acknowledge ID BACKUP --message-sha256=HASH --reason=REASON --confirm-quiesced | Record independent review of a historical stopped rollback |
 | security:orchestration-reconcile OPERATION REVISION --confirm-reviewed | Settle an already confirmed orchestration release |
 | security:orchestration-retire OPERATION 8 BASELINE | [Offline legacy retirement](legacy-orchestration-retirement.md) with independent approval and retained admission hold |
@@ -40,7 +42,9 @@ Doctor exit 0 means no failed checks, not absence of warnings. Composer-doctor e
 ## Backups and recovery
 Use backup-check before backup-create, then backup-verify with the returned ID. These commands return 0 on success and 1 on refusal/failure. Keep backups private. Delete requires interactive confirmation and may offer a second confirmation for the last verified backup. Cleanup --apply deletes according to enabled retention policy outside production; preview first. Stage-only restore is non-production and does not replace live dependencies. Never execute staged code.
 
-Reconciliation is an advanced operator workflow: --record-recovery records verified history, --remove-job=ID removes an exact matching reserved database job, --finish-review finalizes review. Do not use these as generic retry commands. Follow [backup and recovery](backup-and-recovery.md) and [external recovery](external-recovery.md). Keep the application offline until independent review. Recovery reconciliation flags on this command are limited to the documented local/testing workflow.
+Production restore acknowledgement requires the configured maintenance account, fresh health and verified evidence after a successful automatic restore. Keep traffic held through served application verification. Follow the [production recovery runbook](production-remediation.md#failed-updates-and-recovery).
+
+In the local/testing reconciliation workflow, `--record-recovery` records verified history, `--remove-job=ID` removes an exact matching reserved database job, and `--finish-review` finalizes review. Follow [backup and recovery](backup-and-recovery.md) and [external recovery](external-recovery.md).
 
 
 ## Orchestration review

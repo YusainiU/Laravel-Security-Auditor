@@ -1,5 +1,7 @@
 # Version 1.0 deployment review
 
+For the maintenance-window worker, see the [current v1.0 acceptance evidence](RELEASE-v1.0.0.md#validation) and the [installation-specific acceptance record](production-applications.md#record-acceptance-before-activation).
+
 **Historical acceptance evidence for the earlier host updater.** Version 1.0 production Composer execution uses the [maintenance-window worker](production-remediation.md). The existing fixture and its recovery records are outside the current release scope. The old signed and terminal-confirmation deployment modes documented here remain disposable-only.
 
 ## Verified checkpoint
