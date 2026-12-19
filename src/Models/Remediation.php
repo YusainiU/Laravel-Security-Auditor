@@ -46,7 +46,7 @@ final class Remediation extends Model
 
     public static function claim(string $id, string $userId, bool $orchestrated = false, bool $rollback = false): bool
     {
-        return self::query()->whereKey($id)->where('user_id',$userId)->where('scanner', $orchestrated ? 'composer-orchestrated' : 'composer')->where('status','queued')
+        return self::query()->whereKey($id)->where('user_id',$userId)->whereIn('scanner', $orchestrated ? ['composer-orchestrated'] : ($rollback ? ['composer-rollback', 'composer'] : ['composer']))->where('status','queued')
             ->when($rollback, fn ($query) => $query->whereNotNull('source_backup_id'), fn ($query) => $query->whereNull('source_backup_id'))
             ->update(['status'=>'running','started_at'=>now()]) === 1;
     }

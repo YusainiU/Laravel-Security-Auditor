@@ -8,7 +8,7 @@ for ($mask = 0; $mask < 64; $mask++) {
         $flags[] = (bool) ($mask & (1 << $i));
     }
     [$enabled, $production, $optIn, $audit, $remediation, $productionGate] = $flags;
-    $expected = $enabled && !$production && $audit && $remediation;
+    $expected = $enabled && $audit && $remediation && (!$production || ($optIn && $productionGate));
     if (RemediationAuthorization::permitted(...$flags) !== $expected) {
         throw new RuntimeException('Authorization matrix failed at case '.$mask);
     }

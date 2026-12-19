@@ -1,6 +1,6 @@
 # Version 1.0 deployment review
 
-**Disposable acceptance passed. Production remains audit-only.** The dependency updater and its runtime freshness probe are restricted to disposable testing. Keep the environment and existing recovery holds intact.
+**Historical acceptance evidence for the earlier host updater.** Version 1.0 production Composer execution uses the [maintenance-window worker](production-remediation.md). The existing fixture and its recovery records are outside the current release scope. The old signed and terminal-confirmation deployment modes documented here remain disposable-only.
 
 ## Verified checkpoint
 

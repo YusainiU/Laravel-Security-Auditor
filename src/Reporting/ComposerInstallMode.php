@@ -12,6 +12,30 @@ final class ComposerInstallMode
         return $data['dev'];
     }
 
+    public static function assertMatchesLock(string $root, bool $dev): void
+    {
+        self::assertPreserved($root, $dev);
+        $lock = json_decode(file_get_contents($root.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+        $installed = json_decode(file_get_contents($root.'/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
+        $identities = static function (array $packages): array {
+            $entries = [];
+            foreach ($packages as $package) {
+                $name = $package['name'] ?? null;
+                $version = $package['version'] ?? null;
+                if (!is_string($name) || !is_string($version) || isset($entries[$name])) {
+                    throw new \RuntimeException('Invalid package inventory.');
+                }
+                $entries[$name] = [$version, $package['source']['reference'] ?? null, $package['dist']['reference'] ?? null];
+            }
+            ksort($entries, SORT_STRING);
+            return $entries;
+        };
+        $expected = array_merge($lock['packages'], $dev ? $lock['packages-dev'] : []);
+        if ($identities($expected) !== $identities($installed['packages'])) {
+            throw new \RuntimeException('Installed dependencies do not match the Composer lock.');
+        }
+    }
+
     public static function environment(bool $dev): array
     {
         $environment = ComposerEnvironment::sanitized();

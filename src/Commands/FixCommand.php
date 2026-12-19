@@ -26,7 +26,7 @@ final class FixCommand extends Command
             return 2;
         }
         if ($this->option('apply')) {
-            $this->error('Direct CLI mutation disabled during live recovery integration. Use the protected background workflow in non-production.');
+            $this->error('Use the reviewed remediation workflow to apply dependency changes.');
             return 2;
         }
         $result = $scanner->scan($name, base_path());

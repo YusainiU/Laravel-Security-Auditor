@@ -48,4 +48,18 @@ final class ResolutionPlan
             throw new \RuntimeException('Resolved package versions differ from approved plan');
         }
     }
+    public static function assertUnchangedEntries(string $baseline, string $candidate): void
+    {
+        $read = static fn (string $file): array => json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+        $before = $read($baseline);
+        $after = $read($candidate);
+        $entries = array_column(array_merge($before['packages'], $before['packages-dev']), null, 'name');
+        foreach (array_merge($after['packages'], $after['packages-dev']) as $entry) {
+            $previous = $entries[$entry['name']] ?? null;
+            if ($previous !== null && $previous['version'] === $entry['version'] && $previous !== $entry) {
+                throw new \RuntimeException('Lock entry changed without an approved version change.');
+            }
+        }
+    }
+
 }

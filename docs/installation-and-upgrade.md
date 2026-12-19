@@ -27,7 +27,7 @@ Stop on any installation or discovery error. Audit exit 1 means findings and 2 m
 
 ## Optional features
 
-Publish defaults once with `php artisan vendor:publish --tag=security-auditor-config` if you want a local config file. For the dashboard install compatible Livewire 4 and configure the [host gates](web-dashboard.md). Keep remediation, rollback and orchestration disabled for production auditing.
+Publish defaults once with `php artisan vendor:publish --tag=security-auditor-config` if you want a local config file. For the dashboard install compatible Livewire 4 and configure the [host gates](web-dashboard.md). Keep remediation, rollback and orchestration disabled on audit-only installations. For the Version 1.0 candidate see [production activation and operation](production-remediation.md).
 
 Before using database-backed features, review `php artisan migrate:status` and the pending SQL with your administrator. Back up the database, then run the reviewed migrations through the host's normal deployment procedure. Never duplicate package migrations or replace an existing application key. The optional retirement ledger is outside ordinary migrations.
 
@@ -37,4 +37,4 @@ Do not use the fresh installation constraint to downgrade a candidate. Record th
 
 Test the intended version in development. Review the Composer diff and migrations, verify platform requirements, run the application tests and repeat the audits. Deploy the reviewed lockfile through the existing deployment process. Clear affected caches and restart idle workers only when authorized. Run `php artisan security:doctor` under the intended audit identity to check its local setup. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
-A Version 1.0 development pin is for review. Record the full Auditor commit in the reviewed Composer lockfile and verify the locked version and source reference before installing. Keep production audit-only. An application lockfile proposal cannot upgrade the Auditor that verifies it. Review the package upgrade as a separate change.
+A Version 1.0 development pin is for review. Record the full Auditor commit in the reviewed Composer lockfile and verify the locked version and source reference before installing. Keep activation disabled during the upgrade. An application lockfile proposal cannot upgrade the Auditor that verifies it. Review the package upgrade as a separate change.

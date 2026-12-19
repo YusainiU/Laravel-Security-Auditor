@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add opt-in production Composer remediation with an administrator-approved queue, a dedicated maintenance worker, platform and installed-inventory checks, and a host-defined application health check.
+- Support explicit scheduled execution of approved production operations during application-owned maintenance. Preserve the existing deployment lock, dependency snapshot and recovery evidence.
+- Correct rollback queue claims and document reviewed npm asset releases separately from the Composer worker.
+
 - Record the offline Vite rehearsal and [minimum host acceptance evidence](docs/production-acceptance.md) for signed Composer and npm updates. Production execution remains blocked.
 
 - Separate signed deployment authority from decision-only approval. Verify the signature before preparation and claim it once under the updater lock before promotion. Record [disposable Composer and npm deployment and in-place recovery](docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production execution remains disabled.

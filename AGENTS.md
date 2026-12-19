@@ -11,7 +11,7 @@
 - Use continuous autonomous development by default for every approved development package. Maintain a task list with completed, outstanding and blocked work. Carry out authorized implementation, builds, diagnostics, regression testing, fixes and documentation. Move directly to the next outstanding task without waiting for a continuation prompt.
 - If a check fails, diagnose it, correct in-scope defects and rerun the affected checks. Continue independent work while a check or authorization is pending. Share progress, remaining tasks and updated estimates during the same turn.
 - End the turn only when the approved package is complete or no authorized work can advance because operator input or explicit approval is required. Report the exact blocker and the work already verified.
-- Apply all project security safeguards, including SECURITY-REQUIREMENTS.md where present. Obtain explicit approval before destructive testing, changes to actual Windows policies, privilege elevation, merging into main, or publishing a release. Treat the approved disposable fixture as reusable unless the operator requests retirement.
+- Apply all project security safeguards, including SECURITY-REQUIREMENTS.md where present. Obtain explicit approval before destructive testing, changes to actual Windows policies, privilege elevation, merging into main, or publishing a release. Use isolated local fixtures for development. The retained non-production host, its timer, backups and recovery evidence are outside this project scope.
 
 ## Resource-efficient autonomous development
 
@@ -23,9 +23,9 @@
 - For resource-limited milestones, report the work completed, files changed, verification results, outstanding issues, Git commit details when applicable and the next action. Keep the report concise.
 
 ## Security invariants
-- Production auditing only until explicitly approved and independently validated; production remediation and rollback remain unsupported. Never bypass environment restrictions or change APP_ENV to evade them.
+- Production remediation may be developed and tested locally. It defaults off and requires explicit activation approval before live use. Keep the actual APP_ENV and enforce host authorization, reviewed changes and production worker safeguards.
 - Preserve fail-closed authorization, separate audit/remediation/rollback gates, queue isolation, subprocess environment sanitization, trusted executable paths, private cache directories, atomic locks, revision checks, snapshot integrity and recovery evidence.
-- Never expose credentials, read or print secret values unnecessarily, use chmod 777, run as root, or grant web workers write access to source/vendor. No destructive database commands, real dependency mutation, rollback, migrations or maintenance-mode changes outside an explicitly approved disposable host.
+- Never expose credentials, read or print secret values unnecessarily, use chmod 777, run as root, or grant web workers write access to source/vendor. Use isolated local fixtures for mutation tests. Never run live dependency mutation, rollback, migrations or maintenance changes without separate operator approval.
 - Preserve historical records and explicit administrative acknowledgement; acknowledgement is not proof of successful rollback. Never silently clear recovery markers, ownership or locks. Verify host maintenance ownership before release; do not bring up a host held down by another operator.
 - Verification must not mutate live dependencies; distinguish read-only inspection, staged recovery and actual apply. Never report success based solely on a UI message.
 

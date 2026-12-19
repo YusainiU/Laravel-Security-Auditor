@@ -20,7 +20,9 @@ final class ApplicationVerification
             if (config('security-auditor.verification.enabled') || config('security-auditor.verification.isolated_host')) {
                 throw new \RuntimeException('Production must not enable isolated application tests');
             }
-            if (config('app.debug') || !is_file(base_path('artisan'))) {
+            $command = config('security-auditor.remediation.production_health_command');
+            if (config('app.debug') || !is_file(base_path('artisan'))
+                || !is_string($command) || !preg_match('/^security-health:[a-z][a-z0-9:-]*$/D', $command)) {
                 throw new \RuntimeException('Production health preflight failed');
             }
             return;
@@ -37,7 +39,8 @@ final class ApplicationVerification
 
     public static function acceptable(array $result): bool
     {
-        return in_array($result['status'] ?? null,['disabled','passed'],true);
+        return ($result['status'] ?? null) === 'passed'
+            || (($result['status'] ?? null) === 'disabled' && !app()->environment('production'));
     }
 
     public static function testEnvironment(string $directory): array
@@ -60,15 +63,16 @@ final class ApplicationVerification
         if (app()->environment('production')) {
             $this->preflight();
             $started = microtime(true);
-            // Fresh PHP process: do not rely on classes already loaded by the worker.
-            $process = new Process([PHP_BINARY,base_path('artisan'),'list','--raw','--no-interaction'],base_path(),null,null,60);
+            // Run the host check with freshly loaded classes in a separate PHP process.
+            $process = new Process([PHP_BINARY, '-d', 'opcache.enable_cli=0', base_path('artisan'),
+                config('security-auditor.remediation.production_health_command'), '--no-interaction'], base_path(), null, null, 60);
             $process->disableOutput();
             try {
                 $process->run();
-                return ['runner'=>'artisan-bootstrap','status'=>$process->isSuccessful()?'passed':'failed',
+                return ['runner'=>'production-health-command','status'=>$process->isSuccessful()?'passed':'failed',
                     'exit_code'=>$process->getExitCode(),'duration_ms'=>(int)((microtime(true)-$started)*1000)];
             } catch (\Throwable) {
-                return ['runner'=>'artisan-bootstrap','status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
+                return ['runner'=>'production-health-command','status'=>'error','duration_ms'=>(int)((microtime(true)-$started)*1000)];
             }
         }
         if (!config('security-auditor.verification.enabled')) return ['status'=>'disabled'];

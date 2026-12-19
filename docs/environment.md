@@ -50,8 +50,11 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 | Variable | Default | Explanation |
 |---|---|---|
 | SECURITY_AUDITOR_WEB_ENABLED | false | Enable Livewire routes; requires Livewire and host gates |
-| SECURITY_AUDITOR_REMEDIATION_ENABLED | false | Enable background Composer updates in non-production |
-| SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION | false | Reserved; cannot enable production mutation |
+| SECURITY_AUDITOR_REMEDIATION_ENABLED | false | Enable background Composer updates |
+| SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION | false | Separate production opt-in alongside remediation and the production gate |
+| SECURITY_AUDITOR_PRODUCTION_WORKER_UID | unset | Non-root maintenance account UID |
+| SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND | unset | Host-owned read-only Artisan command named `security-health:<name>` |
+| SECURITY_AUDITOR_PRODUCTION_SCHEDULED | false | Permit scheduled consumption of approved work during an operator-controlled window |
 | SECURITY_AUDITOR_ROLLBACK_ENABLED | false | Enable verified backup restoration; also requires remediation and rollback gate |
 | SECURITY_AUDITOR_QUEUE_CONNECTION | database | Named Laravel database or Redis queue connection |
 | SECURITY_AUDITOR_COMPOSER | auto | Absolute trusted Composer executable |
@@ -66,7 +69,7 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 
 Host prerequisites: APP_ENV local/testing for automated tests; non-production for remediation/rollback. QUEUE_CONNECTION is the host default; package queue connection is separately configured. DB_QUEUE_RETRY_AFTER=2100 works if host queue config reads it; Redis requires its own retry_after >1900. CACHE_STORE=database is one option; shared atomic locks are required. Run cache/jobs/failed-job and package migrations as applicable. Host DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD and APP_KEY are normal Laravel settings, not package credentials. Never copy real secrets into this example. The dedicated Composer home and cache settings are also used by the current Composer mutation worker and CLI preview.
 
-For a production audit installation, keep remediation, production remediation and rollback disabled as shown above. Use the optional web flag only after configuring the host [dashboard gates](web-dashboard.md). Keep the systemd remediation timer disabled. See [production acceptance](production-acceptance.md) for the outstanding activation controls.
+For an audit-only installation, keep the mutation flags disabled. Use the optional web flag after configuring the [dashboard gates](web-dashboard.md). For the opt-in production workflow and identity-specific settings, see [production dependency remediation](production-remediation.md).
 
 ## Historical implementation notes
 

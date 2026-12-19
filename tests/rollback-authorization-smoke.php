@@ -11,7 +11,8 @@ for ($mask = 0; $mask < 256; $mask++) {
     [$enabled,$production,$optIn,$audit,$remediation,$productionGate,$rollback,$rollbackGate] = $flags;
     $allowed = RemediationAuthorization::permitted($enabled,$production,$optIn,$audit,$remediation,$productionGate);
     foreach ([false,true] as $productionRollbackGate) {
-        $expected = $enabled && !$production && $audit && $remediation && $rollback && $rollbackGate;
+        $expected = $enabled && $audit && $remediation && $rollback && $rollbackGate
+            && (!$production || ($optIn && $productionGate && $productionRollbackGate));
         if (RollbackAuthorization::permitted($rollback,$allowed,$rollbackGate,$production,$productionRollbackGate) !== $expected) {
             throw new RuntimeException('Combined rollback policy failed at '.$mask);
         }

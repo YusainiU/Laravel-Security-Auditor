@@ -1,0 +1,96 @@
+# Production dependency remediation
+
+Production auditing works with the default configuration. Composer remediation requires a separate opt-in, a host-defined administrator gate, and a dedicated execution account in an operator-controlled maintenance window. npm remediation uses a reviewed lockfile and the application's normal build and deployment workflow.
+
+## Configure and activate Composer remediation
+
+1. Update the Auditor in a development checkout of the application. Select the approved Auditor version, review the Composer lock diff and any pending package migrations, and deploy through the application's normal release process. Preserve configuration, database data, dependency backups and operation history. This feature adds no package migration.
+2. Define `run-security-audit`, `run-security-remediation`, and `run-production-security-remediation` using your application's administrator policy. The jobs reload the approving identity and check its current permissions before changing files. Leave manual rollback disabled unless the host has a secure path to preview a private backup and defines both `run-security-rollback` and `run-production-security-rollback`.
+3. Use CLI PHP with POSIX and PCNTL. Select a non-root maintenance account that owns the deployment, Composer manifests, and dependency tree. Keep those files unwritable by the web account. Use a dedicated Laravel database or Redis queue on `security-remediation`, with `retry_after` greater than 1900 seconds. Configure a shared persistent cache for queue submission and execution locks. Protect and share the same deployment lock with every deployment tool touching the installation.
+4. Have the application implement a read-only Artisan command named `security-health:<application>`. It must run under file maintenance, fail with a nonzero exit when the application cannot serve, and exercise the application's critical prerequisites. Legal Desk checks database connectivity and the built Vite assets. The package runs this command in a fresh PHP process before install, after install and after any automatic restore. It also checks the platform requirements, installed Composer identities, and a fresh advisory audit.
+5. Provision the private worker directories with mode 0700 under `storage/app/security-auditor`. Use the existing shared parent and existing lock when available. On a new installation only, create the lock while all writers are stopped. Use a local filesystem shared with the dependency tree so backup recovery can rename components atomically.
+
+   ```sh
+   root=storage/app/security-auditor
+   install -d -m 0700 "$root"/composer "$root"/composer-cache "$root"/backups "$root"/live-recovery
+   (umask 077; set -C; : > "$root/deployment.lock")
+   ```
+
+   If the dashboard and worker run under different accounts, configure separate private audit caches for them. Keep the deployment lock usable only by cooperating deployment identities. Use `id -u` under the maintenance account to obtain the UID.
+
+6. After the release and activation are approved, merge these settings into the production configuration. Keep `APP_ENV=production`. The UID, queue and health command below are examples. Set their actual values.
+
+   ```dotenv
+   APP_ENV=production
+   APP_DEBUG=false
+   APP_MAINTENANCE_DRIVER=file
+   SECURITY_AUDITOR_WEB_ENABLED=true
+   SECURITY_AUDITOR_REMEDIATION_ENABLED=true
+   SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION=true
+   SECURITY_AUDITOR_PRODUCTION_WORKER_UID=1001
+   SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND=security-health:legal-desk
+   SECURITY_AUDITOR_PRODUCTION_SCHEDULED=false
+   SECURITY_AUDITOR_QUEUE_CONNECTION=database
+   SECURITY_AUDITOR_ORCHESTRATION_ENABLED=false
+   SECURITY_AUDITOR_ROLLBACK_ENABLED=false
+   SECURITY_AUDITOR_TEST_ENABLED=false
+   SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
+   ```
+
+   Merge new keys into any published `config/security-auditor.php`. Rebuild cached configuration through the regular deployment procedure and verify the effective settings as the maintenance account.
+
+   ```sh
+   php artisan config:cache
+   php artisan security:doctor
+   php artisan security-health:legal-desk
+   php artisan security:audit --composer
+   php artisan security:audit --npm
+   ```
+
+## Run an approved Composer update
+
+1. In the dashboard, run a fresh Composer preview, review the exact package changes and choose **Queue approved Composer remediation**. The preview is bound to the approving user, manifest fingerprint, audited package scope, and resolver plan.
+2. Use the application's maintenance procedure to hold traffic and stop competing requests, queues, schedulers and deployments. As the maintenance account, create your own file maintenance state and execute the approved operation.
+
+   ```sh
+   php artisan down
+   php artisan security:remediation-work --confirm-quiesced
+   ```
+
+   The command processes at most one approved operation. It refuses an unsettled job, an unavailable shared queue, a missing or replaced maintenance file, or a mismatched account. Use its recorded operation ID and history to distinguish completion, no action, refusal and recovery. Keep maintenance and the external traffic hold throughout.
+3. On completion, rebuild the affected Laravel caches using the host release procedure, restart the application runtime and verify HTTPS health and served assets on a restricted route while public traffic is still held. Remove your maintenance state with `php artisan up` only after the checks pass and ownership is confirmed. If the HTTPS check requires Laravel maintenance to be lifted, keep the independent traffic hold while doing so.
+
+### Scheduled execution
+
+When the host already has a maintenance routine that can keep writers and traffic stopped through verification and recovery, set `SECURITY_AUDITOR_PRODUCTION_SCHEDULED=true`. In that routine, run this command as the same maintenance account after the writer hold and file maintenance are in place.
+
+```sh
+php artisan security:remediation-work --scheduled --confirm-quiesced
+```
+
+This schedules execution of an operation previously approved by an administrator. The package does not generate approvals, set downtime, or reopen traffic on a schedule. Never put this command on an unconditional cron job or ordinary web queue worker.
+
+## Failed updates and recovery
+
+A failed install, platform check, fresh audit or application check triggers verified snapshot restoration while the maintenance state and lock remain valid. A failed result may represent a successfully restored baseline, an interrupted operation, or a failed restore. Keep traffic held and use operation history, the backup ID and the recovery journal to determine which occurred.
+
+```sh
+php artisan security:backup-verify BACKUP_ID
+php artisan security-health:legal-desk
+php artisan security:audit --composer
+```
+
+If Artisan cannot boot or recovery is uncertain, use the application's protected last known-good release and its matching built assets. Restore the exact approved baseline through the normal deployment mechanism under the shared deployment lock. Preserve the interrupted release, the private backup and any pending recovery evidence. Keep the application held until the restored runtime and HTTPS/assets are verified. A previous version can still have the original advisory findings. An interrupted in-place operation requires operator reconciliation before further in-place updates. See [backup and recovery](backup-and-recovery.md) for evidence and snapshot limits.
+
+## Deploy a reviewed npm fix
+
+Use the [CI proposal workflow](update-proposals.md) to create an exact lockfile-only candidate from the deployed base. Review the package changes and approve that exact revision using the host's normal deployment authorization. In the protected build job, use the committed lockfiles and run the application's isolated tests and build. For Legal Desk the npm steps include:
+
+```sh
+npm ci --ignore-scripts
+npm audit --package-lock-only --ignore-scripts
+npm run build
+php installer/verify-assets.php
+```
+
+Use the same trusted build environment as the standard Legal Desk release, including its reviewed build tools and dependencies. Deploy the vetted release from the explicit deployment account under the host's existing deployment lock. Retain the previous release including its npm lockfile and built assets. Verify HTTPS health and asset bytes before opening traffic. On failure restore the previous complete release. The Auditor only stages npm resolution in CI. The web dashboard and the Composer worker have no npm mutation permission.

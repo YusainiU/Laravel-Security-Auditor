@@ -1,6 +1,6 @@
 # Automated Composer and npm proposals
 
-Development branch only. Production remains audit-only. The package prepares a local Git commit for administrator review in CI. The application’s protected deployment workflow must own approval, installation, testing, promotion and recovery. No deployment destination is configured by this package.
+The package prepares a local Git commit for administrator review in CI. Use the [production release procedure](production-remediation.md#deploy-a-reviewed-npm-fix) for a reviewed npm update. The application’s protected deployment workflow must own approval, installation, testing, promotion and recovery. No deployment destination is configured by this package.
 
 ## Prepare in an isolated job
 
@@ -79,13 +79,13 @@ The script must independently authenticate the approval, check the deployed rele
 
 ## Release acceptance
 
-The following integration and acceptance checks remain required for Version 1.0.
+Use these checks when deploying a reviewed lockfile with the existing application release process.
 
 1. Automatically build the exact approved revision from its locks with Composer install and npm ci where applicable. Run application tests, asset build, platform checks and fresh locked audits. Reject changed inputs or any incomplete or failed check.
 2. Serialize promotion in the existing deployment workflow. Recheck the target revision, approval and admission under that lock. Refuse unresolved operations, recovery markers and maintenance conflicts. Retain the previous release including assets. Promote only the tested artifact once.
-3. Verify the running release, assets and health. On failure demonstrate recovery of the previous release and retain evidence. Require independent acceptance on an approved disposable target before enabling production.
+3. Verify the running release, assets and health. On failure demonstrate recovery of the previous release and retain evidence. Keep traffic blocked until the deployed runtime and assets pass verification.
 
-Do not deploy a regenerated lockfile, a different merge commit or an unverified artifact. Keep direct production apply and rollback disabled.
+Deploy the exact reviewed lockfiles and verified build.
 
 ## Signed execution in disposable acceptance
 

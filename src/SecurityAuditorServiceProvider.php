@@ -11,6 +11,7 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/security-auditor.php', 'security-auditor');
+        $this->app->singleton(Reporting\ProductionRemediation::class);
         if (config('security-auditor.orchestration.enabled') === true
             && $this->app->runningInConsole()
             && !$this->app->environment('production')
@@ -25,7 +26,7 @@ final class SecurityAuditorServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
-            $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class, Commands\ProposeUpdatesCommand::class, Commands\DoctorCommand::class, Commands\ComposerDoctorCommand::class, Commands\ComposerRepositoryCommand::class, Commands\GithubQuotaCommand::class, Commands\WorkerCheckCommand::class, Commands\DeploymentLockCommand::class, Commands\BackupVerifyCommand::class, Commands\BackupCreateCommand::class, Commands\BackupCheckCommand::class, Commands\BackupDeleteCommand::class, Commands\BackupCleanupCommand::class, Commands\BackupRestoreCommand::class, Commands\RecoveryReconcileCommand::class, Commands\HistoryAcknowledgeCommand::class, Commands\OrchestrationReconcileCommand::class, Commands\OrchestrationRetireCommand::class, Commands\OrchestrationLifecycleCheckCommand::class, Commands\RemediateCommand::class]);
+            $this->commands([Commands\AuditCommand::class, Commands\FixCommand::class, Commands\ProposeUpdatesCommand::class, Commands\DoctorCommand::class, Commands\ComposerDoctorCommand::class, Commands\ComposerRepositoryCommand::class, Commands\GithubQuotaCommand::class, Commands\WorkerCheckCommand::class, Commands\DeploymentLockCommand::class, Commands\BackupVerifyCommand::class, Commands\BackupCreateCommand::class, Commands\BackupCheckCommand::class, Commands\BackupDeleteCommand::class, Commands\BackupCleanupCommand::class, Commands\BackupRestoreCommand::class, Commands\RecoveryReconcileCommand::class, Commands\HistoryAcknowledgeCommand::class, Commands\OrchestrationReconcileCommand::class, Commands\OrchestrationRetireCommand::class, Commands\OrchestrationLifecycleCheckCommand::class, Commands\RemediateCommand::class, Commands\ProductionRemediationCommand::class]);
             $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, function ($schedule) {
                 $schedule->command('security:backup-cleanup --apply')->dailyAt('03:00')->withoutOverlapping(1440)->skip(fn()=>app()->environment('production'));
             });

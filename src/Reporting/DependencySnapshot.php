@@ -149,7 +149,7 @@ final class DependencySnapshot
         if ($actual !== $expected) throw new \RuntimeException('Snapshot verification failed');
     }
 
-    public function captureRuntimePermissions(string $app, string $backup): array
+    public function captureRuntimePermissions(string $app, string $backup, ?string $recoveryWorkspace = null): array
     {
         $inventory = json_decode(file_get_contents($backup.'/vendor-inventory.json'), true, 512, JSON_THROW_ON_ERROR);
         $paths = ['composer.json', 'composer.lock', 'vendor', ...array_keys($inventory['linked'] ?? [])];
@@ -160,10 +160,15 @@ final class DependencySnapshot
             }
         }
         $permissions = [];
+        $device = $recoveryWorkspace === null ? null : stat($recoveryWorkspace)['dev'];
+        $uid = $recoveryWorkspace === null ? null : posix_geteuid();
         foreach ($paths as $name) {
             $path = $app.'/'.$name;
             $stat = WorkerPermissions::safePath($path) ? stat($path) : false;
-            if (!$stat) throw new \RuntimeException('Runtime dependency permissions unavailable');
+            if (!$stat || ($recoveryWorkspace !== null && ($stat['uid'] !== $uid || $stat['dev'] !== $device
+                || ($stat['mode'] & 0022) !== 0 || (is_file($path) && $stat['nlink'] !== 1)))) {
+                throw new \RuntimeException('Runtime dependency ownership or recovery filesystem is unsafe.');
+            }
             $permissions[$name] = [$stat['gid'], $stat['mode'] & (is_dir($path) ? 02777 : 0777)];
         }
         return $permissions;

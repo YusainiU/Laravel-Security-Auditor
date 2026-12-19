@@ -16,12 +16,17 @@ return [
     |--------------------------------------------------------------------------
     */
     'remediation' => [
-        // Opt in to background dependency updates. Production is prohibited.
+        // Opt in to background Composer updates.
         // Requires run-security-audit and run-security-remediation permissions.
         'enabled' => env('SECURITY_AUDITOR_REMEDIATION_ENABLED', false),
 
-        // Reserved production opt-in; execution remains prohibited in this release.
+        // Separate production opt-in. The host must also define a production gate.
         'allow_production' => env('SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION', false),
+        'production_worker_uid' => env('SECURITY_AUDITOR_PRODUCTION_WORKER_UID'),
+        'production_scheduled' => env('SECURITY_AUDITOR_PRODUCTION_SCHEDULED', false),
+        // Read-only, app-owned Artisan check. Must succeed in file maintenance mode.
+        'production_health_command' => env('SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND'),
+
 
         // Named Laravel queue connection using the database or Redis driver.
         // Requires retry_after > 1900 seconds and a dedicated worker listening
@@ -43,9 +48,8 @@ return [
     |--------------------------------------------------------------------------
     | Manual rollback
     |--------------------------------------------------------------------------
-    | Restore verified Composer manifest backups in non-production only during development.
-    | Production rollback additionally requires run-production-security-rollback;
-    | production execution remains locked pending integration acceptance.
+    | Restore a verified Composer backup. Production rollback additionally
+    | requires a run-production-security-rollback gate.
     | Requires remediation enabled and the additional run-security-rollback gate.
     | Disabled by default; restoration may reintroduce vulnerabilities.
     */

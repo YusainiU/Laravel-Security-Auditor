@@ -2,6 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Simplydigital\SecurityAuditor\Reporting\ProductionRemediation;
 use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
@@ -53,6 +54,14 @@ final class RemediateComposer implements ShouldQueue
             catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
             $status($message);
         };
+        if (app()->environment('production')) {
+            try {
+                app(ProductionRemediation::class)->assertActive($this->id);
+            } catch (\Throwable) {
+                $finish('refused', 'Use the production remediation worker in an approved maintenance window.');
+                return;
+            }
+        }
         if (!app()->runningInConsole()) {
             $finish('refused', 'Refused: worker must run in console.');
             return;
@@ -93,6 +102,9 @@ final class RemediateComposer implements ShouldQueue
                 throw new \RuntimeException('File-based maintenance mode required; quiesce competing processes before starting worker');
             }
             $devMode = ComposerInstallMode::detect(base_path());
+            if (app()->environment('production')) {
+                ComposerInstallMode::assertMatchesLock(base_path(), $devMode);
+            }
             $composerEnvironment = ComposerInstallMode::environment($devMode);
             if (in_array(false, (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect(), true)) {
                 throw new \RuntimeException('Worker permission preflight failed');
@@ -153,8 +165,8 @@ final class RemediateComposer implements ShouldQueue
             }
             if (self::fingerprint() !== $this->fingerprint) throw new \RuntimeException('Stale manifests');
             $creationMask = null;
-            if ($guard !== null) {
-                $guard->assertRuntimeDependencyAccess($this->id, $this->userId);
+            if ($guard !== null || app()->environment('production')) {
+                $guard?->assertRuntimeDependencyAccess($this->id, $this->userId);
                 $vendorMode = fileperms(base_path('vendor'));
                 if ($vendorMode === false) throw new \RuntimeException('Vendor permissions unavailable.');
                 // Match existing vendor read/traverse scope and deny new group/other writes.
@@ -202,19 +214,37 @@ final class RemediateComposer implements ShouldQueue
                 $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
                 return;
             }
-            if ($guard !== null) {
+            if ($guard !== null || app()->environment('production')) {
                 $runtimePermissions = (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())
-                    ->captureRuntimePermissions(base_path(), $backup);
+                    ->captureRuntimePermissions(base_path(), $backup, app()->environment('production') ? $workspace : null);
             }
             $guard?->assertReady($this->id, $this->userId);
+            if (app()->environment('production')) {
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             $run([...$update, '--no-install']);
             \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::assertMatches($this->resolutionPlan, $before, RemediationSnapshot::versions(base_path('composer.lock')));
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
+            if (app()->environment('production')) {
+                \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::assertUnchangedEntries(
+                    $backup.'/composer.lock', base_path('composer.lock')
+                );
+                if (hash_file('sha256', $backup.'/composer.json') !== hash_file('sha256', base_path('composer.json'))) {
+                    throw new \RuntimeException('Composer manifest changed during resolution.');
+                }
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+            }
+            $installFingerprint = self::fingerprint();
             $run([...$args, 'install', '--no-interaction'], $creationMask);
+            if ($installFingerprint !== self::fingerprint()) throw new \RuntimeException('Composer inputs changed during installation.');
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
-            ComposerInstallMode::assertPreserved(base_path(),$devMode);
+            if (app()->environment('production')) {
+                ComposerInstallMode::assertMatchesLock(base_path(), $devMode);
+            } else {
+                ComposerInstallMode::assertPreserved(base_path(), $devMode);
+            }
             $status('Verifying updated dependencies');
             $after = $scanner->scan('composer', base_path());
             Remediation::record($this->id, [
@@ -233,6 +263,9 @@ final class RemediateComposer implements ShouldQueue
                     'release_fingerprint'=>self::fingerprint(),
                     'release_vendor_digest'=>(new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->liveDigest(base_path('vendor')),
                 ]]);
+            }
+            if (app()->environment('production')) {
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
             }
             $changed = false;
             $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
@@ -259,6 +292,9 @@ final class RemediateComposer implements ShouldQueue
                 return;
             }
             try {
+                if (app()->environment('production')) {
+                    app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+                }
                 $marker = $recoveryState->read($this->id);
                 if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
                 $restore = new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore();

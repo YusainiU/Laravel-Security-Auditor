@@ -109,6 +109,7 @@
             @endif
             @if (collect($rows)->contains('scanner', 'npm'))
                 <h3>NPM remediation preview</h3>
+                <p>Deploy reviewed npm lockfile changes with the application asset build.</p>
                 <button type="button" wire:click="previewRemediation('npm')" wire:loading.attr="disabled">Remediate NPM vulnerabilities — preview</button>
                 <pre>php artisan security:fix --npm</pre>
             @endif
@@ -123,7 +124,7 @@
                         @if (config('security-auditor.orchestration.enabled') === true)
                             <button type="button" wire:click="applyRemediation" wire:confirm="Submit approved Composer updates for automated execution? The application may become temporarily unavailable." wire:loading.attr="disabled" @disabled(app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationServiceReadiness::class)->inspect() !== 'recently_verified')>Submit automated remediation</button>
                         @else
-                        <button type="button" wire:click="applyRemediation" wire:confirm="Queue Composer updates? Stop the dedicated worker before submission, quiesce application processes and enter file-based maintenance mode before execution." wire:loading.attr="disabled">Apply Composer remediation</button>
+                        <button type="button" wire:click="applyRemediation" wire:confirm="Queue Composer updates? Stop the dedicated worker before submission, quiesce application processes and enter file-based maintenance mode before execution." wire:loading.attr="disabled">Queue approved Composer remediation</button>
                         @endif
                     @endcan
                 @endif

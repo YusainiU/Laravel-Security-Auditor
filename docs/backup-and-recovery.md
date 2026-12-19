@@ -1,6 +1,6 @@
 # Backup and recovery
 
-The supported development workflow protects Composer dependencies. Back up application code, database, configuration, npm lockfile and built frontend assets through the host's established release process. The package cannot restore those from a Composer snapshot. Production mutation and rollback remain disabled.
+The supported development workflow protects Composer dependencies. Back up application code, database, configuration, npm lockfile and built frontend assets through the host's established release process. The package cannot restore those from a Composer snapshot. For production Composer snapshots, automatic recovery and release-level restoration, follow the [production runbook](production-remediation.md#failed-updates-and-recovery).
 
 ## Verify the recovery point
 

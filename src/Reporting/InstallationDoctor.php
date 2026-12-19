@@ -23,10 +23,21 @@ final class InstallationDoctor
         $production = app()->environment('production');
         $enabled = (bool) config('security-auditor.remediation.enabled');
         $add('Production debug disabled', !$production || !config('app.debug'), 'Set APP_DEBUG=false.');
-        $add('Production remediation restriction', !$production || !$enabled, 'Production execution remains locked pending integration acceptance.');
         if ($production && $enabled) {
             $add('Production remediation opt-in', config('security-auditor.remediation.allow_production') === true,
-                'Explicit opt-in is required but does not unlock execution.');
+                'Enable the explicit production opt-in.');
+            $add('Legacy coordinator disabled', config('security-auditor.orchestration.enabled') !== true,
+                'Use the dedicated production remediation command.');
+            $add('Production worker identity', ProductionRemediation::workerIdentityMatches(),
+                'Run this check as the configured non-root production worker.');
+            try {
+                (new ApplicationVerification())->preflight();
+                $health = true;
+            } catch (\Throwable) {
+                $health = false;
+            }
+            $add('Production application health command', $health,
+                'Configure the read-only host security-health command and disable isolated tests.');
             $add('Production remediation gate defined', \Illuminate\Support\Facades\Gate::has('run-production-security-remediation'),
                 'Define a restrictive host production remediation gate.');
             if (config('security-auditor.rollback.enabled') === true) {

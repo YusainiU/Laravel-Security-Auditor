@@ -16,7 +16,7 @@ final class DoctorCommand extends Command
         $this->table(['Check', 'Status', 'Action'], array_map(
             static fn (array $row): array => [$row['check'], strtoupper($row['status']), $row['hint']], $rows
         ));
-        $this->line('Checks apply to this execution account; production remediation remains unsupported.');
+        $this->line('Checks apply to this execution account.');
         return in_array('fail', array_column($rows, 'status'), true) ? 1 : 0;
     }
 }

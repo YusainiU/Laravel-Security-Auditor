@@ -6,6 +6,10 @@ Routes relative to the application base URL: /security-auditor, /security-audito
 
 In the host's service provider, define gates against actual administrator capabilities. For example, when the user model has a trusted `mayAuditDependencies()` policy method, use `Gate::define('run-security-audit', fn (User $user) => $user->mayAuditDependencies());`. Define remediation and rollback separately only for eligible operators. Verify denial for guests and signed-in users without each permission.
 
+## Production background workflow
+
+Use the [production runbook](production-remediation.md) to configure the production gates and dedicated maintenance worker. Review the Composer preview and queue the approved change before entering maintenance.
+
 ## Non-production background workflow
 Only on a disposable backed-up host, provision database or Redis queue and shared atomic cache, reviewed migrations, private worker-owned directories and a stable deployment lock. Configure retry_after >1900 (2100 recommended), persistent failed-job storage and the dedicated connection. Enable remediation only after reviewing security architecture. Coordinate the maintenance window before submitting any mutation. Prepare and review the preview while the authorized dashboard is accessible. Keep the dedicated mutation worker stopped until the host is in file maintenance mode and competing processes are quiesced. Submit the approved operation before entering maintenance if normal maintenance middleware blocks dashboard access; do not weaken authorization or expose a maintenance bypass. Ensure no other worker consumes the dedicated queue. Start the non-root worker with the configured connection (database example):
 
@@ -13,12 +17,12 @@ Only on a disposable backed-up host, provision database or Redis queue and share
 php artisan queue:work database --queue=security-remediation --timeout=1800 --tries=1 --sleep=1 --force
 ```
 
---force allows the dedicated worker to run during maintenance; never use it to bypass production restrictions. Run security:worker-check then security:doctor in a separate terminal. Readiness expires after 300 seconds. Workers reauthorize before mutation and refuse execution without required maintenance and preflight checks. Keep the application offline during recovery and review results independently. Rollback may reintroduce vulnerabilities. Do not retry interrupted jobs blindly. See [backup and recovery](backup-and-recovery.md), [environment](environment.md) and [security architecture](security-architecture.md). No production remediation or rollback.
+--force allows the dedicated worker to run during maintenance; never use it to bypass production restrictions. Run security:worker-check then security:doctor in a separate terminal. Readiness expires after 300 seconds. Workers reauthorize before mutation and refuse execution without required maintenance and preflight checks. Keep the application offline during recovery and review results independently. Rollback may reintroduce vulnerabilities. Do not retry interrupted jobs blindly. See [backup and recovery](backup-and-recovery.md), [environment](environment.md) and [security architecture](security-architecture.md).
 
 
 ## Experimental automated workflow (v0.4 development branch)
 
-Keep orchestration disabled for ordinary installations. Dedicated host acceptance requires separate authorization. The example systemd units are not an installation procedure. Production mutation remains unsupported.
+Keep orchestration disabled for ordinary installations. Dedicated host acceptance requires separate authorization. The example systemd units are not an installation procedure. Production uses the dedicated maintenance-window worker.
 
 When orchestration is explicitly enabled, the dashboard requires a recent successful service observation before accepting an approved Composer request. This observation is not a liveness guarantee or permission to mutate. The request and remediation history are persisted together; the web request does not dispatch a manual queue job or start the infrastructure controller. Unavailable automation does not silently fall back to manual execution.
 

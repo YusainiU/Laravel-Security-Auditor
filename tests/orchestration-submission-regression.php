@@ -103,9 +103,10 @@ $check($lock->get(), 'Test lock acquisition failed');
 try { $reject(fn () => Remediation::enqueue($uuid(),'1')); }
 finally { $lock->release(); }
 $check($history()->count() === 0, 'Contended submission inserted history');
-foreach ([false,true] as $rollback) {
+foreach (['composer', 'composer-rollback', 'legacy'] as $scanner) {
+    $rollback = $scanner !== 'composer';
     $id = $uuid();
-    Remediation::enqueue($id,'1','composer',$rollback ? $uuid() : null);
+    Remediation::enqueue($id,'1',$scanner === 'legacy' ? 'composer' : $scanner,$rollback ? $uuid() : null);
     $check(!Remediation::claim($id,'1',true), 'Orchestration claimed manual history');
     $check(!Remediation::claim($id,'1',false,!$rollback), 'Wrong manual worker claimed history');
     $check(Remediation::claim($id,'1',false,$rollback), 'Correct manual claim failed');

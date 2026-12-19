@@ -2,6 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Simplydigital\SecurityAuditor\Reporting\ProductionRemediation;
 use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,14 @@ final class RollbackComposer implements ShouldQueue
     {
         if (!Remediation::claim($this->id,$this->userId,false,true)) return;
         $finish = fn($state,$message) => Remediation::finish($this->id,$state,$message);
+        if (app()->environment('production')) {
+            try {
+                app(ProductionRemediation::class)->assertActive($this->id);
+            } catch (\Throwable) {
+                $finish('refused', 'Use the production remediation worker in an approved maintenance window.');
+                return;
+            }
+        }
         $user = auth()->guard()->getProvider()->retrieveById($this->userId);
         if (!app()->runningInConsole() || !(new \Simplydigital\SecurityAuditor\Authorization\RollbackAuthorization())->allows($user)) {
             $finish('refused','Rollback disabled or authorization revoked.'); return;
@@ -34,6 +43,7 @@ final class RollbackComposer implements ShouldQueue
         $root = storage_path('app/security-auditor/backups');
         $safety = $root.'/'.$this->id;
         $changed = false;
+        $runtimePermissions = [];
         $stage = 'preflight';
         $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
         try {
@@ -55,6 +65,9 @@ final class RollbackComposer implements ShouldQueue
                 throw new \RuntimeException('File-based maintenance mode required; quiesce competing processes before starting worker');
             }
             $devMode = ComposerInstallMode::detect(base_path());
+            if (app()->environment('production')) {
+                ComposerInstallMode::assertMatchesLock(base_path(), $devMode);
+            }
             $composerEnvironment = ComposerInstallMode::environment($devMode);
             if (in_array(false, (new \Simplydigital\SecurityAuditor\Reporting\WorkerPermissions())->inspect(), true)) {
                 throw new \RuntimeException('Worker permission preflight failed');
@@ -118,13 +131,27 @@ final class RollbackComposer implements ShouldQueue
                 $finish('refused', 'Authorization revoked or operation disabled; no dependency changes applied.');
                 return;
             }
+            if (app()->environment('production')) {
+                $runtimePermissions = (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())
+                    ->captureRuntimePermissions(base_path(), $safety, $workspace);
+            }
+            if (app()->environment('production')) {
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+            }
             $recoveryState->begin($this->id,$this->id);
             $changed = true;
             ManifestRestore::write(base_path(),$target);
             \Simplydigital\SecurityAuditor\Reporting\AuditorPackageGuard::assertUnchanged($auditorEntry, base_path('composer.lock'));
             $stage = 'dependency install';
+            if (app()->environment('production')) {
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+            }
             $run(['install','--no-interaction']);
-                ComposerInstallMode::assertPreserved(base_path(),$devMode);
+            if (app()->environment('production')) {
+                ComposerInstallMode::assertMatchesLock(base_path(), $devMode);
+            } else {
+                ComposerInstallMode::assertPreserved(base_path(), $devMode);
+            }
             $stage = 'platform requirements';
             $run(['check-platform-reqs']);
             $stage = 'post-rollback audit';
@@ -135,6 +162,9 @@ final class RollbackComposer implements ShouldQueue
             $test = $verification->run();
             Remediation::record($this->id,['verification'=>['baseline'=>$baseline,'after'=>$test]]);
             if (!$verification::acceptable($test)) throw new \RuntimeException('Application verification failed');
+            if (app()->environment('production')) {
+                app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+            }
             $changed = false;
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
             if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
@@ -160,10 +190,13 @@ final class RollbackComposer implements ShouldQueue
                 return;
             }
             try {
+                if (app()->environment('production')) {
+                    app(ProductionRemediation::class)->assertActive($this->id, $deployment);
+                }
                 $marker = $recoveryState->read($this->id);
                 if ($marker['backup'] !== $this->id) throw new \RuntimeException('Recovery backup mismatch');
                 $restore = new \Simplydigital\SecurityAuditor\Reporting\LiveDependencyRestore();
-                $restore->restore(base_path(), $workspace, $safety, $marker);
+                $restore->restore(base_path(), $workspace, $safety, $marker, runtimePermissions: $runtimePermissions);
                 ComposerInstallMode::assertPreserved(base_path(), $devMode);
                 $run(['check-platform-reqs']);
                 $recovered = $verification->run();

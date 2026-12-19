@@ -2,7 +2,7 @@
 
 Audit a Laravel application's locked Composer and npm dependencies from Artisan or an optional Livewire dashboard. Review findings by package, preview fixes and verify the outcome with a fresh audit.
 
-**Production supports auditing only.** Version 1.0 is a held release draft. The current development branch includes changes beyond the published v0.4.0-rc.5 candidate. See the [release notes](docs/RELEASE-v1.0.0.md) and [production acceptance record](docs/production-acceptance.md).
+Production audits are available by default. The Version 1.0 development branch adds opt-in [production Composer remediation](docs/production-remediation.md) and a reviewed deployment workflow for npm updates. Published tags predate this capability.
 
 ## Start here
 
@@ -24,14 +24,14 @@ The scanners contact configured advisory services. Review repository access and 
 | Audit input | composer.lock | package.json and package-lock.json |
 | Preview | `php artisan security:fix --composer` | `php artisan security:fix --npm` |
 | [Isolated CI proposal](docs/update-proposals.md) | Resolve composer.lock | Resolve package-lock.json |
-| Direct package apply | Authorized, isolated non-production queue worker | Unavailable |
+| Apply reviewed updates | Dedicated worker for administrator-approved updates | Reviewed application release |
 | Recovery | Verified Composer manifests and dependency snapshots | Host release and asset backups required |
 
-Both CLI previews are dry runs. They can populate caches. They never authorize deployment. Direct `--apply` is refused. Review recognized Composer operations on the [dashboard](docs/web-dashboard.md) and npm's reported fixes in the audit results. Check for remaining findings after any change.
+Both CLI previews are dry runs and can populate caches. Apply through the reviewed worker or release workflow. Review recognized Composer operations on the [dashboard](docs/web-dashboard.md) and npm's reported fixes in the audit results. Check for remaining findings after any change.
 
 For a non-production Composer change, follow the [dedicated worker procedure](docs/web-dashboard.md#non-production-background-workflow). Prepare [backups](docs/backup-and-recovery.md), approve the exact preview and coordinate a maintenance window. Keep the web account unable to modify source and dependencies. Never switch modes or clear evidence to work around an unresolved operation.
 
-The Legal Desk updater exercised Composer and npm in disposable testing with [signed approval or trusted terminal confirmation](docs/production-acceptance.md#disposable-terminal-confirmation). Follow the [update proposal guide](docs/update-proposals.md) to prepare and review lockfile changes in isolated CI.
+Use the [production guide](docs/production-remediation.md) for Composer activation, scheduling, health checks and recovery. Follow the [update proposal guide](docs/update-proposals.md) to prepare reviewed Composer and npm lockfile changes in CI.
 
 ## Reference
 
