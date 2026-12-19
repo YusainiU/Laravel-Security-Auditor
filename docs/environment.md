@@ -66,6 +66,8 @@ SECURITY_AUDITOR_TEST_TIMEOUT=120
 
 Host prerequisites: APP_ENV local/testing for automated tests; non-production for remediation/rollback. QUEUE_CONNECTION is the host default; package queue connection is separately configured. DB_QUEUE_RETRY_AFTER=2100 works if host queue config reads it; Redis requires its own retry_after >1900. CACHE_STORE=database is one option; shared atomic locks are required. Run cache/jobs/failed-job and package migrations as applicable. Host DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD and APP_KEY are normal Laravel settings, not package credentials. Never copy real secrets into this example. The dedicated Composer home and cache settings are also used by the current Composer mutation worker and CLI preview.
 
+For a production audit installation, keep remediation, production remediation and rollback disabled as shown above. Use the optional web flag only after configuring the host [dashboard gates](web-dashboard.md). Keep the systemd remediation timer disabled. See [production acceptance](production-acceptance.md) for the outstanding activation controls.
+
 ## Historical implementation notes
 
 The milestone sections below preserve development history, not current operating instructions. For v0.3.0, use the [CLI reference](cli-reference.md), [backup and recovery guide](backup-and-recovery.md), [web dashboard guide](web-dashboard.md) and [security architecture](security-architecture.md). Direct CLI apply is prohibited; verified offline staging and journaled dependency recovery are implemented; guarded deletion and full backup verification supersede earlier manifest-only guidance. Production mutation remains prohibited.

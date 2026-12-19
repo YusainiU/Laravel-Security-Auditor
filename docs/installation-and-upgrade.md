@@ -2,7 +2,7 @@
 
 ## Install for auditing
 
-Run commands in a backed-up development checkout of the Laravel host, alongside `artisan` and the application's lockfile. Use a non-root account. The package requires PHP ^8.3 and Illuminate 12 or 13 subject to the host's constraints. Install a compatible Composer version and, for npm projects, working Node.js and npm executables.
+Run commands in a backed-up development checkout of the Laravel host, alongside `artisan` and the application's lockfile. Use a non-root account. The package requires PHP ^8.3 and Illuminate 12 or 13 subject to the host's constraints. Install Composer with locked audit support and, for npm projects, working Node.js and npm executables. Run audits with the same trusted executables and private caches you will use in service.
 
 The public stable tag is v0.3.0. The v0.4.0-rc.5 tag is a prerelease. This branch's corrections are unpublished. In particular, older tags can report malformed npm totals as clean. Independently check npm results before relying on those versions. Do not request Version 1.0 until it is published.
 
@@ -35,4 +35,6 @@ Before using database-backed features, review `php artisan migrate:status` and t
 
 Do not use the fresh installation constraint to downgrade a candidate. Record the installed version, inspect the changelog and preserve existing configuration, snapshots, queues and history. Resolve outstanding recovery before upgrading. Never interrupt an active operation. Compare published settings with the release defaults and merge deliberately.
 
-Test the intended version in development. Review the Composer diff and migrations, verify platform requirements, run the application tests and repeat the audits. Deploy the reviewed lockfile through the existing deployment process. Clear affected caches and restart idle workers only when authorized. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
+Test the intended version in development. Review the Composer diff and migrations, verify platform requirements, run the application tests and repeat the audits. Deploy the reviewed lockfile through the existing deployment process. Clear affected caches and restart idle workers only when authorized. Run `php artisan security:doctor` under the intended audit identity to check its local setup. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
+
+A Version 1.0 development pin is for review. Record the full Auditor commit in the reviewed Composer lockfile and verify the locked version and source reference before installing. Keep production audit-only. An application lockfile proposal cannot upgrade the Auditor that verifies it. Review the package upgrade as a separate change.

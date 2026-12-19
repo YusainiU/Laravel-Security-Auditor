@@ -2,7 +2,7 @@
 
 Audit a Laravel application's locked Composer and npm dependencies from Artisan or an optional Livewire dashboard. Review findings by package, preview fixes and verify the outcome with a fresh audit.
 
-**Production currently supports auditing only.** Automated production remediation with both Composer and npm is required for Version 1.0. Neither production path is ready. The current development branch includes changes beyond the published v0.4.0-rc.5 candidate.
+**Production supports auditing only.** Version 1.0 is a held release draft. The current development branch includes changes beyond the published v0.4.0-rc.5 candidate. See the [release notes](docs/RELEASE-v1.0.0.md) and [production acceptance record](docs/production-acceptance.md).
 
 ## Start here
 
@@ -31,7 +31,7 @@ Both CLI previews are dry runs. They can populate caches. They never authorize d
 
 For a non-production Composer change, follow the [dedicated worker procedure](docs/web-dashboard.md#non-production-background-workflow). Prepare [backups](docs/backup-and-recovery.md), approve the exact preview and coordinate a maintenance window. Keep the web account unable to modify source and dependencies. Never switch modes or clear evidence to work around an unresolved operation.
 
-The [signed host workflow](docs/update-proposals.md#signed-execution-in-disposable-acceptance) has exercised both lockfiles through a disposable application updater. See [acceptance results and limits](docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production remains audit-only.
+The Legal Desk updater exercised Composer and npm in disposable testing with [signed approval or trusted terminal confirmation](docs/production-acceptance.md#disposable-terminal-confirmation). Follow the [update proposal guide](docs/update-proposals.md) to prepare and review lockfile changes in isolated CI.
 
 ## Reference
 

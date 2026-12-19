@@ -1,6 +1,6 @@
 # Automated remediation installation
 
-Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Disposable WSL acceptance covered controlled Composer mutation, workload restoration and WSL distro restart recovery. Review the [recorded acceptance scope](infrastructure-acceptance.md) before validating another host.
+Development candidate for a dedicated nonproduction Linux systemd host. Production remediation remains unsupported. Disposable WSL acceptance covered controlled Composer mutation, workload restoration and WSL distro restart recovery. Review the [recorded acceptance scope](infrastructure-acceptance.md) before validating another host. Enable the timer only on an explicitly approved and accepted non-production installation for which the configured controller, deployment service and guarded workloads are still provisioned. The [Version 1.0 acceptance record](production-acceptance.md) covers the separate Legal Desk updater.
 
 ## One-time administrator setup
 
