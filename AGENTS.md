@@ -2,7 +2,7 @@
 
 ## Scope and workflow
 - This is `simplydigital/laravel-security-auditor`, a reusable Composer library, not a standalone Laravel application. PHP ^8.3, Illuminate 12/13, Symfony Process 7.2/8, optional Livewire 4 dashboard. Preserve supported host compatibility.
-- Read docs/HANDOVER.md, docs/ROADMAP.md, docs/TESTING.md and current security architecture before changes. Inspect git status, branch, recent commits and existing tests. Treat historical notes as evidence, not current commands.
+- Read docs/HANDOVER.md when available, docs/development/TESTING.md and current security architecture before changes. Inspect git status, branch, recent commits and existing tests. Treat historical notes as evidence, not current commands.
 - Work on the existing development branch unless the operator approves another. Preserve unrelated changes. Combine related implementation and regression work into coherent milestones; run local tests yourself when safe. Report blockers, changed files, commands, exit codes and remaining risks. Follow the Git and GitHub workflow below.
 - WSL is a development environment; host applications are launched with `composer run dev` where configured. Do not assume Apache/systemd or a production topology locally. Distinguish package root from host application root. Never edit installed vendor copies as the canonical source.
 

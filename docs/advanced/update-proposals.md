@@ -1,6 +1,6 @@
 # Automated Composer and npm proposals
 
-The package prepares a local Git commit for administrator review in CI. Use the [production release procedure](production-remediation.md#deploy-a-reviewed-npm-fix) for a reviewed npm update. The application’s protected deployment workflow must own approval, installation, testing, promotion and recovery. No deployment destination is configured by this package.
+The package prepares a local Git commit for administrator review in CI. Use the [production release procedure](../production-remediation.md#deploy-a-reviewed-npm-fix) for a reviewed npm update. The application’s protected deployment workflow must own approval, installation, testing, promotion and recovery. No deployment destination is configured by this package.
 
 ## Prepare in an isolated job
 
@@ -10,7 +10,7 @@ Use ordinary tracked files at the repository root, including composer.json and c
 
 For bundled Composer packages, declare an exact relative path under `packages/` with a tracked composer.json and a matching path entry in composer.lock. The solver copies just the package metadata. It rejects symlinked inputs, wildcards, absolute paths and changes to the bundled package lock entry. The CI helper checks the metadata against the base commit and allows only root lockfiles in the candidate.
 
-In a newly provisioned CI workspace with default storage paths, run the following. Supply BASE_SHA from the trusted deployment record for the application and target. Use a trusted copy of the helper from this branch.
+In a newly provisioned CI workspace with default storage paths, run the following. Supply BASE_SHA from the trusted deployment record for the application and target. Use a protected copy of [`bin/proposal-ci`](../../bin/proposal-ci) from the installed package release.
 
 ```bash
 set -euo pipefail
@@ -28,27 +28,6 @@ The helper calls `php artisan security:propose-updates --isolated` once. The fla
 
 The helper verifies Git input and output bytes and writes a local commit using a separate index. It leaves HEAD, branches and application files alone. On success stdout is the candidate SHA or empty for a clean project. Any failure stops the job. The existing CI system must retain the commit before the clone expires and present the full diff for administrator review.
 
-## Signed administrator review on an existing server
-
-The deployment account and the installed Git repository are trusted. Use a dedicated full clone, a clean process environment and an updater lock. The web account, build jobs and candidate must have no write access to the updater, deployed tree, Git metadata or approval policy. Use a separate administrator signing key. Keep the private key off the server.
-
-For the signed workflow, the deployment account must own a private `.git/security-auditor` directory (0700) containing two regular files (0600).
-
-- `target` contains a unique application and installation identifier such as `legal-desk-example-staging-01`. Use a different identifier on every installation. Never copy the policy to another target.
-- `allowed_signers` contains the verified administrator public key in OpenSSH format, for example `administrator ssh-ed25519 PUBLIC_KEY_BASE64`. Restrict this file to explicitly authorized keys. Do not use wildcard principals. For the approved solo-operator custody criterion, follow the [signed owner attestation procedure](production-acceptance.md#solo-operator-key-custody).
-
-Under the updater lock, resolve the review branch independently, check the deployed base, and run `php artisan security:deployment-lock --check-admission`. Require exit 0 and exactly `auditor-preflight-clear-v1`. The command requires the shared lock file, a private live-recovery workspace and current Auditor tables. It checks maintenance, recovery markers and outstanding work. Missing support blocks the signed flow.
-
-The pinned helper accepts `approval-request BASE CANDIDATE RESOLVED` and emits the request on stdout. Store it privately outside the checkout. The administrator must compare the application identifier, base, candidate, timestamp and full diff with the intended change. On the separate administrator workstation, sign the exact file with OpenSSH.
-
-```bash
-ssh-keygen -Y sign -f "$ADMIN_KEY" -n security-auditor-update-v1 "$REQUEST"
-```
-
-Return the request and its adjacent `.sig` file to the deployment account. Under the same updater lock, repeat the revision and admission checks and run `accept-proposal BASE CANDIDATE RESOLVED ABSOLUTE_REQUEST_PATH`. The helper checks the administrator signature, exact fields and a 15-minute window. An atomic receipt directory under the protected policy records a single acceptance per signed request. Preserve partial receipts on failure. Obtain fresh review after failure or expiry. Keep clocks synchronized.
-
-Acceptance records a decision only. It never switches releases. A later deployment must not treat a saved receipt as a reusable grant. The deployment account must retain the policy and receipt history across restarts. A compromised deployment account is outside this trust boundary.
-
 ## After administrator approval
 
 Require protected approval tied to the repository, target, base SHA and exact candidate SHA. Dismiss approval if any value changes. Protect the workflow and verifier from candidate edits. Retrieve APPROVED_SHA from that approval and CURRENT_SHA independently from the deployment record. Never derive either from user inputs or the candidate itself.
@@ -64,7 +43,7 @@ This checks Git identity, sole parent, workspace cleanliness and lockfile-only c
 
 ## Existing server deployment script
 
-Use the server's existing updater for deployment. If the updater pins a specific verifier release, retain that exact verifier on the server. Use the current helper for preparation. The additional bundled-package input checks apply to preparation only. Keep preparation and build verification isolated. The following read-only check is for the updater author. It is not a deployment command.
+Use the server's existing updater for deployment. If the updater pins a specific verifier release, retain that exact verifier on the server. Use the helper from the installed Auditor release for preparation. The additional bundled-package input checks apply to preparation only. Keep preparation and build verification isolated. The following read-only check is for the updater author. It is not a deployment command.
 
 Inside the updater, take its exclusive deployment lock and fetch the reviewed objects into a trusted full clone. Get BASE_SHA and APPROVED_SHA from the protected administrator decision for this application and server. Resolve the actual fetched target independently to its full commit ID. Use a protected copy of the helper outside the candidate checkout. Before maintenance, backup or checkout, run this check from the installation root.
 
@@ -87,7 +66,28 @@ Use these checks when deploying a reviewed lockfile with the existing applicatio
 
 Deploy the exact reviewed lockfiles and verified build.
 
-## Signed execution in disposable acceptance
+## Experimental signed administrator review
+
+Use this optional review workflow only in an isolated rehearsal. For production, use protected approval in the application release workflow above. The deployment account and the installed Git repository are trusted. Use a dedicated full clone, a clean process environment and an updater lock. The web account, build jobs and candidate must have no write access to the updater, deployed tree, Git metadata or approval policy. Use a separate administrator signing key. Keep the private key off the server.
+
+For the signed workflow, the deployment account must own a private `.git/security-auditor` directory (0700) containing two regular files (0600).
+
+- `target` contains a unique application and installation identifier such as `example-app-staging-01`. Use a different identifier on every installation. Never copy the policy to another target.
+- `allowed_signers` contains the verified administrator public key in OpenSSH format, for example `administrator ssh-ed25519 PUBLIC_KEY_BASE64`. Restrict this file to explicitly authorized keys. Do not use wildcard principals. For the approved solo-operator custody criterion, follow the [signed owner attestation procedure](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/production-acceptance.md#solo-operator-key-custody).
+
+Under the updater lock, resolve the review branch independently, check the deployed base, and run `php artisan security:deployment-lock --check-admission`. Require exit 0 and exactly `auditor-preflight-clear-v1`. The command requires the shared lock file, a private live-recovery workspace and current Auditor tables. It checks maintenance, recovery markers and outstanding work. Missing support blocks the signed flow.
+
+The pinned helper accepts `approval-request BASE CANDIDATE RESOLVED` and emits the request on stdout. Store it privately outside the checkout. The administrator must compare the application identifier, base, candidate, timestamp and full diff with the intended change. On the separate administrator workstation, sign the exact file with OpenSSH.
+
+```bash
+ssh-keygen -Y sign -f "$ADMIN_KEY" -n security-auditor-update-v1 "$REQUEST"
+```
+
+Return the request and its adjacent `.sig` file to the deployment account. Under the same updater lock, repeat the revision and admission checks and run `accept-proposal BASE CANDIDATE RESOLVED ABSOLUTE_REQUEST_PATH`. The helper checks the administrator signature, exact fields and a 15-minute window. An atomic receipt directory under the protected policy records a single acceptance per signed request. Preserve partial receipts on failure. Obtain fresh review after failure or expiry. Keep clocks synchronized.
+
+Acceptance records a decision only. It never switches releases. A later deployment must not treat a saved receipt as a reusable grant. The deployment account must retain the policy and receipt history across restarts. A compromised deployment account is outside this trust boundary.
+
+## Experimental signed execution
 
 Keep production disabled. A recorded decision cannot trigger a deployment. For execution use a fresh `deployment-request BASE CANDIDATE RESOLVED` under the same policy and sign it in the same OpenSSH namespace. Its distinct purpose, `deploy-dependencies-writers-paused-v1`, authorizes the exact dependency deployment and attests that the administrator has paused traffic and all writers and will keep them paused through verification or recovery. Only sign after reviewing the diff, testing the candidate in isolation and confirming the recovery plan. Do not sign if the pause cannot be guaranteed.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.0
 
 - Add opt-in production Composer remediation with an administrator-approved queue, a dedicated maintenance worker, platform and installed-inventory checks, and a configurable health check.
 - Add a database health command and optional explicit administrator IDs for Laravel's default web session guard. Retain application-defined gates and health checks.
@@ -10,9 +10,11 @@
 - Keep a restored production operation on hold until the maintenance account verifies the backup and restored application, confirms the queue is empty and records the review. Preserve the transaction plan and maintenance state.
 - Verify production maintenance-file ownership and refuse execution when dedicated queue counts differ from approved history. Document installation prerequisites separately from local package verification.
 
-- Record the offline Vite rehearsal and [minimum host acceptance evidence](docs/production-acceptance.md) for signed Composer and npm updates. Production execution remains blocked.
+### Pre-release proposals and experimental workflows
 
-- Separate signed deployment authority from decision-only approval. Verify the signature before preparation and claim it once under the updater lock before promotion. Record [disposable Composer and npm deployment and in-place recovery](docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production execution remains disabled.
+- Record the offline Vite rehearsal and [minimum host acceptance evidence](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/production-acceptance.md) for signed Composer and npm updates. Production execution remains blocked.
+
+- Separate signed deployment authority from decision-only approval. Verify the signature before preparation and claim it once under the updater lock before promotion. Record [disposable Composer and npm deployment and in-place recovery](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/compatibility.md#in-place-deployment-and-recovery-in-a-disposable-application). Production execution remains disabled.
 
 - Verify an administrator's OpenSSH signature over a specific installation and Git revision pair. Record each approved request once and check application holds before acceptance in the server updater. No production execution is enabled.
 
@@ -20,13 +22,13 @@
 
 - Add a read-only `proposal-ci verify-target` check for existing server updaters before checkout. It requires the installed and resolved revisions to match the administrator-approved pair.
 
-- Prepare Composer and npm lockfile changes in disposable CI and verify the exact reviewed Git revision with [proposal-ci](docs/update-proposals.md). Production deployment remains blocked.
+- Prepare Composer and npm lockfile changes in disposable CI and verify the exact reviewed Git revision with [proposal-ci](docs/advanced/update-proposals.md). Production deployment remains blocked.
 - Treat malformed npm totals, inconsistent counts and mismatched package names as incomplete audits. Preserve package identifiers in CLI findings and print advisory text literally.
 - Use the configured npm cache for CLI previews. Limit npm previews to lockfile resolution and explain nonzero dry-run results in the CLI and dashboard. Neither preview applies updates.
 - Consolidate installation, worker, backup and recovery instructions. Production automation for Composer and npm remains a Version 1.0 requirement.
 
 - Refuse manual, rollback and automated submissions inside the shared submission transaction while a host operation remains unresolved or holds the active slot, including after Composer completes.
-- Add optional signed offline retirement for legacy revision 8. Preserve failed release history, maintenance ownership, the active slot and admission denial. Protect both backups and reject conflicting live restoration evidence. See the [security review and deployment gates](docs/retirement-acceptance.md).
+- Add optional signed offline retirement for legacy revision 8. Preserve failed release history, maintenance ownership, the active slot and admission denial. Protect both backups and reject conflicting live restoration evidence. See the [security review and deployment gates](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/retirement-acceptance.md).
 
 ## v0.4.0-rc.5 — non-production orchestration candidate
 
@@ -43,7 +45,7 @@
 - Check controller identity-switching capabilities before accepting requests. Support offline controller runtime refresh and archival retirement on settled dedicated installations.
 - Use one deadline for controller operations and keep transitional evidence if a host action exceeds the transport budget.
 - Omit systemd execution timestamps, PIDs and exit results from newly provisioned workload profiles so a typical eight-service inventory fits the existing profile limit.
-- Exercise manual and dashboard-approved Composer updates, controlled interruption, WSL restart recovery, refresh, and retirement on disposable Legal Desk Assistance. See the [acceptance evidence](docs/infrastructure-acceptance.md).
+- Exercise manual and dashboard-approved Composer updates, controlled interruption, WSL restart recovery, refresh, and retirement on disposable Legal Desk Assistance. See the [acceptance evidence](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/infrastructure-acceptance.md).
 
 The retained fixture's remediation timer is disabled and inactive following the manual and timer-triggered acceptance runs. Production remediation and rollback are unsupported.
 

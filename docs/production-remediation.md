@@ -1,6 +1,6 @@
 # Production dependency remediation
 
-Production auditing works with the default configuration. Composer remediation requires a separate opt-in, a host-defined administrator gate, and a dedicated execution account in an operator-controlled maintenance window. npm remediation uses a reviewed lockfile and the application's normal build and deployment workflow.
+Production auditing works with the default CLI configuration. Composer remediation requires a separate opt-in, explicit administrator authorization, and a dedicated execution account in an operator-controlled maintenance window. npm remediation uses a reviewed lockfile and the application's normal build and deployment workflow.
 
 ## Configure and activate Composer remediation
 
@@ -92,7 +92,7 @@ If Artisan cannot boot or recovery is uncertain, use the application's protected
 
 ## Deploy a reviewed npm fix
 
-Use the [CI proposal workflow](update-proposals.md) to create an exact lockfile-only candidate from the deployed base. Review the package changes and approve that exact revision using the host's normal deployment authorization. In the protected build job, use the committed lockfiles and run the application's isolated tests and build. For an npm application with a build script, the steps can include:
+Use the [CI proposal workflow](advanced/update-proposals.md) to create an exact lockfile-only candidate from the deployed base. Review the package changes and approve that exact revision using the host's normal deployment authorization. In the protected build job, use the committed lockfiles and run the application's isolated tests and build. For an npm application with a build script, the steps can include:
 
 ```sh
 npm ci --ignore-scripts
@@ -104,4 +104,4 @@ Use the application's standard trusted build tools and verify the output. Follow
 
 ## Installation acceptance
 
-Before authorizing production mutation, verify the effective account and path permissions, shared lock, writer hold, queue and cache settings, schedule, baseline backup, served runtime and recovery procedure for that installation. Keep the previous recovery evidence and record the exact deployed revision and approval. These checks govern activation on that installation. Package acceptance uses local Laravel fixtures.
+Before authorizing production mutation, verify the effective account and path permissions, shared lock, writer hold, queue and cache settings, schedule, baseline backup, served runtime and recovery procedure for that installation. Keep the previous recovery evidence and record the exact deployed revision and approval. These checks govern activation on that installation. See [production application integration](production-applications.md) for rollout and verification examples.

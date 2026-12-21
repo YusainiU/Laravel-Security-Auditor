@@ -2,7 +2,7 @@
 
 ## Install v1.0.0
 
-Use these commands after the `v1.0.0` tag is available. Run them as a non-root account in a backed-up development checkout of the Laravel application, alongside `artisan`. The package supports Laravel 12 and 13 and PHP ^8.3, subject to the framework's platform requirements. Use Composer with locked audit support and, for npm projects, working Node.js and npm executables.
+Run these commands as a non-root account in a backed-up development checkout of the Laravel application, alongside `artisan`. The package supports Laravel 12 and 13 and PHP ^8.3, subject to the framework's platform requirements. Use Composer with locked audit support and, for npm projects, working Node.js and npm executables.
 
 If the application does not already resolve the package through a trusted repository, add its public Git repository over HTTPS. Review the proposed Composer changes before installing.
 
@@ -29,7 +29,7 @@ For the optional dashboard, install compatible Livewire 4 and configure [adminis
 2. In an isolated development checkout, use the reviewed v1.0.0 constraint above. Review the lockfile diff and pending migrations, verify platform requirements, run application tests, and repeat the audits. Merge changes into published configuration without overwriting local settings.
 3. Deploy using the application's normal release procedure and keep activation disabled during the upgrade. Refresh affected caches and restart idle workers with the updated dependencies. Run `php artisan security:doctor` under the intended audit identity.
 
-For a pre-release review, record the exact candidate commit in the application lockfile and verify its source reference. Review an Auditor upgrade separately from its dependency proposals. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
+Review the Auditor upgrade separately from dependency proposals prepared by the package. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
 ## Uninstall safely
 

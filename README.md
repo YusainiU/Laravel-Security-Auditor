@@ -1,48 +1,32 @@
 # Laravel Security Auditor
 
-Audit a Laravel application's locked Composer and npm dependencies from Artisan or an optional Livewire dashboard. Review findings by package, preview fixes and verify the outcome with a fresh audit.
+Audit locked Composer and npm dependencies in Laravel 12 and 13 from Artisan or an optional Livewire 4 dashboard. Review advisory findings, preview dependency changes and run a fresh audit after deployment.
 
-Production audits are available by default. Version 1.0 provides opt-in [production Composer remediation](docs/production-remediation.md) and reviewed npm lockfile proposals for application-managed deployment.
+## Get started
 
-## Start here
-
-Follow [installation and upgrade](docs/installation-and-upgrade.md) from the Laravel application directory containing `artisan`. Use PHP ^8.3 subject to the host's Laravel 12 or 13 requirements, Composer with locked audit support, and Node.js and npm for npm projects. Livewire 4 is optional. No controller, systemd service or native transport is needed to audit.
+Follow [installation and upgrade](docs/installation-and-upgrade.md), then run these commands from your Laravel application directory.
 
 ```sh
 php artisan security:audit --composer
 php artisan security:audit --npm
 ```
 
-You can combine both flags. The CLI returns 0 for clean or not applicable, 1 for findings and 2 for incomplete checks. Investigate incomplete checks before relying on any results. With no flags the command also inspects the PHP runtime and returns 2 because it cannot verify PHP CVE status.
+Use the npm command for projects with a package lockfile. Exit 0 means clean or not applicable, 1 means findings, and 2 means incomplete. Pass the dependency flags explicitly for scheduled audits. Running without flags also inspects the PHP runtime, which cannot verify PHP CVE status.
 
-The scanners contact configured advisory services. Review repository access and registry disclosure policies for private dependencies. Keep authentication files and caches private to the executing account.
+## Remediate findings
 
-## Review and remedy findings
+- **Composer.** Review the exact update plan in the dashboard. [Production remediation](docs/production-remediation.md) requires opt-in, administrator approval and a dedicated maintenance account. Scheduled execution consumes previously approved work during an application-controlled maintenance window.
+- **npm.** Prepare and review a [lockfile proposal](docs/advanced/update-proposals.md). The application builds, deploys and recovers the approved release using its own release workflow.
+- **Recovery.** Verify a [Composer dependency backup](docs/backup-and-recovery.md) and retain separate application, database and frontend backups.
 
-| Capability | Composer | npm |
-|---|---|---|
-| Audit input | composer.lock | package.json and package-lock.json |
-| Preview | `php artisan security:fix --composer` | `php artisan security:fix --npm` |
-| [Isolated CI proposal](docs/update-proposals.md) | Resolve composer.lock | Resolve package-lock.json |
-| Apply reviewed updates | Dedicated worker for administrator-approved updates | Reviewed application release |
-| Recovery | Verified Composer manifests and dependency snapshots | Host release and asset backups required |
+The [dashboard and worker guide](docs/web-dashboard.md) covers permissions and non-production execution. The Artisan fix commands preview changes only.
 
-Both CLI previews are dry runs and can populate caches. Apply through the reviewed worker or release workflow. Review recognized Composer operations on the [dashboard](docs/web-dashboard.md) and npm's reported fixes in the audit results. Check for remaining findings after any change.
+## Documentation
 
-For a non-production Composer change, follow the [dedicated worker procedure](docs/web-dashboard.md#non-production-background-workflow). Prepare [backups](docs/backup-and-recovery.md), approve the exact preview and coordinate a maintenance window. Keep the web account unable to modify source and dependencies. Never switch modes or clear evidence to work around an unresolved operation.
+- [Configuration](docs/environment.md), [compatibility](docs/compatibility.md) and [Artisan commands](docs/cli-reference.md)
+- [Production application integration](docs/production-applications.md) and [troubleshooting](docs/troubleshooting.md)
+- [Security architecture](docs/security-architecture.md), [security policy](SECURITY.md) and [v1.0.0 release notes](docs/RELEASE-v1.0.0.md)
 
-Use the [production guide](docs/production-remediation.md) for optional Composer activation, approved scheduling, health checks and recovery. Standard Laravel web sessions can use configured administrator IDs and the bundled database health check. Existing applications can supply their own gates and health command. Follow the [update proposal guide](docs/update-proposals.md) to prepare reviewed Composer and npm lockfile changes in CI and the [CLI guide](docs/cli-reference.md#scheduled-audits) to schedule audits.
-
-## Reference
-
-- [Configuration](docs/environment.md) and [Artisan commands](docs/cli-reference.md)
-- [Dashboard permissions and worker](docs/web-dashboard.md)
-- [Backup, rollback and recovery](docs/backup-and-recovery.md)
-- [Compatibility evidence](docs/compatibility.md) and [troubleshooting](docs/troubleshooting.md)
-- [Security policy](SECURITY.md), [trust boundaries](docs/security-architecture.md) and [changelog](CHANGELOG.md)
-
-Dedicated [host orchestration](docs/automated-remediation-installation.md) and [legacy retirement](docs/legacy-orchestration-retirement.md) are experimental. Leave them disabled for ordinary installations. The [historical README](https://github.com/YusainiU/Laravel-Security-Auditor/blob/a0210c239c0e3ff2bb77d79f743390b5679d7793/README.md) preserves earlier procedures and acceptance records for reference.
-
-## Licence
+The systemd coordinator and native transport, legacy retirement, external recovery utility, signed execution helper and isolated application test runner are experimental. Use the standard installation and production workflows above. See [experimental recovery guidance](docs/backup-and-recovery.md#experimental-recovery) if an existing operation is unresolved.
 
 [GPL-3.0-or-later](LICENSE)
