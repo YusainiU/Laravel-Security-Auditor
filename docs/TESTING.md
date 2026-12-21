@@ -1,17 +1,23 @@
 # Testing and verification
 
 ## Package checkout (non-production)
-Inspect before running:
+Use a clean checkout of the exact candidate commit, PHP compatible with the selected Laravel major, and Composer with current advisory support. Start with an empty Composer home and cache in a private temporary directory. From the package root:
 ```bash
 git status --short --branch
 git log -10 --oneline
 php -v
 composer --version
+auditor_composer_temp=$(mktemp -d)
+export COMPOSER_HOME="$auditor_composer_temp/home"
+export COMPOSER_CACHE_DIR="$auditor_composer_temp/cache"
 composer validate --strict
+composer install --no-interaction --prefer-dist
+composer check-platform-reqs
+composer audit --locked
 find src tests database -name '*.php' -print0 | xargs -0 -r -n1 php -l
 find tests -maxdepth 2 -type f | sort
 ```
-Review test entry points and their fixture prerequisites. Install locked package dependencies with Composer. Run standalone PHP scripts from the package root. The package's PHP regressions are direct scripts. INT16/INT18 require a fresh Laravel application in local maintenance mode with SQLite and mutation disabled. Queue, solver, preview and recovery integration scripts that accept an autoloader path should use a trusted local Laravel installation.
+The package checkout resolves development dependencies from Packagist on the first install. Composer creates a local lockfile. Keep it for repeat runs of that environment and record the resolved versions and audit result for verification. The library does not ship its local lockfile. Run standalone PHP regressions from the package root. INT16/INT18 require a fresh Laravel application in local maintenance mode with SQLite and mutation disabled. Queue, solver, preview and recovery integration scripts that accept an autoloader path should use a trusted local Laravel installation.
 
 ## Isolated Laravel fixtures
 

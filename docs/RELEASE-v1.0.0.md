@@ -1,8 +1,13 @@
 # Version 1.0 release notes
 
-Laravel Security Auditor is a Composer package for Laravel 12 and 13. It audits Composer and npm locks, previews dependency updates, and reports findings and execution history. Schedule read-only audits through Laravel's scheduler. For Composer, an administrator can approve a reviewed plan for a dedicated worker to execute during maintenance. Scheduled remediation consumes previously approved work. npm fixes follow a reviewed lockfile and asset release workflow.
+Laravel Security Auditor audits Composer and npm locks for Laravel 12 and 13 and reports findings and execution history.
 
-For a standard Laravel web session guard, configure explicit administrator IDs by ability. The package includes a database health command. Applications can retain their own gates and health checks. The worker verifies the backup, rechecks the resolution plan, audits installed dependencies and restores the baseline after a failed installation or verification when the protected operation can continue. An interruption retains recovery evidence for review.
+- Schedule read-only dependency audits through Laravel's scheduler. Prepare lockfile proposals automatically in isolated CI for review.
+- Approve a reviewed Composer plan in the dashboard and execute it with the dedicated worker during maintenance. Scheduled remediation consumes previously approved work. Policy-based unattended approval and remediation are unavailable.
+- The Composer worker verifies a dependency backup, rechecks the plan, audits the installed dependencies, checks application health, and attempts restoration after installation or verification fails. An interruption retains recovery evidence and can require operator-assisted restoration.
+- The application reviews npm proposals, builds and deploys its assets, and owns release recovery.
+
+For a standard Laravel web session guard, configure explicit administrator IDs by ability. Select the bundled database health command or use the application's own health check and authorization gates.
 
 Start with [installation and upgrades](installation-and-upgrade.md), [configuration](environment.md), [scheduled audits](cli-reference.md#scheduled-audits), and [backup and recovery](backup-and-recovery.md). The [production runbook](production-remediation.md) describes the separate installation requirements for enabling mutation. The [earlier application rehearsals](https://github.com/YusainiU/Laravel-Security-Auditor/blob/db6e73cbf8fe87206069a6172e5a2619207c267d/docs/RELEASE-v1.0.0.md#application-acceptance-follow-up) remain historical records.
 
@@ -21,5 +26,3 @@ Package verification uses local generic Laravel applications and synthetic fixtu
 ## Installation prerequisites and limits
 
 Production mutation requires explicit authorization, an appropriately isolated queue and cache, a dedicated maintenance identity, a shared deployment lock and externally quiesced writers. The bundled health check verifies application boot and the configured write-side database connection. Verify installation-specific services and the served runtime separately before activation. Composer snapshots protect manifests and dependencies. Keep separate application, database and frontend backups. PHP runtime reporting does not match CVEs. npm proposals require a separately reviewed application release. Ordinary installations leave experimental orchestration disabled.
-
-Merge, tagging and publication require owner approval. This candidate remains untagged and unpublished.

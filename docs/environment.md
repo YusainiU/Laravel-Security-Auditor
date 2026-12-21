@@ -73,7 +73,7 @@ For an audit-only installation, keep the mutation flags disabled. Use the option
 
 ## Historical implementation notes
 
-The milestone sections below preserve development history, not current operating instructions. For v0.3.0, use the [CLI reference](cli-reference.md), [backup and recovery guide](backup-and-recovery.md), [web dashboard guide](web-dashboard.md) and [security architecture](security-architecture.md). Direct CLI apply is prohibited; verified offline staging and journaled dependency recovery are implemented; guarded deletion and full backup verification supersede earlier manifest-only guidance. Production mutation remains prohibited.
+The milestone sections below preserve development history. For current operating instructions use the [CLI reference](cli-reference.md), [backup and recovery guide](backup-and-recovery.md), [web dashboard guide](web-dashboard.md), and [Version 1.0 production runbook](production-remediation.md).
 
 ## Automated application verification (SA-32 initial)
 

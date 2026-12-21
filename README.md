@@ -2,7 +2,7 @@
 
 Audit a Laravel application's locked Composer and npm dependencies from Artisan or an optional Livewire dashboard. Review findings by package, preview fixes and verify the outcome with a fresh audit.
 
-Production audits are available by default. The Version 1.0 development branch adds opt-in [production Composer remediation](docs/production-remediation.md) and a reviewed deployment workflow for npm updates. Published tags predate this capability.
+Production audits are available by default. Version 1.0 provides opt-in [production Composer remediation](docs/production-remediation.md) and reviewed npm lockfile proposals for application-managed deployment.
 
 ## Start here
 
