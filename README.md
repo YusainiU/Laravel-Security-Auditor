@@ -31,7 +31,7 @@ Both CLI previews are dry runs and can populate caches. Apply through the review
 
 For a non-production Composer change, follow the [dedicated worker procedure](docs/web-dashboard.md#non-production-background-workflow). Prepare [backups](docs/backup-and-recovery.md), approve the exact preview and coordinate a maintenance window. Keep the web account unable to modify source and dependencies. Never switch modes or clear evidence to work around an unresolved operation.
 
-Use the [production guide](docs/production-remediation.md) for Composer activation, scheduling, health checks and recovery. Follow the [update proposal guide](docs/update-proposals.md) to prepare reviewed Composer and npm lockfile changes in CI. See the [application integration guide](docs/production-applications.md) for Legal Desk Assistance and Case Management Application.
+Use the [production guide](docs/production-remediation.md) for optional Composer activation, approved scheduling, health checks and recovery. Standard Laravel web sessions can use configured administrator IDs and the bundled database health check. Existing applications can supply their own gates and health command. Follow the [update proposal guide](docs/update-proposals.md) to prepare reviewed Composer and npm lockfile changes in CI and the [CLI guide](docs/cli-reference.md#scheduled-audits) to schedule audits.
 
 ## Reference
 

@@ -5,9 +5,9 @@ Production auditing works with the default configuration. Composer remediation r
 ## Configure and activate Composer remediation
 
 1. Update the Auditor in a development checkout of the application. Select the approved Auditor version, review the Composer lock diff and any pending package migrations, and deploy through the application's normal release process. Preserve configuration, database data, dependency backups and operation history. This feature adds no package migration.
-2. Define `run-security-audit`, `run-security-remediation`, and `run-production-security-remediation` using your application's administrator policy. The jobs reload the approving identity and check its current permissions before changing files. For hosts with replicas or cached roles, make those authorization checks consult current authoritative state. Leave manual rollback disabled unless the host has a secure path to preview a private backup and defines both `run-security-rollback` and `run-production-security-rollback`.
+2. Authorize `run-security-audit`, `run-security-remediation`, and `run-production-security-remediation` using the [configured IDs or existing Laravel gates](web-dashboard.md). The jobs reload the approving identity and check its current permissions before changing files. For hosts with replicas or cached roles, make those authorization checks consult current authoritative state. Leave manual rollback disabled unless the installation has a secure path to preview a private backup and explicitly grants both rollback abilities.
 3. Use CLI PHP with POSIX and PCNTL and a maintained Composer release with current security fixes. Select a non-root maintenance account that owns the deployment, Composer manifests, and dependency tree. Keep those files unwritable by the web account, including replacement through writable parents. Use a dedicated Laravel database or Redis queue on `security-remediation`, with `retry_after` greater than 1900 seconds. For a dedicated connection, add a named entry to the host's `config/queue.php`, set its retry interval and use that name in `SECURITY_AUDITOR_QUEUE_CONNECTION`. Configure a shared persistent cache for the preview, submission and execution locks. Protect and share the same deployment lock with every deployment tool touching the installation.
-4. Have the application implement a read-only Artisan command named `security-health:<application>`. It must run under file maintenance, fail with a nonzero exit when the application cannot serve, and exercise the application's critical prerequisites. Legal Desk checks database connectivity and the built Vite assets. The package runs this command in a fresh PHP process before install, after install and after any automatic restore. It also checks the platform requirements, installed Composer identities, and a fresh advisory audit.
+4. Select the read-only Artisan check `security-health:database` to verify application boot and a query on Laravel's default write-side database connection. For installations with additional critical prerequisites, select an existing or custom `security-health:<name>` command that checks them and returns a nonzero exit on failure. The worker runs the selected check in a fresh PHP process before install, after install and after automatic restore while file maintenance stays active. It also checks platform requirements, installed Composer identities and a fresh advisory audit. Verify the served runtime and any frontend assets during installation acceptance.
 5. Provision the private worker directories with mode 0700 under `storage/app/security-auditor`. Use the existing shared parent and existing lock when available. On a new installation only, create the lock while all writers are stopped. Use a local filesystem shared with the dependency tree so backup recovery can rename components atomically.
 
    ```sh
@@ -28,7 +28,7 @@ Production auditing works with the default configuration. Composer remediation r
    SECURITY_AUDITOR_REMEDIATION_ENABLED=true
    SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION=true
    SECURITY_AUDITOR_PRODUCTION_WORKER_UID=1001
-   SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND=security-health:legal-desk
+   SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND=security-health:database
    SECURITY_AUDITOR_PRODUCTION_SCHEDULED=false
    SECURITY_AUDITOR_QUEUE_CONNECTION=database
    SECURITY_AUDITOR_ORCHESTRATION_ENABLED=false
@@ -42,7 +42,7 @@ Production auditing works with the default configuration. Composer remediation r
    ```sh
    php artisan config:cache
    php artisan security:doctor
-   php artisan security-health:legal-desk
+   php artisan security-health:database
    php artisan security:audit --composer
    php artisan security:audit --npm
    ```
@@ -76,7 +76,7 @@ A failed install, platform check, fresh audit or application check triggers veri
 
 ```sh
 php artisan security:backup-verify BACKUP_ID
-php artisan security-health:legal-desk
+php artisan security-health:database
 php artisan security:audit --composer
 ```
 
@@ -92,15 +92,16 @@ If Artisan cannot boot or recovery is uncertain, use the application's protected
 
 ## Deploy a reviewed npm fix
 
-Use the [CI proposal workflow](update-proposals.md) to create an exact lockfile-only candidate from the deployed base. Review the package changes and approve that exact revision using the host's normal deployment authorization. In the protected build job, use the committed lockfiles and run the application's isolated tests and build. For Legal Desk the npm steps include:
+Use the [CI proposal workflow](update-proposals.md) to create an exact lockfile-only candidate from the deployed base. Review the package changes and approve that exact revision using the host's normal deployment authorization. In the protected build job, use the committed lockfiles and run the application's isolated tests and build. For an npm application with a build script, the steps can include:
 
 ```sh
 npm ci --ignore-scripts
 npm audit --package-lock-only --ignore-scripts
 npm run build
-php installer/verify-assets.php
 ```
 
-Use the same trusted build environment as the standard Legal Desk release, including its reviewed build tools and dependencies. Deploy the vetted release from the explicit deployment account under the host's existing deployment lock. Retain the previous release including its npm lockfile and built assets. Verify HTTPS health and asset bytes before opening traffic. On failure restore the previous complete release. The Auditor only stages npm resolution in CI. The web dashboard and the Composer worker have no npm mutation permission.
+Use the application's standard trusted build tools and verify the output. Follow the installation's release process under its protected deployment lock. Retain the previous release including its npm lockfile and built assets. Verify health and served assets before opening traffic. On failure restore the previous complete release. The Auditor only stages npm resolution in CI. The web dashboard and the Composer worker have no npm mutation permission.
 
-See the [application integration guide](production-applications.md) for Legal Desk Assistance and Case Management Application.
+## Installation acceptance
+
+Before authorizing production mutation, verify the effective account and path permissions, shared lock, writer hold, queue and cache settings, schedule, baseline backup, served runtime and recovery procedure for that installation. Keep the previous recovery evidence and record the exact deployed revision and approval. These checks govern activation on that installation. Package acceptance uses local Laravel fixtures.

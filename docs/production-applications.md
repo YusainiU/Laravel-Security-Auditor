@@ -1,5 +1,7 @@
 # Production application integration
 
+Historical reference for separately authorized application integration. Package development and release verification use local Laravel fixtures. See the [general installation prerequisites](production-remediation.md#installation-acceptance) for production activation.
+
 Install the reviewed Auditor version as a separate application change. Deploy its configuration and database migrations through the application's normal release process. Start with auditing and keep automated activation disabled until the installation's acceptance record is complete. Follow the [production runbook](production-remediation.md) for shared prerequisites, maintenance, health checks and recovery.
 
 ## Legal Desk Assistance

@@ -11,26 +11,17 @@
 - Use continuous autonomous development by default for every approved development package. Maintain a task list with completed, outstanding and blocked work. Carry out authorized implementation, builds, diagnostics, regression testing, fixes and documentation. Move directly to the next outstanding task without waiting for a continuation prompt.
 - If a check fails, diagnose it, correct in-scope defects and rerun the affected checks. Continue independent work while a check or authorization is pending. Share progress, remaining tasks and updated estimates during the same turn.
 - End the turn only when the approved package is complete or no authorized work can advance because operator input or explicit approval is required. Report the exact blocker and the work already verified.
-- Apply all project security safeguards, including SECURITY-REQUIREMENTS.md where present. Obtain explicit approval before destructive testing, changes to actual Windows policies, privilege elevation, merging into main, or publishing a release. Use isolated local fixtures for development. The retained non-production host, its timer, backups and recovery evidence are outside this project scope.
-
-## Resource-efficient autonomous development
-
-- Finish existing objectives first. Batch related implementation, tests, documentation and verification. Reuse existing code, architecture and test infrastructure. Prefer targeted, maintainable changes and avoid speculative features, refactoring or extra phases.
-- Inspect relevant files with targeted searches. Avoid broad rescans, rereading unchanged files, repeated diagnostics and lengthy output. Keep explanations concise and maintain a short development checkpoint for resuming work.
-- Start from the checkpoint and repository status. Take the shortest safe path through authorized, reversible work without waiting for routine confirmation. Respect sandbox and approval requirements. Seek operator intervention for destructive actions, required privileges or credentials, major architecture decisions, production deployment, security-sensitive approvals or persistent failures that cannot be resolved efficiently.
-- Run targeted tests during development and full regressions at meaningful milestones. Reuse passing results when subsequent changes cannot affect them. Diagnose failures systematically. Usage limits never justify weaker assertions, skipped required checks or compromised security, data integrity, access controls, backup, recovery, rollback, production stability or maintainability.
-- Use bounded batches with clear exit criteria. When the operator sets an allowance target, use it for the active session and check actual usage at meaningful checkpoints if available. Avoid invented estimates. Ask the operator to check `/status` when needed. Preserve progress and report concrete blockers when work becomes unexpectedly complex.
-- For resource-limited milestones, report the work completed, files changed, verification results, outstanding issues, Git commit details when applicable and the next action. Keep the report concise.
+- Apply all project security safeguards, including SECURITY-REQUIREMENTS.md where present. Obtain explicit approval before destructive testing, changes to actual Windows policies, privilege elevation, merging into main, or publishing a release. Treat the approved disposable fixture as reusable unless the operator requests retirement.
 
 ## Security invariants
-- Production remediation may be developed and tested locally. It defaults off and requires explicit activation approval before live use. Keep the actual APP_ENV and enforce host authorization, reviewed changes and production worker safeguards.
+- Verify production-mode package behavior in isolated Laravel fixtures. Live remediation defaults off and requires separate owner approval and installation acceptance. Never bypass environment restrictions or change APP_ENV to evade them.
 - Preserve fail-closed authorization, separate audit/remediation/rollback gates, queue isolation, subprocess environment sanitization, trusted executable paths, private cache directories, atomic locks, revision checks, snapshot integrity and recovery evidence.
-- Never expose credentials, read or print secret values unnecessarily, use chmod 777, run as root, or grant web workers write access to source/vendor. Use isolated local fixtures for mutation tests. Never run live dependency mutation, rollback, migrations or maintenance changes without separate operator approval.
-- Preserve historical records and explicit administrative acknowledgement; acknowledgement is not proof of successful rollback. Never silently clear recovery markers, ownership or locks. Verify host maintenance ownership before release; do not bring up a host held down by another operator.
+- Never expose credentials, read or print secret values unnecessarily, use chmod 777, run as root, or grant web workers write access to source/vendor. No destructive database commands, real dependency mutation, rollback, migrations or maintenance-mode changes outside an explicitly approved disposable host.
+- Preserve historical records and explicit administrative acknowledgement; acknowledgement is not proof of successful rollback. Never silently clear recovery markers, ownership or locks. Verify maintenance ownership before reopening a fixture or an independently authorized installation.
 - Verification must not mutate live dependencies; distinguish read-only inspection, staged recovery and actual apply. Never report success based solely on a UI message.
 
 ## Completion
-- Add regression coverage for every behavioral fix; run applicable package tests and syntax checks, then approved isolated host checks. Do not weaken assertions to pass tests. Update current docs and handover with evidence. Stop at genuine safety or environment blockers.
+- Add regression coverage for every behavioral fix. Run applicable package tests, syntax checks and isolated Laravel fixture checks. Do not weaken assertions to pass tests. Update package docs and handover with evidence. Record installation prerequisites separately from package completion.
 
 ## Response and Presentation Standards
 
@@ -75,28 +66,29 @@ Avoid unnecessary repetition and lengthy unstructured responses.
 - Report the commit SHA, branch name, test results and push status.
 - Verify that the remote branch contains the completed commit.
 
-## Quality Assurance and Model Escalation
+## Mandatory Project Scope Boundary
 
-Resource conservation must never take precedence over correctness, security, data integrity or application stability.
+This repository develops a standalone, reusable
+Laravel security auditing and automated remediation
+package.
 
-When operating with a more resource-efficient model:
+Package development must not depend on access to
+external production infrastructure.
 
-- Follow the existing architecture and established implementation patterns.
-- Verify assumptions against the actual source code.
-- Do not invent APIs, configuration options, methods or dependencies.
-- Consider edge cases, failure conditions and backward compatibility.
-- Review all modified code before declaring implementation complete.
-- Add appropriate regression tests for every significant bug fix.
-- Do not weaken existing tests to obtain successful results.
-- Do not treat passing tests as conclusive evidence of security or correctness.
-- Avoid speculative fixes and repeated unsuccessful implementation attempts.
+Production deployment, remote SSH access,
+application-specific acceptance testing, GitHub
+branch protection changes and deployment workflow
+modifications are outside the development scope
+unless explicitly authorised by the project owner.
 
-If a task involves complex architectural decisions, security boundaries, concurrency, transaction integrity, authentication, authorisation, destructive operations, backup, rollback or production recovery, assess whether the current model and reasoning effort are sufficient.
+Production-specific requirements must be documented
+as installation prerequisites rather than package
+development blockers.
 
-If greater reasoning capability is required, stop at a safe checkpoint and recommend switching to GPT-6.2-Astra or increasing reasoning effort.
+Use local and isolated environments for package
+development and verification.
 
-Preserve sufficient context so development can resume without repeating previous work.
+Preserve necessary security safeguards.
 
-For significant security-sensitive milestones, recommend an independent review using a stronger model before merging or releasing the changes.
-
-The objective is to reduce unnecessary resource consumption, not to reduce engineering standards.
+Do not expand the agreed project scope without
+explicit approval from the project owner.

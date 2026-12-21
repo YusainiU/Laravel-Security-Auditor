@@ -4,7 +4,17 @@ Install compatible Livewire 4 in the host if absent. Enable SECURITY_AUDITOR_WEB
 
 Routes relative to the application base URL: /security-auditor, /security-auditor/history, /security-auditor/backups. Test guest and unauthorized denial as well as authorized access. Web scans are synchronous. Use separate private audit directories for web and CLI identities; do not give web accounts write access to source/vendor.
 
-In the host's service provider, define gates against actual administrator capabilities. For example, when the user model has a trusted `mayAuditDependencies()` policy method, use `Gate::define('run-security-audit', fn (User $user) => $user->mayAuditDependencies());`. Define remediation and rollback separately only for eligible operators. Verify denial for guests and signed-in users without each permission.
+## Configure administrator access
+
+For Laravel's default `web` session guard, publish `config/security-auditor.php` and enter the existing trusted administrator user IDs as strings. Each permission starts with an empty list. For example, this grants member ID `42` auditing only.
+
+```php
+'authorization' => [
+    'run-security-audit' => ['42'],
+],
+```
+
+Add explicit entries for each separate ability the administrator needs. Production Composer approval requires the audit, remediation and production remediation abilities. Keep rollback abilities empty unless using an approved rollback workflow. Remove IDs before disabling or reassigning accounts and refresh cached config and long-lived workers before executing any queued operation. Use the application's Laravel gates if authorization depends on roles, disabled accounts, tenants, a different guard or other policy. Defined application gates take precedence over configuration. Verify guest and regular-user denial and administrator access after applying the configuration.
 
 ## Production background workflow
 

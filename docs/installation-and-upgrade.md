@@ -42,7 +42,7 @@ php artisan vendor:publish --tag=security-auditor-config
 php artisan list security
 ```
 
-Start with auditing. For a fresh development application using a local database, run `php artisan migrate` after reviewing the package migrations. For production, apply the reviewed migrations using the existing deployment process before enabling the dashboard or remediation. Keep remediation off until the [production runbook](production-remediation.md) and the [acceptance checklist](production-applications.md#record-acceptance-before-activation) pass on an authorized equivalent of the installation.
+Start with auditing. For a fresh development application using a local database, run `php artisan migrate` after reviewing the package migrations. For an existing installation apply the reviewed migrations through its normal release process before enabling database-backed features. The optional dashboard accepts [configured administrator IDs](web-dashboard.md#configure-administrator-access) for standard Laravel web sessions. Production read-only auditing can start independently. Apply the [production prerequisites](production-remediation.md) before opting in to mutation.
 
 ## Upgrade an existing installation
 

@@ -10,6 +10,16 @@ return [
     */
     'web_enabled' => env('SECURITY_AUDITOR_WEB_ENABLED', false),
 
+    // Optional explicit user IDs from the default Laravel web session guard.
+    // Use strings. Existing application gates take precedence.
+    'authorization' => [
+        'run-security-audit' => [],
+        'run-security-remediation' => [],
+        'run-production-security-remediation' => [],
+        'run-security-rollback' => [],
+        'run-production-security-rollback' => [],
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Background Composer remediation
@@ -24,7 +34,7 @@ return [
         'allow_production' => env('SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION', false),
         'production_worker_uid' => env('SECURITY_AUDITOR_PRODUCTION_WORKER_UID'),
         'production_scheduled' => env('SECURITY_AUDITOR_PRODUCTION_SCHEDULED', false),
-        // Read-only, app-owned Artisan check. Must succeed in file maintenance mode.
+        // Use security-health:database or a read-only application check that works in file maintenance mode.
         'production_health_command' => env('SECURITY_AUDITOR_PRODUCTION_HEALTH_COMMAND'),
 
 

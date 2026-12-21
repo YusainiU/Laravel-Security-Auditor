@@ -10,6 +10,7 @@ Run from the host application root as the appropriate non-root account. Use php 
 | security:fix --composer | Preview Composer changes; --npm selects npm instead; --apply is refused |
 | security:propose-updates --isolated | [Prepare lockfiles for review](update-proposals.md) in disposable CI only |
 | security:doctor | Installation diagnostics |
+| security-health:database | Check application boot and query the default write-side database connection |
 | security:composer-doctor | Composer runtime diagnostics |
 | security:composer-repository --initialize | Create missing isolated minimal composer.json |
 | security:github-quota | Public unauthenticated GitHub API quota |
@@ -35,6 +36,19 @@ Audit accepts --php, --composer and --npm together; no flags selects all. Exit 0
 For dependency-only checks use `php artisan security:audit --composer --npm`. Findings are printed as JSON records keyed by package. Abandoned Composer packages require manual review. With no package.json, npm is reported as not applicable.
 
 The npm preview runs `npm audit fix --ignore-scripts --package-lock-only --dry-run` with the configured cache. A nonzero npm exit can indicate remaining findings even when dependency resolution succeeded. The package returns 2 for an unsuccessful preview. Inspect the audit's fixAvailable field and repeat the audit after any separately authorized update. Neither preview supplies the full solver log.
+
+## Scheduled audits
+
+Schedule the read-only dependency audit with the application's existing Laravel scheduler. For example, add this event to `routes/console.php` and run the scheduler under a non-root account with access to private audit caches and the log destination.
+
+```php
+\Illuminate\Support\Facades\Schedule::command('security:audit --composer --npm')
+    ->dailyAt('02:00')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/dependency-audit.log'));
+```
+
+Use `php artisan schedule:list` to verify the event and run `schedule:run` through your normal scheduler service. Keep the log private and rotate it. Monitor findings (exit 1) and incomplete audits (exit 2). Approved remediation uses the separate [maintenance scheduler](production-remediation.md#scheduled-execution) and authorization controls.
 
 ## Diagnostics
 Doctor exit 0 means no failed checks, not absence of warnings. Composer-doctor exit 0 requires clean runtime diagnostics; mixed warnings return 1. Repository diagnostic accepts a locked vendor/package instead of --initialize; successful dry run does not prove fresh authentication. Quota checks public allowance only. Worker-check dispatches a diagnostic job; requires persistent cache and a running dedicated worker. Use `security:remediation-work --confirm-quiesced` for an approved production operation. See the [production guide](production-remediation.md) for prerequisites and scheduling. Deployment-lock exits 0 available, 1 busy, 2 unavailable; it does not reserve the lock.

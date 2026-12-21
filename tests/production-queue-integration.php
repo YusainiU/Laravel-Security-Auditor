@@ -61,7 +61,7 @@ $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::clas
         'auth.providers.users.driver' => 'database',
         'auth.providers.users.table' => 'users',
         'database.default' => 'sqlite',
-        'database.connections.sqlite.database' => $root.'/database.sqlite',
+        'database.connections.sqlite.database' => $root.(is_file($root.'/unavailable-database') ? '/absent.sqlite' : '/database.sqlite'),
         'database.connections.sqlite.url' => null,
         'cache.default' => 'database',
         'cache.stores.database.connection' => 'sqlite',
@@ -72,7 +72,15 @@ $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::clas
         'queue.connections.database.connection' => 'sqlite',
         'queue.connections.database.table' => 'jobs',
         'queue.connections.database.retry_after' => 2000,
+        'security-auditor.authorization.run-security-audit' => ['1'],
+        'security-auditor.authorization.run-security-remediation' => ['1'],
+        'security-auditor.authorization.run-production-security-remediation' => is_file($root.'/revoke-production') ? [] : ['1'],
     ]);
+});
+$app->booting(static function () use ($root): void {
+    if (is_file($root.'/host-gate')) {
+        Illuminate\Support\Facades\Gate::define('run-production-security-remediation', static fn ($user) => (bool) $user->active);
+    }
 });
 $app->booted(static function () use ($root): void {
     config([
@@ -80,14 +88,11 @@ $app->booted(static function () use ($root): void {
         'security-auditor.remediation.allow_production' => true,
         'security-auditor.remediation.production_scheduled' => is_file($root.'/schedule-enabled'),
         'security-auditor.remediation.production_worker_uid' => posix_geteuid(),
-        'security-auditor.remediation.production_health_command' => 'security-health:queue',
+        'security-auditor.remediation.production_health_command' => is_file($root.'/custom-health') ? 'security-health:queue' : 'security-health:database',
         'security-auditor.remediation.connection' => 'database',
         'security-auditor.executables.composer' => $root.'/composer-fixture',
         'security-auditor.orchestration.enabled' => false,
     ]);
-    foreach (['run-security-audit', 'run-security-remediation', 'run-production-security-remediation'] as $gate) {
-        Illuminate\Support\Facades\Gate::define($gate, static fn ($user) => (bool) $user->active);
-    }
 });
 return $app;
 PHP);
@@ -98,6 +103,8 @@ exit($app->handleCommand(new Symfony\Component\Console\Input\ArgvInput()));
 PHP);
     file_put_contents($root.'/routes/console.php', <<<'PHP'
 <?php
+Illuminate\Support\Facades\Schedule::command('security:audit --composer')->everyMinute()
+    ->appendOutputTo(base_path('scheduled-audit.log'));
 Illuminate\Support\Facades\Artisan::command('security-health:queue', function () {
     $root = base_path();
     $version = file_get_contents($root.'/vendor/runtime.txt');
@@ -123,6 +130,9 @@ if (in_array('update', $argv, true)) {
     exit(0);
 }
 if (in_array('install', $argv, true)) {
+    $lockHandle = fopen('storage/app/security-auditor/deployment.lock', 'r+');
+    if (!$lockHandle || flock($lockHandle, LOCK_EX | LOCK_NB) || !is_file('storage/framework/down')) exit(3);
+    file_put_contents('protected-install', 'verified');
     file_put_contents('vendor/composer/installed.json', json_encode(['dev' => false, 'packages' => $lock['packages']]));
     file_put_contents('vendor/runtime.txt', $lock['packages'][0]['version']);
     exit(0);
@@ -177,7 +187,20 @@ PHP);
         $table->string('owner');
         $table->integer('expiration');
     });
-    DB::table('users')->insert(['id' => 1, 'active' => true]);
+    DB::table('users')->insert([['id' => 1, 'active' => true], ['id' => 2, 'active' => true]]);
+    $provider = auth()->guard()->getProvider();
+    $gate = Illuminate\Support\Facades\Gate::getFacadeRoot();
+    check($gate->forUser($provider->retrieveById(1))->allows('run-security-remediation'), 'Configured account was refused.');
+    check($gate->forUser($provider->retrieveById(2))->denies('run-security-audit'), 'Unlisted account could audit.');
+    check($gate->forUser(null)->denies('run-security-audit'), 'Guest could audit.');
+    check($gate->forUser($provider->retrieveById(1))->denies('run-security-rollback'), 'Remediation permission granted rollback.');
+    auth()->shouldUse('fixture-other');
+    check($gate->forUser($provider->retrieveById(1))->denies('run-security-audit'), 'Unexpected guard could audit.');
+    auth()->shouldUse('web');
+    touch($root.'/unavailable-database');
+    $run(1, 'security-health:database');
+    unlink($root.'/unavailable-database');
+    $run(0, 'security-health:database');
     $submit = static function (): string {
         $id = (string) Str::uuid();
         Remediation::enqueue($id, '1');
@@ -207,13 +230,27 @@ PHP);
     check($history($job)->status === 'completed', 'Scheduled approval did not complete.');
     check(Queue::connection('database')->size(WorkerReadiness::QUEUE) === 0, 'Completed job was not settled.');
     check(file_get_contents($root.'/vendor/runtime.txt') === '1.0.1', 'Approved vendor was not installed.');
+    check(is_file($root.'/protected-install'), 'Install did not run while maintenance and the deployment lock were held.');
+    check(is_file($root.'/storage/framework/down'), 'Worker opened maintenance.');
+    $run(0, 'up');
+    $run(0, 'schedule:run');
+    check(is_file($root.'/scheduled-audit.log') && str_contains(file_get_contents($root.'/scheduled-audit.log'), 'COMPOSER: passed'),
+        'Laravel scheduler did not record the audit result.');
+    $run(0, 'down');
 
     $reset();
+    $job = $submit();
+    touch($root.'/revoke-production');
+    $run(1, ...$work);
+    check($history($job)->status === 'refused' && file_get_contents($root.'/vendor/runtime.txt') === '1.0.0', 'Revoked configured approval executed.');
+    unlink($root.'/revoke-production');
+    touch($root.'/host-gate');
     $job = $submit();
     DB::table('users')->where('id', 1)->update(['active' => false]);
     $run(1, ...$work);
     check($history($job)->status === 'refused' && file_get_contents($root.'/vendor/runtime.txt') === '1.0.0', 'Revoked approval executed.');
     DB::table('users')->where('id', 1)->update(['active' => true]);
+    touch($root.'/custom-health');
     touch($root.'/fail-updated');
     $job = $submit();
     $run(1, ...$work);
@@ -235,9 +272,13 @@ PHP);
     $run(1, ...$review);
     $run(0, ...$work);
     echo "Production Artisan and database queue integration passed.\n";
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage()."\n");
+    $failed = true;
 } finally {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $item) {
         $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
     }
     rmdir($root);
 }
+exit(isset($failed) ? 1 : 0);
