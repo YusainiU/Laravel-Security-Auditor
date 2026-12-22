@@ -62,7 +62,7 @@ Run these commands from the root of the existing non-production instance with Au
 
 ### Preserve v1.0.0 and install the candidate
 
-Set `auditor_source` to the absolute path of the package checkout on the test machine. Use the local candidate commit from `fix/v1.0.1-remediation-preview`.
+Set `auditor_source` to the absolute path of the package checkout on the test machine. For a historical reproduction of the candidate acceptance, use the reviewed commit `df0ed00c84cfd830403c1dee5d5bcd8b686f31dc`. For a regular upgrade use the [stable upgrade instructions](../installation-and-upgrade.md#upgrade-an-existing-installation).
 
 ```bash
 auditor_source=/absolute/path/to/Laravel-Security-Auditor
@@ -77,11 +77,10 @@ fi
     set -euo pipefail
     test -f artisan
     php -r 'require "vendor/autoload.php"; exit(\Composer\InstalledVersions::isInstalled("simplydigital/laravel-security-auditor") && ltrim(\Composer\InstalledVersions::getPrettyVersion("simplydigital/laravel-security-auditor"), "v") === "1.0.0" ? 0 : 1);'
-    test "$(git -C "$auditor_source" branch --show-current)" = fix/v1.0.1-remediation-preview
     cp -p composer.json composer.lock "$auditor_evidence/"
     umask 022
     chmod 0755 "$auditor_candidate"
-    git -C "$auditor_source" archive HEAD | tar -xf - -C "$auditor_candidate"
+    git -C "$auditor_source" archive df0ed00c84cfd830403c1dee5d5bcd8b686f31dc | tar -xf - -C "$auditor_candidate"
     auditor_repo=$(php -r 'echo json_encode(["type"=>"path","url"=>$argv[1],"options"=>["symlink"=>false,"versions"=>["simplydigital/laravel-security-auditor"=>"1.0.1"]]], JSON_THROW_ON_ERROR);' "$auditor_candidate")
     composer --no-plugins --no-scripts config repositories.auditor-preview "$auditor_repo"
     composer --no-plugins --no-scripts require simplydigital/laravel-security-auditor:1.0.1 --no-update

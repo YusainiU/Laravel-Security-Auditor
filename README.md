@@ -25,7 +25,7 @@ The [dashboard and worker guide](docs/web-dashboard.md) covers permissions and n
 
 - [Configuration](docs/environment.md), [compatibility](docs/compatibility.md) and [Artisan commands](docs/cli-reference.md)
 - [Production application integration](docs/production-applications.md) and [troubleshooting](docs/troubleshooting.md)
-- [Security architecture](docs/security-architecture.md), [security policy](SECURITY.md) and [v1.0.0 release notes](docs/RELEASE-v1.0.0.md)
+- [Security architecture](docs/security-architecture.md), [security policy](SECURITY.md) and [v1.0.1 release notes](docs/RELEASE-v1.0.1.md)
 
 The systemd coordinator and native transport, legacy retirement, external recovery utility, signed execution helper and isolated application test runner are experimental. Use the standard installation and production workflows above. See [experimental recovery guidance](docs/backup-and-recovery.md#experimental-recovery) if an existing operation is unresolved.
 
