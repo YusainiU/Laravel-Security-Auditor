@@ -153,22 +153,37 @@ final class DependencySnapshot
     public function captureRuntimePermissions(string $app, string $backup, ?string $recoveryWorkspace = null): array
     {
         $inventory = json_decode(file_get_contents($backup.'/vendor-inventory.json'), true, 512, JSON_THROW_ON_ERROR);
-        $paths = ['composer.json', 'composer.lock', 'vendor', ...array_keys($inventory['linked'] ?? [])];
-        $trees = ['vendor' => $inventory['entries'], ...($inventory['linked'] ?? [])];
-        foreach ($trees as $root => $entries) {
-            foreach ($entries as $name => $entry) {
+        return $this->runtimePermissions($app, $inventory['entries'], $inventory['linked'] ?? [], $recoveryWorkspace);
+    }
+
+    public function runtimePermissions(string $app, array $entries, array $linked, ?string $recoveryWorkspace): array
+    {
+        $paths = ['composer.json', 'composer.lock', 'vendor', ...array_keys($linked)];
+        foreach (['vendor' => $entries, ...$linked] as $root => $tree) {
+            foreach ($tree as $name => $entry) {
                 if ($entry['type'] !== 'link') $paths[] = $root.'/'.$name;
             }
         }
+
+        clearstatcache(true);
+        if ($recoveryWorkspace !== null) {
+            $workspaceStat = WorkerPermissions::safePath($recoveryWorkspace) && is_dir($recoveryWorkspace)
+                ? @stat($recoveryWorkspace) : false;
+            if (!$workspaceStat) throw new \RuntimeException('Runtime recovery filesystem unavailable');
+            $device = $workspaceStat['dev'];
+            $uid = posix_geteuid();
+        }
+
         $permissions = [];
-        $device = $recoveryWorkspace === null ? null : stat($recoveryWorkspace)['dev'];
-        $uid = $recoveryWorkspace === null ? null : posix_geteuid();
         foreach ($paths as $name) {
             $path = $app.'/'.$name;
-            $stat = WorkerPermissions::safePath($path) ? stat($path) : false;
-            if (!$stat || ($recoveryWorkspace !== null && ($stat['uid'] !== $uid || $stat['dev'] !== $device
-                || ($stat['mode'] & 0022) !== 0 || (is_file($path) && $stat['nlink'] !== 1)))) {
-                throw new \RuntimeException('Runtime dependency ownership or recovery filesystem is unsafe.');
+            $stat = WorkerPermissions::safePath($path) ? @stat($path) : false;
+            if (!$stat) throw new \RuntimeException('Runtime dependency metadata unavailable');
+            if ($recoveryWorkspace !== null) {
+                if ($stat['uid'] !== $uid) throw new \RuntimeException('Runtime dependency owner mismatch');
+                if ($stat['dev'] !== $device) throw new \RuntimeException('Runtime dependency device mismatch');
+                if (($stat['mode'] & 0022) !== 0) throw new \RuntimeException('Runtime dependency unsafe mode');
+                if (is_file($path) && $stat['nlink'] !== 1) throw new \RuntimeException('Runtime dependency hard link');
             }
             $permissions[$name] = [$stat['gid'], $stat['mode'] & (is_dir($path) ? 02777 : 0777)];
         }

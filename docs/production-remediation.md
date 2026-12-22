@@ -53,6 +53,27 @@ Run `php artisan security:doctor` as the configured maintenance account before a
 
 Composer can symlink local path packages even when the repository omits `options.symlink`. A supported link points to a declared package beneath the application's `packages/` directory and matches a concrete relative path entry in `composer.lock`. Repository entries can use literal paths or `*` and `?` within path segments. A leading `./` and redundant separators are supported. Keep package targets and their ancestors free of other links. Links to external directories, mirrored packages installed as links, traversal in repository or lock paths, and symlinks inside package contents are unsupported. Other glob forms and environment-variable expansion are outside the snapshot format.
 
+## Check runtime dependency permissions
+
+On a production-configured installation, run `php artisan security:doctor` as the configured non-root maintenance account. **Runtime dependency permissions and ownership** uses the production worker's checks for `composer.json`, `composer.lock`, `vendor/`, and the source trees of verified Composer path packages. These entries must belong to the maintenance account, share a filesystem with the recovery workspace, and permit neither group nor other writes. Regular dependency files must have one hard link. The check creates no backup and changes no permissions.
+
+Inspect the affected paths privately. Replace the example linked source below with each package source identified in the app's Composer path repositories. Omit it for an installation without linked packages.
+
+```sh
+id -u
+stat -c 'mode=%a uid=%u device=%d links=%h %n' -- \
+    composer.json composer.lock vendor packages/YourLinkedPackage \
+    storage/app/security-auditor/live-recovery
+find -P composer.json composer.lock vendor packages/YourLinkedPackage -xdev \
+    \( -type d -o -type f \) -perm /022 -print
+find -P composer.json composer.lock vendor packages/YourLinkedPackage -xdev \
+    \( -type d -o -type f \) ! -uid "$(id -u)" -print
+find -P composer.json composer.lock vendor packages/YourLinkedPackage -xdev \
+    -type f -links +1 -print
+```
+
+If the mode is the only problem, have the maintenance account or deployment owner remove the write bits on each reviewed file or directory while competing writers are held. For example, run `chmod go-w -- path/to/reviewed-entry` after replacing the example path. Keep the web account's intended read and directory traverse access. For ownership, mount, or hard link problems, correct the deployment layout or reinstall the affected dependency files through the approved deployment process. Keep the shared deployment lock and recovery evidence intact. Re-run `security:doctor` after correction.
+
 ## Run an approved Composer update
 
 1. In the dashboard, run a fresh Composer preview, review the exact package changes and choose **Queue approved Composer remediation**. The preview is bound to the approving user, manifest fingerprint, audited package scope, and resolver plan.
@@ -77,6 +98,8 @@ php artisan security:remediation-work --scheduled --confirm-quiesced
 This schedules execution of an operation previously approved by an administrator. The package does not generate approvals, set downtime, or reopen traffic on a schedule. Never put this command on an unconditional cron job or ordinary web queue worker.
 
 ## Failed updates and recovery
+
+A remediation that stops before mutation is terminal. The worker does not retry it automatically. Read the failure category in operation history, retain any verified backup, correct the reported issue, and submit a fresh dashboard preview and approval before starting another operation.
 
 A failed install, platform check, fresh audit or application check triggers verified snapshot restoration while the maintenance state and lock remain valid. Keep traffic held and use operation history, the backup ID and the recovery journal to distinguish a restored baseline from interrupted or failed recovery.
 

@@ -53,7 +53,9 @@ final class InstallationDoctor
                 'Required at execution, not submission. Quiesce processes before starting the dedicated worker.', false);
         }
         $add('Composer lock', is_readable(base_path('composer.lock')), 'Install host dependencies from a reviewed lock file.');
-        $rows[] = self::dependencySnapshot(base_path('vendor'), storage_path('app/security-auditor/backups'), $enabled);
+        array_push($rows, ...self::snapshotChecks(
+            base_path('vendor'), storage_path('app/security-auditor/backups'), $enabled, $production ? $workspace : null
+        ));
         $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
         $add('Composer executable', is_string($binary) && is_file($binary) && is_executable($binary), 'Configure an executable accessible to this account.');
         $npm = is_file(base_path('package.json'));
@@ -203,17 +205,39 @@ final class InstallationDoctor
 
     public static function dependencySnapshot(string $vendor, string $backup, bool $enabled): array
     {
+        return self::snapshotChecks($vendor, $backup, $enabled, null)[0];
+    }
+
+    private static function snapshotChecks(string $vendor, string $backup, bool $enabled, ?string $workspace): array
+    {
         $check = 'Dependency snapshot preflight';
+        $runtimeCheck = 'Runtime dependency permissions and ownership';
+        $failure = $enabled ? 'fail' : 'warning';
+        $snapshot = new DependencySnapshot();
         try {
             $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
             if (!$uid || !WorkerPermissions::privateDirectory($backup, $uid)) {
                 throw new \RuntimeException('Unsafe backup directory');
             }
-            (new DependencySnapshot())->preflight($vendor, $backup);
-            return ['check' => $check, 'status' => 'pass', 'hint' => ''];
+            [$entries, $linked] = $snapshot->preflight($vendor, $backup);
         } catch (\Throwable $error) {
-            return ['check' => $check, 'status' => $enabled ? 'fail' : 'warning', 'hint' => BackupFailure::reason($error)];
+            $rows = [['check' => $check, 'status' => $failure, 'hint' => BackupFailure::reason($error)]];
+            if ($workspace !== null) {
+                $rows[] = ['check' => $runtimeCheck, 'status' => 'warning', 'hint' => 'Resolve the dependency snapshot preflight first.'];
+            }
+            return $rows;
         }
+
+        $rows = [['check' => $check, 'status' => 'pass', 'hint' => '']];
+        if ($workspace !== null) {
+            try {
+                $snapshot->runtimePermissions(dirname($vendor), $entries, $linked, $workspace);
+                $rows[] = ['check' => $runtimeCheck, 'status' => 'pass', 'hint' => ''];
+            } catch (\Throwable $error) {
+                $rows[] = ['check' => $runtimeCheck, 'status' => $failure, 'hint' => BackupFailure::reason($error)];
+            }
+        }
+        return $rows;
     }
 
     public static function failedJobStorage(mixed $driver, bool $enabled): array

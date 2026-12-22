@@ -223,6 +223,24 @@ COMPOSER);
     unlink(base_path('vendor/fixture/local-target'));
     rmdir(base_path('vendor/fixture'));
 
+    $mode = fileperms(base_path('vendor/runtime.txt')) & 0777;
+    chmod(base_path('vendor/runtime.txt'), $mode | 0020);
+    $job = $submit();
+    $run($job);
+    $record = Remediation::query()->findOrFail($job->id);
+    check($record->status === 'stopped' && $record->backup_id === $job->id
+        && str_contains($record->message, 'group or other write')
+        && str_contains($record->message, 'fresh preview and approval')
+        && !str_contains($record->message, 'runtime.txt'), 'Worker did not record the sanitized runtime permission refusal.');
+    $backups = storage_path('app/security-auditor/backups');
+    (new \Simplydigital\SecurityAuditor\Reporting\DependencySnapshot())->verify($backups.'/'.$record->backup_id);
+    check(RemediateComposer::fingerprint() === $fingerprint && file_get_contents(base_path('vendor/runtime.txt')) === '1.0.0'
+        && !is_file(storage_path('app/security-auditor/live-recovery/pending.json'))
+        && is_file(storage_path('framework/down')), 'Runtime permission refusal changed dependency or maintenance state.');
+    chmod(base_path('vendor/runtime.txt'), $mode);
+    $run($job);
+    check($status($job) === 'stopped' && RemediateComposer::fingerprint() === $fingerprint, 'Stopped approval ran again.');
+
     $job = $submit();
     $run($job);
     check($status($job) === 'completed', 'Approved production update did not complete: '.$status($job));
@@ -239,7 +257,7 @@ COMPOSER);
     check(file_get_contents(base_path('vendor/runtime.txt')) === '1.0.0', 'Health failure did not restore baseline.');
     check(is_file(storage_path('app/security-auditor/live-recovery/pending.json')), 'Recovery evidence was cleared.');
     check(is_file(storage_path('framework/down')), 'Recovery reopened maintenance.');
-    check(file(base_path('health.log'), FILE_IGNORE_NEW_LINES) === ['1.0.0','1.0.0','1.0.1','1.0.0','1.0.1','1.0.0'], 'Wrong health sequence.');
+    check(file(base_path('health.log'), FILE_IGNORE_NEW_LINES) === ['1.0.0','1.0.0','1.0.0','1.0.1','1.0.0','1.0.1','1.0.0'], 'Wrong health sequence.');
     echo "Production authorization, window, health, backup and recovery checks passed\n";
 } finally {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $item) {

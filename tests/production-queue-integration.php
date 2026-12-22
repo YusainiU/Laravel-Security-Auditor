@@ -198,8 +198,20 @@ PHP);
     check($gate->forUser($provider->retrieveById(1))->denies('run-security-audit'), 'Unexpected guard could audit.');
     auth()->shouldUse('web');
     Illuminate\Support\Facades\Artisan::call('security:doctor');
-    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', Illuminate\Support\Facades\Artisan::output()) === 1,
-        'Doctor did not report a passing dependency snapshot preflight.');
+    $doctor = Illuminate\Support\Facades\Artisan::output();
+    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
+        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*PASS/', $doctor) === 1,
+        'Doctor did not report passing snapshot and runtime preflights.');
+    $mode = fileperms($root.'/vendor/runtime.txt') & 0777;
+    chmod($root.'/vendor/runtime.txt', $mode | 0020);
+    check(Illuminate\Support\Facades\Artisan::call('security:doctor') === 1, 'Doctor accepted unsafe production dependency permissions.');
+    $doctor = Illuminate\Support\Facades\Artisan::output();
+    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
+        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*FAIL/', $doctor) === 1
+        && str_contains($doctor, 'group or other write access') && !str_contains($doctor, 'runtime.txt')
+        && scandir($root.'/storage/app/security-auditor/backups') === ['.', '..']
+        && (fileperms($root.'/vendor/runtime.txt') & 0777) === ($mode | 0020), 'Doctor wrote a backup, modified permissions or exposed private details.');
+    chmod($root.'/vendor/runtime.txt', $mode);
     touch($root.'/unavailable-database');
     $run(1, 'security-health:database');
     unlink($root.'/unavailable-database');

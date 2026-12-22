@@ -16,6 +16,8 @@ Run commands from the Laravel application directory. Share only redacted diagnos
 | Composer doctor exits 1 with runtime OK | Review the diagnostic warnings under the account that runs Composer. |
 | Non-production worker check is stale | Run `php artisan security:worker-check` and `php artisan security:doctor` with the dedicated worker running in the isolated fixture. Readiness evidence expires after 300 seconds. |
 | Dependency snapshot preflight fails | Run `php artisan security:doctor` or `php artisan security:backup-check` as the maintenance account. Use the reported category to check backup space and permissions, Composer metadata, package links or credential filenames. |
+| Runtime dependency permissions and ownership fails | Run `php artisan security:doctor` as the maintenance account. Check the reported mode, ownership, filesystem, or hard link category using the [runtime permission checks](production-remediation.md#check-runtime-dependency-permissions). |
+| Remediation stopped before changing dependencies | Inspect operation history and retain any verified backup. After correcting the cause, run a fresh preview and submit a new approval. Stopped operations do not retry automatically. |
 | Pending recovery marker | Keep traffic and writers held, preserve evidence and follow [backup and recovery](backup-and-recovery.md#interrupted-or-failed-operation). Avoid retrying until the existing operation is resolved. |
 
 If Composer needs authentication, provision a private `auth.json` with dedicated read credentials. Use [account-specific directory permissions](environment.md#storage-and-locks).

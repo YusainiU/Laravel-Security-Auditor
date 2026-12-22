@@ -25,6 +25,7 @@ Use a fresh local Laravel application with synthetic data, its own database, pri
 
 ```bash
 php tests/composer-path-links-integration.php
+php tests/runtime-dependency-permissions-regression.php
 php tests/production-remediation-integration.php
 php tests/production-queue-integration.php /absolute/path/to/laravel/vendor/autoload.php
 php tests/composer-resolution-integration.php /absolute/path/to/laravel/vendor/autoload.php

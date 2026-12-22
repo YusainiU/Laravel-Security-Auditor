@@ -7,7 +7,7 @@ final class BackupFailure
     {
         if ($error instanceof \JsonException) return 'Composer or snapshot metadata contains invalid JSON.';
         if ($error instanceof \UnexpectedValueException) return 'Cannot read a dependency or backup directory. Check filesystem permissions.';
-        return match ($error->getMessage()) {
+        return self::runtimeReason($error) ?? match ($error->getMessage()) {
             'Unsafe local package target' => 'Unsupported Composer package link. The target must be a safe relative path beneath the application packages directory.',
             'Unsupported package link', 'Nested snapshot link' => 'Unsupported dependency symlink layout. Only top-level Composer package links are supported.',
             'Unsafe package metadata', 'Unsafe Composer manifest', 'Invalid Composer manifest', 'Cannot read manifest' => 'Composer package metadata is missing, unreadable or invalid.',
@@ -32,6 +32,34 @@ final class BackupFailure
             'Deployment lock occupied' => 'Deployment lock is occupied.',
             default => 'Backup compatibility or storage check failed. Inspect private storage and dependency configuration.',
         };
+    }
+
+    private static function runtimeReason(\Throwable $error): ?string
+    {
+        return match ($error->getMessage()) {
+            'Worker permission preflight failed' =>
+                'The maintenance account failed its access checks. Run security:doctor as that account and review dependency, backup and Composer permissions.',
+            'Runtime dependency metadata unavailable', 'Vendor permissions unavailable.' =>
+                'Cannot inspect runtime dependency metadata. Check the dependency paths and maintenance account access.',
+            'Runtime recovery filesystem unavailable' =>
+                'Cannot inspect the recovery filesystem. Check that the private recovery workspace exists and is accessible.',
+            'Runtime dependency owner mismatch' =>
+                'A runtime dependency is owned by another account. Verify ownership against the configured maintenance account.',
+            'Runtime dependency device mismatch' =>
+                'A runtime dependency is on a different filesystem from the recovery workspace. Use the deployment layout that supports atomic recovery.',
+            'Runtime dependency unsafe mode' =>
+                'A runtime dependency grants group or other write access. Remove those write bits from the affected files or directories.',
+            'Runtime dependency hard link' =>
+                'A runtime dependency file has multiple hard links. Reinstall the affected files without shared inodes.',
+            default => null,
+        };
+    }
+
+    public static function runtimeStopMessage(\Throwable $error): ?string
+    {
+        $reason = self::runtimeReason($error);
+        if ($reason === null) return null;
+        return $reason.' No dependency changes applied. This operation will not retry automatically. Run a fresh preview and approval after correcting the issue.';
     }
 
     public static function message(\Throwable $error): string

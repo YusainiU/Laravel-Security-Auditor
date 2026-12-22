@@ -187,7 +187,8 @@ final class RollbackComposer implements ShouldQueue
                     $finish('interrupted', 'Pending recovery evidence exists; keep application offline and inspect independently.');
                     return;
                 }
-                $finish('stopped', 'Operation stopped; inspect history and application state before retrying.');
+                $finish('stopped', BackupFailure::runtimeStopMessage($e)
+                    ?? 'Operation stopped. Review history and application state. A fresh preview and approval are required.');
                 return;
             }
             try {
