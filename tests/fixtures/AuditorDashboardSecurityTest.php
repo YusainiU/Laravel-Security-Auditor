@@ -141,7 +141,7 @@ final class AuditorDashboardSecurityTest extends TestCase
 
     public function test_valid_preview(): void
     {
-        $this->preview()->assertSee('Apply Composer remediation');
+        $this->preview()->assertSee('Upgrading twig/twig (v3.31.0 => v3.31.1)')->assertSee('Queue approved Composer remediation');
     }
 
     public function test_missing_preview_denied(): void
@@ -173,7 +173,7 @@ final class AuditorDashboardSecurityTest extends TestCase
 
     public function test_audit_only_user_cannot_apply(): void
     {
-        $this->preview('auditor')->assertDontSee('Apply Composer remediation')
+        $this->preview('auditor')->assertDontSee('Queue approved Composer remediation')
             ->call('applyRemediation')->assertForbidden();
     }
 

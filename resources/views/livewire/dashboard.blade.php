@@ -118,8 +118,12 @@
             <section class="lsa-card" role="status">
                 <h3>Remediation preview</h3>
                 <p>{{ $preview['status'] }}</p>
-                <pre>{{ $preview['output'] }}</pre>
-                @if ($previewFingerprint && app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
+                @if (isset($preview['operations']))
+                    <pre>{{ \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::display($preview['operations']) }}</pre>
+                @else
+                    <pre>{{ $preview['output'] }}</pre>
+                @endif
+                @if (isset($preview['operations']) && $previewFingerprint && $previewNonce && app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()))
                     @can('run-security-remediation')
                         @if (config('security-auditor.orchestration.enabled') === true)
                             <button type="button" wire:click="applyRemediation" wire:confirm="Submit approved Composer updates for automated execution? The application may become temporarily unavailable." wire:loading.attr="disabled" @disabled(app(\Simplydigital\SecurityAuditor\Reporting\OrchestrationServiceReadiness::class)->inspect() !== 'recently_verified')>Submit automated remediation</button>

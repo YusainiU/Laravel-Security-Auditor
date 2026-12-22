@@ -18,7 +18,7 @@ function check(bool $ok, string $label): void {
 $source = realpath($argv[1] ?? '');
 if (!$source || !is_file($source.'/src/Commands/FixCommand.php')) throw new RuntimeException('Pass package source checkout path.');
 // Load current executable classes before their first use, without changing installed dependencies.
-foreach (['Commands/FixCommand.php','Authorization/RemediationAuthorization.php','Authorization/RollbackAuthorization.php'] as $file) {
+foreach (['Commands/FixCommand.php','Reporting/ResolutionPlan.php','Authorization/RemediationAuthorization.php','Authorization/RollbackAuthorization.php'] as $file) {
     require_once $source.'/src/'.$file;
 }
 $hashes = fn()=>array_map('hash_file', ['sha256','sha256'], [base_path('composer.json'),base_path('composer.lock')]);
@@ -49,6 +49,7 @@ case " $* " in
        printf '%s\n' 'Permission denied (publickey) INT18_SYNTHETIC_SECRET_NOT_REAL' >&2
        exit 1
    fi
+   printf '%s\n' 'Lock file operations: 0 installs, 1 update, 0 removals' '  - Upgrading example/package (1.0.0 => 1.0.1)' >&2
    exit 0;;
 esac
 exit 95

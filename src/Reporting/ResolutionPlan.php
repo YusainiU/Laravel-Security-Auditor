@@ -13,33 +13,76 @@ final class ResolutionPlan
         return hash('sha256', json_encode($changes, JSON_THROW_ON_ERROR));
     }
 
-    /** Accept only complete, unambiguous Composer lock-operation summaries. */
     public static function fromDryRun(string $output): string
     {
-        $output = preg_replace('/\x1b\[[0-9;]*m/', '', $output);
-        if (preg_match_all('/^Lock file operations: (\d+) installs?, (\d+) updates?, (\d+) removals?\s*$/m', $output, $summary, PREG_SET_ORDER) !== 1) {
-            throw new \RuntimeException('Unrecognized lock operation summary');
+        $operations = self::operationsFromDryRun($output);
+        if (!$operations) {
+            throw new \RuntimeException('Composer did not propose lockfile changes.');
         }
-        $counts = [0,0,0];
-        $changes = [];
-        $section = preg_split('/^Package operations:|^Installing dependencies|^Writing lock file/m', $output, 2)[0];
-        $section = substr($section, strpos($section, $summary[0][0]));
-        foreach (preg_split('/\R/', $section) as $line) {
-            if (!preg_match('~^\s*-\s+(Locking|Upgrading|Downgrading|Removing)\s+([a-z0-9_.-]+/[a-z0-9_.-]+)\s+\(([^()]+)\)\s*$~D', $line, $m)) continue;
-            // Package installation summaries can repeat update/remove lines; only parse the lock section below.
-            if (isset($changes[$m[2]])) throw new \RuntimeException('Duplicate package operation');
-            $versions = explode(' => ', $m[3]);
-            $change = match ($m[1]) {
-                'Locking' => count($versions)===1 ? [null,$versions[0],0] : null,
-                'Removing' => count($versions)===1 ? [$versions[0],null,2] : null,
-                default => count($versions)===2 ? [$versions[0],$versions[1],1] : null,
+        return self::fingerprint($operations);
+    }
+
+    /** Accept only displayable operations from a complete Composer lock plan. */
+    public static function operationsFromDryRun(string $output): array
+    {
+        $output = str_replace(["\r\n", "\r"], "\n", $output);
+        $output = preg_replace('/\x1b\[[0-9;:]*m/', '', $output);
+        $summaries = preg_match_all('/^Lock file operations: (\d+) installs?, (\d+) updates?, (\d+) removals?[ \t]*$/m', $output, $summary, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $noChanges = preg_match_all('/^Nothing to modify in lock file[ \t]*$/m', $output);
+        if ($summaries === 0 && $noChanges === 1) {
+            return [];
+        }
+        if ($summaries !== 1 || $noChanges !== 0) {
+            throw new \RuntimeException('Composer did not provide a single recognized lock operation summary.');
+        }
+
+        [$header, $offset] = $summary[0][0];
+        $section = substr($output, $offset + strlen($header));
+        $section = preg_split('/^Package operations:|^Installing dependencies|^Writing lock file|^Nothing to install, update or remove/m', $section, 2)[0];
+        $counts = [0, 0, 0];
+        $operations = [];
+        // Accept version tokens that can be compared to the lockfile and safely shown.
+        $version = '(?:[vV]?\d[a-zA-Z0-9._+-]*|dev-[a-zA-Z0-9._+-]+)';
+        foreach (explode("\n", $section) as $line) {
+            if (!preg_match('/^[ \t]*- /', $line)) continue;
+            if (!preg_match("~^[ \t]*- (Locking|Upgrading|Downgrading|Removing) ([a-z0-9_.-]+/[a-z0-9_.-]+) \(($version)(?: => ($version))?\)[ \t]*$~D", $line, $m)) {
+                throw new \RuntimeException('Composer proposed an unsupported lock operation or version format.');
+            }
+
+            [, $action, $package, $first] = $m;
+            $second = $m[4] ?? null;
+            if (isset($operations[$package])) {
+                throw new \RuntimeException('Composer repeated a package in its lock operation plan.');
+            }
+            $isUpdate = $action === 'Upgrading' || $action === 'Downgrading';
+            if ($isUpdate !== ($second !== null) || $first === $second) {
+                throw new \RuntimeException('Composer proposed an unsupported version transition.');
+            }
+            [$before, $after, $index] = match ($action) {
+                'Locking' => [null, $first, 0],
+                'Removing' => [$first, null, 2],
+                default => [$first, $second, 1],
             };
-            if ($change === null) throw new \RuntimeException('Unrecognized version transition');
-            $counts[$change[2]]++;
-            $changes[$m[2]]=['before'=>$change[0],'after'=>$change[1]];
+            $counts[$index]++;
+            $operations[$package] = ['action' => $action, 'before' => $before, 'after' => $after];
         }
-        if ($counts !== array_map('intval',array_slice($summary[0],1))) throw new \RuntimeException('Incomplete lock operation plan');
-        return self::fingerprint($changes);
+        $expected = array_map(static fn (array $count): int => (int) $count[0], array_slice($summary[0], 1));
+        if ($counts !== $expected) {
+            throw new \RuntimeException('Composer returned an incomplete lock operation plan.');
+        }
+        return $operations;
+    }
+
+    public static function display(array $operations): string
+    {
+        $lines = [];
+        foreach ($operations as $package => $operation) {
+            $versions = $operation['before'] !== null && $operation['after'] !== null
+                ? $operation['before'].' => '.$operation['after']
+                : ($operation['before'] ?? $operation['after']);
+            $lines[] = "- {$operation['action']} $package ($versions)";
+        }
+        return implode("\n", $lines);
     }
 
     public static function assertMatches(string $expected, array $before, array $after): void

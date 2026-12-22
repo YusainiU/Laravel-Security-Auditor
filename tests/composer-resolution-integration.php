@@ -23,8 +23,8 @@ try {
     if (!$binary) throw new RuntimeException('Composer unavailable');
     $env = \Simplydigital\SecurityAuditor\Reporting\ComposerEnvironment::sanitized();
     $env = array_replace($env,['COMPOSER_HOME'=>$root.'/home','COMPOSER_CACHE_DIR'=>$root.'/cache','COMPOSER_DISABLE_NETWORK'=>'1','COMPOSER_AUTH'=>false,'COMPOSER_NO_DEV'=>'0']);
-    $run = function(array $args) use ($binary,$root,$env): string {
-        $p = new Process([$binary,'--no-plugins','--no-scripts','--no-interaction','--no-ansi',...$args],$root,$env,null,60);
+    $run = function(array $args, string $ansi = '--no-ansi') use ($binary,$root,$env): string {
+        $p = new Process([$binary,'--no-plugins','--no-scripts','--no-interaction',$ansi,...$args],$root,$env,null,60);
         $p->mustRun();
         return $p->getErrorOutput()."\n".$p->getOutput();
     };
@@ -41,6 +41,13 @@ try {
     $plan = ResolutionPlan::fromDryRun($run([...$args,'--dry-run']));
     check(hash_file('sha256',$root.'/composer.lock')===$hash);
     echo "PASS actual Composer dry-run parsing\n";
+    $colored = $run([...$args,'--dry-run'], '--ansi');
+    check(str_contains($colored, "\x1b["));
+    $operations = ResolutionPlan::operationsFromDryRun($colored);
+    check(hash_equals($plan, ResolutionPlan::fingerprint($operations)));
+    check(ResolutionPlan::display($operations) === '- Upgrading fixture/dependency (1.0.0 => 1.1.0)');
+    check(hash_file('sha256',$root.'/composer.lock')===$hash);
+    echo "PASS ANSI and plain Composer dry runs display and approve the same lock changes\n";
     $manifest(['1.0.0','1.2.0']);
     $changed = ResolutionPlan::fromDryRun($run([...$args,'--dry-run']));
     check(!hash_equals($plan,$changed) && hash_file('sha256',$root.'/composer.lock')===$hash);
@@ -51,4 +58,8 @@ try {
     ResolutionPlan::assertMatches($plan,$before,$after);
     check($after['fixture/dependency']==='1.1.0');
     echo "PASS actual resolved lock matches approved plan\n";
+    $hash = hash_file('sha256',$root.'/composer.lock');
+    check(ResolutionPlan::operationsFromDryRun($run([...$args,'--dry-run'])) === []);
+    check(hash_file('sha256',$root.'/composer.lock')===$hash);
+    echo "PASS actual Composer dry run with no lock changes\n";
 } finally { cleanup($root); }

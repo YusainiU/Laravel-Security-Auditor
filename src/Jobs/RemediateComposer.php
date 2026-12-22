@@ -142,7 +142,7 @@ final class RemediateComposer implements ShouldQueue
             };
             $update = [...$args, 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction'];
             if (!isset($this->resolutionPlan)) throw new \RuntimeException('Fresh resolution preview required');
-            $dryRun = new Process([...$update, '--dry-run'], base_path(), $composerEnvironment, null, 240);
+            $dryRun = new Process([...$update, '--no-ansi', '--dry-run'], base_path(), array_replace($composerEnvironment, ['SHELL_VERBOSITY' => '0']), null, 240);
             try {
                 $dryRun->run();
             } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
