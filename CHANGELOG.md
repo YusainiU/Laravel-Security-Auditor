@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1 (unreleased)
+
+See the [v1.0.1 release candidate notes](docs/RELEASE-v1.0.1.md).
+
+- Fix Composer web previews that appeared empty when the solver emitted ANSI colors. The dashboard displays the full lockfile plan, and the worker checks the fingerprint of those same changes.
+- Require a fresh, complete plan before approval. Incomplete or unsupported plans show a safe diagnostic, and a successful solver run with no lockfile changes offers no approval.
+
 ## v1.0.0
 
 - Add opt-in production Composer remediation with an administrator-approved queue, a dedicated maintenance worker, platform and installed-inventory checks, and a configurable health check.

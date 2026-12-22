@@ -5,6 +5,7 @@ namespace Simplydigital\SecurityAuditor\Livewire;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Component;
+use Simplydigital\SecurityAuditor\Reporting\ResolutionPlan;
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 
 final class SecurityDashboard extends Component
@@ -82,6 +83,7 @@ final class SecurityDashboard extends Component
             $this->preview = [];
             $this->previewFingerprint = null;
             $this->previewNonce = null;
+            $this->resolutionPlan = null;
             $initialFingerprint = $scanner === 'composer' ? \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() : null;
             $result = app(DependencyScanner::class)->scan($scanner, base_path());
             $this->results[$scanner] = $result;
@@ -117,23 +119,14 @@ final class SecurityDashboard extends Component
                     ];
                     return;
                 }
+                $env['SHELL_VERBOSITY'] = '0';
                 $env['COMPOSER_NO_DEV'] = \Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode::detect(base_path()) ? '0' : '1';
             }
             $args = $scanner === 'composer'
-                ? [$binary, '--no-plugins', '--no-scripts', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction', '--dry-run']
+                ? [$binary, '--no-plugins', '--no-scripts', '--no-ansi', 'update', ...$packages, '--with-all-dependencies', '--minimal-changes', '--no-interaction', '--dry-run']
                 : [$binary, 'audit', 'fix', '--ignore-scripts', '--package-lock-only', '--dry-run', '--json'];
             $process = new \Symfony\Component\Process\Process($args, base_path(), $env, null, 180);
             $process->run();
-            if ($scanner === 'composer' && !$process->isSuccessful()) {
-                $category = \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::classify(
-                    $process->getErrorOutput()."\n".$process->getOutput()
-                );
-                $this->preview = [
-                    'status' => 'Composer dry-run failed.',
-                    'output' => \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category),
-                ];
-                return;
-            }
             if ($scanner === 'npm') {
                 $this->preview = [
                     'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'npm dry-run returned exit '.$process->getExitCode().'.',
@@ -141,27 +134,40 @@ final class SecurityDashboard extends Component
                 ];
                 return;
             }
-            // Expose only recognized Composer package operations, never arbitrary process diagnostics.
-            $lines = preg_split('/\R/', $process->getOutput()."\n".$process->getErrorOutput());
-            $operations = [];
-            foreach ($lines as $line) {
-                if (preg_match('~^\s*-\s+(?:Locking|Upgrading|Downgrading|Removing|Installing)\s+[a-z0-9_.-]+/[a-z0-9_.-]+(?:\s+\([a-zA-Z0-9 ._+>:=\-]+\))?\s*$~D', $line)) {
-                    $operations[] = trim($line);
-                }
+            $output = $process->getErrorOutput()."\n".$process->getOutput();
+            if (!$process->isSuccessful()) {
+                $category = \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::classify($output);
+                $this->preview = [
+                    'status' => 'Composer dry-run failed.',
+                    'output' => \Simplydigital\SecurityAuditor\Reporting\ComposerFailure::message($category),
+                ];
+                return;
             }
-            if ($scanner === 'composer' && $process->isSuccessful()
-                && $initialFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint()) {
-                $this->resolutionPlan = \Simplydigital\SecurityAuditor\Reporting\ResolutionPlan::fromDryRun($process->getErrorOutput()."\n".$process->getOutput());
-                $this->previewFingerprint = $initialFingerprint;
-                $this->previewScope = \Simplydigital\SecurityAuditor\Reporting\PreviewScope::fingerprint($result['findings']);
-                $this->previewExpiresAt = time()+300;
-                $this->previewUser = (string)auth()->id();
-                $this->previewNonce = (new \Simplydigital\SecurityAuditor\Reporting\PreviewApproval(Cache::store()))->issue([$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt]);
+            try {
+                $operations = ResolutionPlan::operationsFromDryRun($output);
+            } catch (\RuntimeException $e) {
+                $this->preview = [
+                    'status' => 'Composer plan unavailable for approval.',
+                    'output' => $e->getMessage().' Check the Composer version and configuration used by the web process.',
+                ];
+                return;
             }
-            $this->preview = [
-                'status' => $process->isSuccessful() ? 'Dry-run completed.' : 'Dry-run returned exit '.$process->getExitCode().'; review in terminal.',
-                'output' => $operations ? implode("\n", array_slice(array_unique($operations), 0, 200)) : 'No recognized Composer operations to display. Raw solver output is withheld.',
-            ];
+            if (!$operations) {
+                $this->preview = ['status' => 'No Composer lockfile changes proposed.', 'output' => 'Review the remaining audit findings.'];
+                return;
+            }
+            if ($initialFingerprint !== \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint()) {
+                $this->preview = ['status' => 'Composer inputs changed during preview.', 'output' => 'Run a fresh preview against the current manifest and lockfile.'];
+                return;
+            }
+
+            $this->resolutionPlan = ResolutionPlan::fingerprint($operations);
+            $this->previewScope = \Simplydigital\SecurityAuditor\Reporting\PreviewScope::fingerprint($result['findings']);
+            $this->previewExpiresAt = time()+300;
+            $this->previewUser = (string)auth()->id();
+            $this->previewNonce = (new \Simplydigital\SecurityAuditor\Reporting\PreviewApproval(Cache::store()))->issue([$this->previewUser,$initialFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt]);
+            $this->previewFingerprint = $initialFingerprint;
+            $this->preview = ['status' => 'Dry-run completed.', 'operations' => $operations];
         } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
             $this->previewFingerprint = null;
             $this->previewNonce = null;
@@ -179,6 +185,9 @@ final class SecurityDashboard extends Component
     {
         $this->authorizeDashboard();
         abort_unless(app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()), 403);
+        $operations = $this->preview['operations'] ?? [];
+        abort_unless($operations && $this->resolutionPlan
+            && hash_equals($this->resolutionPlan, ResolutionPlan::fingerprint($operations)), 422, 'Run a fresh preview.');
         if (config('security-auditor.orchestration.enabled') === true) {
             $this->submitOrchestration();
             return;

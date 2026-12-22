@@ -21,4 +21,5 @@ refuses(fn()=>ResolutionPlan::assertMatches($plan,$before,array_merge($after,['v
 refuses(fn()=>ResolutionPlan::assertMatches($plan,$before,['vendor/new'=>'2.0.0','twig/twig'=>'v3.31.2']));
 refuses(fn()=>ResolutionPlan::fromDryRun(str_replace('1 install, 1 update','2 installs, 1 update',$output)));
 refuses(fn()=>ResolutionPlan::fromDryRun('Unrecognized output'));
+refuses(fn()=>ResolutionPlan::fromDryRun('Nothing to modify in lock file'));
 echo "Resolution plan smoke checks passed\n";
