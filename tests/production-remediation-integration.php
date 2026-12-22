@@ -208,6 +208,21 @@ COMPOSER);
         'Production mutated without a configured health check.');
     $settings['security-auditor.remediation.production_health_command'] = 'security-health:fixture';
 
+    mkdir(base_path('vendor/fixture'), 0700);
+    mkdir(base_path('local-target'), 0700);
+    symlink('../../local-target', base_path('vendor/fixture/local-target'));
+    $job = $submit();
+    $fingerprint = RemediateComposer::fingerprint();
+    $run($job);
+    $record = Remediation::query()->findOrFail($job->id);
+    check($record->status === 'stopped' && str_contains($record->message, 'Unsupported Composer package link')
+        && str_contains($record->message, 'No dependency changes applied.')
+        && !str_contains($record->message, 'local-target'), 'Worker did not record a sanitized snapshot failure category.');
+    check(RemediateComposer::fingerprint() === $fingerprint && file_get_contents(base_path('vendor/runtime.txt')) === '1.0.0'
+        && !is_file(storage_path('app/security-auditor/live-recovery/pending.json')), 'Snapshot refusal mutated dependencies or started recovery.');
+    unlink(base_path('vendor/fixture/local-target'));
+    rmdir(base_path('vendor/fixture'));
+
     $job = $submit();
     $run($job);
     check($status($job) === 'completed', 'Approved production update did not complete: '.$status($job));
@@ -224,7 +239,7 @@ COMPOSER);
     check(file_get_contents(base_path('vendor/runtime.txt')) === '1.0.0', 'Health failure did not restore baseline.');
     check(is_file(storage_path('app/security-auditor/live-recovery/pending.json')), 'Recovery evidence was cleared.');
     check(is_file(storage_path('framework/down')), 'Recovery reopened maintenance.');
-    check(file(base_path('health.log'), FILE_IGNORE_NEW_LINES) === ['1.0.0','1.0.1','1.0.0','1.0.1','1.0.0'], 'Wrong health sequence.');
+    check(file(base_path('health.log'), FILE_IGNORE_NEW_LINES) === ['1.0.0','1.0.0','1.0.1','1.0.0','1.0.1','1.0.0'], 'Wrong health sequence.');
     echo "Production authorization, window, health, backup and recovery checks passed\n";
 } finally {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $item) {

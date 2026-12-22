@@ -47,6 +47,12 @@ Production auditing works with the default CLI configuration. Composer remediati
    php artisan security:audit --npm
    ```
 
+## Check dependency snapshot compatibility
+
+Run `php artisan security:doctor` as the configured maintenance account before approving remediation. The **Dependency snapshot preflight** reads installed dependencies and local package metadata and checks free space on the private backup filesystem. It creates no backup or recovery records. For a dedicated check under the shared deployment lock, run `php artisan security:backup-check`. Run these checks while dependency files are stable, and review the reported failure category before proceeding.
+
+Composer can symlink local path packages even when the repository omits `options.symlink`. A supported link points to a declared package beneath the application's `packages/` directory and matches a concrete relative path entry in `composer.lock`. Repository entries can use literal paths or `*` and `?` within path segments. A leading `./` and redundant separators are supported. Keep package targets and their ancestors free of other links. Links to external directories, mirrored packages installed as links, traversal in repository or lock paths, and symlinks inside package contents are unsupported. Other glob forms and environment-variable expansion are outside the snapshot format.
+
 ## Run an approved Composer update
 
 1. In the dashboard, run a fresh Composer preview, review the exact package changes and choose **Queue approved Composer remediation**. The preview is bound to the approving user, manifest fingerprint, audited package scope, and resolver plan.

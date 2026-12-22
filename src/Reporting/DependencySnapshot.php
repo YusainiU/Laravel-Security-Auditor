@@ -18,12 +18,13 @@ final class DependencySnapshot
                 $rows[$name] = ['type'=>'link', ...(new ComposerPathLinks())->resolve($root,$name)];
                 continue;
             }
-            if ($entry->isLink() || (!$entry->isDir() && !$entry->isFile())) throw new \RuntimeException('Unsupported snapshot entry');
+            if ($entry->isLink()) throw new \RuntimeException('Nested snapshot link');
+            if (!$entry->isDir() && !$entry->isFile()) throw new \RuntimeException('Unsupported snapshot entry');
             $mode = $entry->getPerms() & 0777;
             if ($entry->isDir()) {
                 $rows[$name] = ['type'=>'directory','mode'=>$mode];
             } else {
-                $hash = hash_file('sha256',$path);
+                $hash = @hash_file('sha256',$path);
                 if ($hash === false) throw new \RuntimeException('Snapshot hash failed');
                 $rows[$name] = ['type'=>'file','mode'=>$mode,'bytes'=>$entry->getSize(),'sha256'=>$hash];
             }
@@ -212,16 +213,9 @@ final class DependencySnapshot
         foreach ($entries as $name=>$entry) {
             if ($entry['type']!=='link') continue;
             if (!preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D',$name) || !isset($linked[$entry['target']])) throw new \RuntimeException('Invalid package link');
-            // Accept only relative links resolving lexically to the declared package.
-            $raw=$entry['link'];
-            if ($raw==='' || str_starts_with($raw,'/') || str_contains($raw,"\0") || str_contains($raw,'\\')) throw new \RuntimeException('Unsafe link');
-            $parts=['vendor',dirname($name)];
-            foreach (explode('/',$raw) as $part) {
-                if ($part==='' || $part==='.') continue;
-                if ($part==='..') { if (!$parts) throw new \RuntimeException('Escaping link'); array_pop($parts); }
-                else $parts[]=$part;
+            if (ComposerPathLinks::relativeTarget($name, $entry['link']) !== $entry['target']) {
+                throw new \RuntimeException('Link target mismatch');
             }
-            if (implode('/',$parts)!==$entry['target']) throw new \RuntimeException('Link target mismatch');
         }
         $free=disk_free_space(dirname($destination));
         if ($free===false || $free<$bytes*1.2+67108864) throw new \RuntimeException('Insufficient staging disk space');

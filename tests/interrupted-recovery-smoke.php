@@ -47,8 +47,8 @@ function fixture(bool $linked=false): array {
             mkdir($base.'/vendor/acme',0700);
             put($base.'/packages/demo/composer.json','{"name":"acme/demo"}');
             put($base.'/packages/demo/value.php',$value);
-            put($base.'/composer.json',json_encode(['name'=>'test/'.$value,'repositories'=>[['type'=>'path','url'=>'packages/demo','options'=>['symlink'=>true]]]],JSON_THROW_ON_ERROR));
-            put($base.'/composer.lock',json_encode(['packages'=>[['name'=>'acme/demo','dist'=>['type'=>'path','url'=>'packages/demo']]]],JSON_THROW_ON_ERROR));
+            put($base.'/composer.json',json_encode(['name'=>'test/'.$value,'repositories'=>[['type'=>'path','url'=>'packages/demo']]],JSON_THROW_ON_ERROR));
+            put($base.'/composer.lock',json_encode(['packages'=>[['name'=>'acme/demo','dist'=>['type'=>'path','url'=>'packages/demo'],'transport-options'=>['relative'=>true]]]],JSON_THROW_ON_ERROR));
             symlink('../../packages/demo/',$base.'/vendor/acme/demo');
         }
         $backup=$root.'/backups/test-backup';

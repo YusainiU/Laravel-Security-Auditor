@@ -3,6 +3,7 @@ namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Simplydigital\SecurityAuditor\Reporting\ProductionRemediation;
+use Simplydigital\SecurityAuditor\Reporting\BackupFailure;
 use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -111,8 +112,8 @@ final class RollbackComposer implements ShouldQueue
                 if (\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint() !== $this->fingerprint) {
                     throw new \RuntimeException('Manifests changed during backup');
                 }
-            } catch (\Throwable) {
-                $finish('stopped', 'Dependency snapshot failed verification; no dependency changes applied. Inspect backup and filesystem.');
+            } catch (\Throwable $error) {
+                $finish('stopped', BackupFailure::message($error));
                 return;
             }
             Remediation::record($this->id, ['backup_id'=>$this->id]);

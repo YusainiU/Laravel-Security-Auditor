@@ -197,6 +197,9 @@ PHP);
     auth()->shouldUse('fixture-other');
     check($gate->forUser($provider->retrieveById(1))->denies('run-security-audit'), 'Unexpected guard could audit.');
     auth()->shouldUse('web');
+    Illuminate\Support\Facades\Artisan::call('security:doctor');
+    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', Illuminate\Support\Facades\Artisan::output()) === 1,
+        'Doctor did not report a passing dependency snapshot preflight.');
     touch($root.'/unavailable-database');
     $run(1, 'security-health:database');
     unlink($root.'/unavailable-database');

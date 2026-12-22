@@ -24,6 +24,7 @@ The package checkout resolves development dependencies from Packagist on the fir
 Use a fresh local Laravel application with synthetic data, its own database, private working directories and no production credentials or services. Confirm the working directory contains Artisan and verify the installed package version. The production worker integration constructs a disposable Laravel application and sets its synthetic environment to production to exercise the actual production guards.
 
 ```bash
+php tests/composer-path-links-integration.php
 php tests/production-remediation-integration.php
 php tests/production-queue-integration.php /absolute/path/to/laravel/vendor/autoload.php
 php tests/composer-resolution-integration.php /absolute/path/to/laravel/vendor/autoload.php

@@ -53,6 +53,7 @@ final class InstallationDoctor
                 'Required at execution, not submission. Quiesce processes before starting the dedicated worker.', false);
         }
         $add('Composer lock', is_readable(base_path('composer.lock')), 'Install host dependencies from a reviewed lock file.');
+        $rows[] = self::dependencySnapshot(base_path('vendor'), storage_path('app/security-auditor/backups'), $enabled);
         $binary = config('security-auditor.executables.composer') ?: (new ExecutableFinder())->find('composer');
         $add('Composer executable', is_string($binary) && is_file($binary) && is_executable($binary), 'Configure an executable accessible to this account.');
         $npm = is_file(base_path('package.json'));
@@ -197,6 +198,21 @@ final class InstallationDoctor
             $add($label.' table existence', $exists, 'Check the configured database and review existing migrations before creating tables.', $required);
         } catch (\Throwable) {
             $add($label.' table inspection', false, 'Database connected but schema inspection failed. Check metadata permissions.', $required);
+        }
+    }
+
+    public static function dependencySnapshot(string $vendor, string $backup, bool $enabled): array
+    {
+        $check = 'Dependency snapshot preflight';
+        try {
+            $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
+            if (!$uid || !WorkerPermissions::privateDirectory($backup, $uid)) {
+                throw new \RuntimeException('Unsafe backup directory');
+            }
+            (new DependencySnapshot())->preflight($vendor, $backup);
+            return ['check' => $check, 'status' => 'pass', 'hint' => ''];
+        } catch (\Throwable $error) {
+            return ['check' => $check, 'status' => $enabled ? 'fail' : 'warning', 'hint' => BackupFailure::reason($error)];
         }
     }
 
