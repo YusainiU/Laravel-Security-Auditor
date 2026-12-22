@@ -1,40 +1,422 @@
 # Installation, upgrade, and uninstall
 
+This guide takes you through installing Laravel Security Auditor v1.0.0, running your first security check, and optionally enabling the dashboard and scheduled audits.
+
+You install the Auditor **inside an existing Laravel application**. It is not a separate website or server application.
+
+## Choose what you need
+
+| I want to… | Where to start |
+| --- | --- |
+| Check my application for vulnerable dependencies | [Install v1.0.0](#install-v100) |
+| See the results in my web browser | [Optional: enable the web dashboard](#optional-enable-the-web-dashboard) |
+| Run security checks every day | [Optional: schedule daily audits](#optional-schedule-daily-audits) |
+| Review or install security fixes | [Understand and remediate findings](#understand-and-remediate-findings) |
+| Update or remove the Auditor | [Upgrade](#upgrade-an-existing-installation) or [Uninstall](#uninstall-safely) |
+
+Start with auditing only. You do not need a dedicated queue worker, systemd service, database migration or web dashboard to run basic command-line audits.
+
 ## Install v1.0.0
 
-Run these commands as a non-root account in a backed-up development checkout of the Laravel application, alongside `artisan`. The package supports Laravel 12 and 13 and PHP ^8.3, subject to the framework's platform requirements. Use Composer with locked audit support and, for npm projects, working Node.js and npm executables.
+### Step 1 — Prepare your application
 
-If the application does not already resolve the package through a trusted repository, add its public Git repository over HTTPS. Review the proposed Composer changes before installing.
+Work in a backed-up development copy of your Laravel application, not directly on your live website. Make sure you can restore the application files and database if necessary. Use your normal non-root development account, not `sudo`.
 
-```sh
+Open a terminal (for example, the integrated terminal in VS Code). Change to your application folder:
+
+```bash
+cd ~/Projects/my-laravel-app
+ls
+```
+
+Replace `~/Projects/my-laravel-app` with your actual application folder. You should see a file named `artisan` and a file named `composer.json`. If you do not, stop and find your Laravel application directory before continuing.
+
+Run these commands one at a time:
+
+```bash
+php -v
+composer --version
+php artisan --version
+```
+
+Check these requirements:
+
+| Requirement | What you need |
+| --- | --- |
+| Laravel | Version 12 or 13 |
+| PHP | Compatible PHP 8.3 or later within PHP 8.x, subject to your Laravel version and dependencies |
+| Composer | A maintained version with support for `composer audit --locked` |
+| Node.js and npm | Only needed if your application uses npm dependencies |
+| Livewire 4 | Only needed for the optional web dashboard |
+
+For an npm project, check that `package.json` and `package-lock.json` exist in the application directory and run:
+
+```bash
+node --version
+npm --version
+```
+
+If a required command is missing or a version is incompatible, ask your application maintainer to resolve it before installing. See the [compatibility guide](compatibility.md) for tested combinations.
+
+Use trusted executables and keep audit home and cache directories private for each account that runs the Auditor. The defaults are under `storage/app/security-auditor`; see [environment configuration](environment.md) if the directories or executable paths need setting up.
+
+### Step 2 — Tell Composer where to find the Auditor
+
+Composer is the tool Laravel uses to install PHP packages.
+
+If your application does not already resolve the Auditor through a trusted Composer repository, run:
+
+```bash
 composer config repositories.security-auditor git https://github.com/YusainiU/Laravel-Security-Auditor.git
+```
+
+This adds the public GitHub repository to your application's Composer configuration. You do not need to clone the Auditor separately.
+
+### Step 3 — Preview the installation
+
+First ask Composer to show what it would install or change without applying the installation:
+
+```bash
 composer require 'simplydigital/laravel-security-auditor:1.0.0' --dry-run
+```
+
+Review the proposed packages and versions. If Composer reports a conflict, proposes unexpected changes or the preview fails, stop and seek help. Do not bypass platform checks or force unrelated dependency upgrades.
+
+### Step 4 — Install the stable release
+
+If the preview is acceptable, run:
+
+```bash
 composer require 'simplydigital/laravel-security-auditor:1.0.0'
+```
+
+Wait for Composer to finish. Review the changes to your application's `composer.json` and `composer.lock` before accepting them. Laravel discovers the package automatically through Composer.
+
+### Step 5 — Check that the installation works
+
+```bash
 composer show --locked simplydigital/laravel-security-auditor
 php artisan list security
+composer check-platform-reqs
+php artisan security:doctor
+```
+
+Look for version `1.0.0` (or `v1.0.0`), registered `security:` commands and passing platform requirements.
+
+The doctor checks the installation from the account that runs it. It can report warnings for optional features you have not set up. Exit code 0 means no failed checks, not necessarily that every feature is ready. Investigate failed checks and warnings relevant to the features you intend to use.
+
+If the commands are missing or you cannot audit, see [troubleshooting](troubleshooting.md) before continuing.
+
+### Step 6 — Run your first security audit
+
+Check your application's locked PHP dependencies:
+
+```bash
 php artisan security:audit --composer
 ```
 
-Audit exit 0 means clean or not applicable, 1 means findings, and 2 means incomplete. Run `php artisan security:audit --npm` for npm projects. Use trusted executables and separate private audit caches for each executing account. See [configuration](environment.md) and [scheduled audits](cli-reference.md#scheduled-audits).
+If your application uses npm, check its JavaScript dependencies too:
 
-### Publish configuration and migrate
+```bash
+php artisan security:audit --npm
+```
 
-Publish defaults once with `php artisan vendor:publish --tag=security-auditor-config`. Before enabling database-backed features, review `php artisan migrate:status` and the pending migrations, back up the database, and run `php artisan migrate` through the application’s normal release procedure. The optional legacy retirement ledger is outside ordinary migrations.
+Or check both together:
 
-For the optional dashboard, install compatible Livewire 4 and configure [administrator access](web-dashboard.md#configure-administrator-access). Keep mutation disabled on audit-only installations. [Production Composer remediation](production-remediation.md) requires separate opt-in and acceptance on that installation.
+```bash
+php artisan security:audit --composer --npm
+```
+
+The audit checks dependency lockfiles against advisory data. It does not install fixes. It can contact advisory services and write local caches. npm sends dependency metadata to the configured registry; check your organization's disclosure policy before scanning private dependencies.
+
+Immediately after an audit, you can see its exit code in a Bash terminal:
+
+```bash
+echo $?
+```
+
+| Exit code | Meaning | What to do |
+| --- | --- | --- |
+| 0 | No reported findings, or the check does not apply | Continue regular audits |
+| 1 | Findings were reported | Review them with your application maintainer |
+| 2 | A check was incomplete | Investigate and repeat the audit; do not treat it as clean |
+
+For combined audits an incomplete check takes precedence. An npm check is not applicable without `package.json`. A missing or invalid npm lockfile can prevent a complete result.
+
+Running `php artisan security:audit` without flags also reports the PHP runtime version. It cannot confirm PHP vulnerability status, so that result is incomplete. Use the explicit dependency flags above for routine checks. A clean audit is not proof that the whole application is secure.
+
+**Basic setup ends here.** When your installation checks and applicable audits run successfully, you can stop if you only need command-line auditing. If findings remain, see [Understand and remediate findings](#understand-and-remediate-findings).
+
+## Optional: enable the web dashboard
+
+The dashboard lets authorized users run dependency audits in a browser. The following setup grants audit access only; it does not enable dependency changes or rollback.
+
+### Step 1 — Check Livewire and authentication
+
+Your application needs compatible Livewire 4 and working Laravel authentication (a login system). If Livewire is absent or incompatible, ask your application maintainer to install a compatible version following the application's normal dependency review. Do not upgrade an existing Livewire major version blindly.
+
+You also need an existing trusted administrator account. The package does not create a user or an administrator role.
+
+<a name="publish-configuration-and-migrate"></a>
+
+### Step 2 — Publish configuration and review database setup
+
+Publish the default configuration once:
+
+```bash
+php artisan vendor:publish --tag=security-auditor-config
+```
+
+This makes `config/security-auditor.php` available in your application. If it is already published, merge new settings manually: do not overwrite it using `--force`. Literal PHP configuration values take precedence over environment-variable defaults.
+
+Basic auditing does not need package database tables. The audit-only dashboard still uses your application's existing login and runtime services (such as its cache). Before enabling database-backed Auditor features, ask your maintainer to back up the database, inspect pending package and application migrations and review:
+
+```bash
+php artisan migrate:status
+```
+
+When the migrations are approved, apply them through the application's normal release procedure (in your development copy first):
+
+```bash
+php artisan migrate
+```
+
+This can apply other pending application migrations too. The optional legacy retirement ledger is outside ordinary migrations; it is not required for a normal installation.
+
+### Step 3 — Enable audit-only dashboard settings
+
+Open the existing `.env` file in the application root using your editor. Update the following entries, adding them only where missing:
+
+```dotenv
+SECURITY_AUDITOR_WEB_ENABLED=true
+SECURITY_AUDITOR_REMEDIATION_ENABLED=false
+SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION=false
+SECURITY_AUDITOR_PRODUCTION_SCHEDULED=false
+SECURITY_AUDITOR_ROLLBACK_ENABLED=false
+SECURITY_AUDITOR_ORCHESTRATION_ENABLED=false
+SECURITY_AUDITOR_TEST_ENABLED=false
+SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
+```
+
+Do not replace the rest of your `.env` file or share it publicly. Check existing published configuration for literal values that could override these settings.
+
+### Step 4 — Give an administrator permission
+
+For applications using Laravel's default `web` session guard, open `config/security-auditor.php` and find its existing `authorization` section. For example:
+
+```php
+'authorization' => [
+    'run-security-audit' => ['42'],
+    'run-security-remediation' => [],
+    'run-production-security-remediation' => [],
+    'run-security-rollback' => [],
+    'run-production-security-rollback' => [],
+],
+```
+
+Replace `42` with the actual ID of your trusted administrator, keeping the quotes. Ask your maintainer to confirm the ID if you do not know it. Never assume this example is your administrator's ID.
+
+Never authorize all logged-in users. Applications using roles, disabled accounts, tenants, different guards or other access policies should instead use their own Laravel gates. Existing application gates take precedence over the example configuration. Remove configured IDs before disabling or reassigning accounts and refresh configuration caches and idle workers.
+
+Audit-only access does not grant the separate permissions required for remediation history, backup management or rollback. See [administrator access](web-dashboard.md#configure-administrator-access).
+
+### Step 5 — Prepare the audit environment
+
+The account running your browser requests may be different from the account in your terminal. Ask your maintainer to provide separate owner-only Composer home, Composer cache and npm cache directories with trusted executable paths for each account as applicable. Use private absolute paths outside public web roots. Keep least-privilege repository credentials private and do not give the web server permission to write application source or `vendor`.
+
+See [environment configuration](environment.md). Never solve permissions problems by using root or making files writable by everyone.
+
+### Step 6 — Refresh settings and open the dashboard
+
+In your development copy:
+
+```bash
+php artisan config:clear
+php artisan route:clear
+php artisan route:list --name=security-auditor
+```
+
+Start the application using its normal development procedure. For a standard local Laravel installation, you can use:
+
+```bash
+php artisan serve
+```
+
+Open your application URL in your browser and log in as the authorized administrator. Append `/security-auditor` to the application's base URL, keeping any existing application subpath.
+
+For example, if the local development server is at `http://127.0.0.1:8000`, open:
+
+```text
+http://127.0.0.1:8000/security-auditor
+```
+
+Check all three cases before making the dashboard available:
+
+- A logged-out visitor cannot access the dashboard.
+- An ordinary logged-in user without permission is denied access.
+- An authorized administrator can open the dashboard and run the applicable audit.
+
+A 403 response usually means access is denied. A 404 may indicate the dashboard is disabled, Livewire is unavailable, routes are cached, or the URL is incorrect. Use the [dashboard guide](web-dashboard.md) and [troubleshooting](troubleshooting.md) to investigate rather than weakening authorization.
+
+## Optional: schedule daily audits
+
+A scheduled audit checks for findings regularly; it does not approve or install updates.
+
+Ask your maintainer to add the following example to your application's `routes/console.php` (inside the existing PHP file):
+
+```php
+\Illuminate\Support\Facades\Schedule::command('security:audit --composer --npm')
+    ->dailyAt('02:00')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/dependency-audit.log'));
+```
+
+This schedules a daily audit at 2:00 a.m. in the application's scheduler timezone. For a Composer-only application, use `security:audit --composer` instead.
+
+Check the schedule:
+
+```bash
+php artisan schedule:list
+```
+
+Your application's normal Laravel scheduler must already be running for this to execute automatically. Configure it under an appropriate non-root account with private audit caches. Keep the log private, rotate it and monitor both reported findings and incomplete audits. A scheduled audit does not itself send an alert to you.
+
+See [scheduled audits](cli-reference.md#scheduled-audits) for more information.
+
+## Understand and remediate findings
+
+### Preview a potential fix
+
+If an audit reports vulnerabilities, ask your maintainer to review the affected packages and potential updates. You can preview Composer changes:
+
+```bash
+php artisan security:fix --composer
+```
+
+For npm findings, use:
+
+```bash
+php artisan security:fix --npm
+```
+
+Run these separately. The commands are dry runs, not automatic fixes, and can contact external services and write caches. Do not add `--apply`; it is not supported. An npm preview may report remaining advisories even if resolution is possible. Review abandoned Composer packages manually.
+
+### Applying fixes to a live application
+
+**Do not enable production remediation simply by changing the audit-only settings above.** Production requires an independently approved installation setup and acceptance.
+
+For Composer, the [production remediation runbook](production-remediation.md) is mandatory reading before activation. Your maintainer must provide:
+
+- Separate production opt-in and explicit audit, remediation and production remediation authorization; the worker rechecks authorization before changing dependencies.
+- A dedicated non-root maintenance account with the actual configured UID, appropriate CLI PHP (POSIX and PCNTL) and trusted Composer. Application source and dependencies must remain unwritable by the web account, including through writable parent directories.
+- A dedicated database or Redis remediation queue (`security-remediation`), persistent failed-job storage, a single attempt, a timeout of 1800 seconds and `retry_after` greater than 1900 seconds, plus shared persistent atomic cache and a protected deployment lock used by every cooperating writer.
+- Private recovery directories, verified dependency backups, separate application/database/asset backups and a tested recovery procedure.
+- An approved exact Composer plan, file-based Laravel maintenance mode, and an independent hold on traffic and competing writers, including queues, schedulers and deployments. Keep `APP_ENV=production` and `APP_DEBUG=false`; never change the application environment to bypass a restriction.
+- An appropriate read-only health command, fresh advisory and platform checks, and verification of the served application and assets before reopening traffic. Keep holds and recovery evidence intact if the outcome is uncertain.
+
+Only after these requirements and [installation acceptance](production-remediation.md#installation-acceptance) are satisfied may the application's approved maintenance procedure execute Composer remediation. Scheduled production execution consumes **previously approved** work in that maintenance window; it does not approve updates, manage downtime or reopen traffic automatically. Never configure an unconditional remediation cron job or ordinary web worker to perform these changes.
+
+For npm, use the [reviewed lockfile proposal workflow](advanced/update-proposals.md). Your application builds and deploys the exact approved revision through its own normal protected release process, verifies the served assets, and retains the preceding complete release for recovery. There is no live npm mutation through the dashboard or Composer worker.
+
+Keep experimental orchestration, isolated application test runner and manual rollback disabled for ordinary audit-only installations and follow the production runbook's separate restrictions for any approved mutation. For approved non-production Composer remediation, consult the [dedicated worker guide](web-dashboard.md#non-production-background-workflow). See [backup and recovery](backup-and-recovery.md) before enabling any mutation. A dependency snapshot is not a full application or database backup.
 
 ## Upgrade an existing installation
 
-1. Record the installed version, read the [changelog](../CHANGELOG.md), and preserve configuration, snapshots, queue state, and remediation history. Resolve outstanding recovery and settle active work before upgrading.
-2. In an isolated development checkout, use the reviewed v1.0.0 constraint above. Review the lockfile diff and pending migrations, verify platform requirements, run application tests, and repeat the audits. Merge changes into published configuration without overwriting local settings.
-3. Deploy using the application's normal release procedure and keep activation disabled during the upgrade. Refresh affected caches and restart idle workers with the updated dependencies. Run `php artisan security:doctor` under the intended audit identity.
+Follow these steps if the Auditor is already installed and you wish to upgrade to v1.0.0. Perform the upgrade in a backed-up development checkout, not directly on the live website.
 
-Review the Auditor upgrade separately from dependency proposals prepared by the package. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
+### Step 1 — Check the installed version and prepare
+
+```bash
+composer show --locked simplydigital/laravel-security-auditor
+```
+
+Read the [changelog](../CHANGELOG.md) and [v1.0.0 release notes](RELEASE-v1.0.0.md). Freeze new approvals, pause relevant scheduled execution and settle active and outstanding work and recovery holds before upgrading. Preserve configuration, snapshots, queue state, verification and remediation history. If an operation is unresolved, keep its protective state and follow [backup and recovery](backup-and-recovery.md) before proceeding.
+
+### Step 2 — Preview and install the approved version
+
+If necessary, configure the trusted Composer repository as shown in installation Step 2. Review the preview:
+
+```bash
+composer require 'simplydigital/laravel-security-auditor:1.0.0' --dry-run
+```
+
+Only when the proposed changes are accepted, install:
+
+```bash
+composer require 'simplydigital/laravel-security-auditor:1.0.0'
+```
+
+Review the lockfile diff, inspect pending migrations (`php artisan migrate:status`) and merge new published configuration keys without overwriting local settings. Back up the database; apply reviewed migrations through the normal release procedure.
+
+### Step 3 — Verify and deploy normally
+
+Run the application's own tests in isolation and check:
+
+```bash
+composer show --locked simplydigital/laravel-security-auditor
+composer check-platform-reqs
+php artisan security:doctor
+php artisan security:audit --composer
+```
+
+For npm projects, also run `php artisan security:audit --npm`.
+
+Do not deploy with unresolved failures. Review any advisory findings rather than treating them as successful remediation. Deploy through the application's usual release process with mutation activation disabled; refresh affected caches and restart idle workers with the updated dependencies. Run the doctor under the intended audit identity and verify the deployed application before separately approving reactivation.
+
+Keep this Auditor upgrade separate from dependency proposals prepared by the Auditor itself. For additional guidance, see [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
 ## Uninstall safely
 
-1. **Stop new work and settle existing operations.** Freeze new approvals and remove or pause Auditor-specific scheduled audit, remediation and retention tasks, including external timers. Keep the installed package, authorized review access and recovery configuration available while reviewing history and the dedicated queue. Finish an active protected operation or use the supported refusal and recovery procedures for unsettled work. Check for queued, reserved, and failed Auditor jobs. Preserve records of their disposition and ensure no old job can be retried after removal. Stop the dedicated worker once work is settled. Shared Laravel workers and schedulers may serve unrelated tasks.
-2. **Resolve recovery holds before removal.** Preserve locks, journals, pending markers and maintenance ownership while following [backup and recovery](backup-and-recovery.md). For a verified automatic production restore, use the [restore review procedure](production-remediation.md#failed-updates-and-recovery). If restoration remains uncertain, keep the protective hold and postpone uninstall. An acknowledgement alone does not establish recovery.
-3. **Retain evidence.** Export or back up remediation history, audit output, verification and approval records, operation evidence, and dependency snapshots. Protect credentials and private paths. Confirm that authorized operators can read the retained copies and that required backups verify before making changes.
-4. **Remove application references, then remove the package.** Review schedule declarations, dedicated worker definitions, dashboard links and views, service-provider references, and package-specific gates. Remove the published `config/security-auditor.php` and unused `SECURITY_AUDITOR_*` settings while preserving shared application configuration. Clear or rebuild affected configuration, route and view caches through the normal application release procedure. In a development checkout run `composer remove simplydigital/laravel-security-auditor`, review the lockfile diff, and verify application boot and the remaining schedules before deploying. Remove a root Composer repository entry only if it served this package alone. Keep Livewire and other shared dependencies when the application still uses them.
-5. **Decide separately whether to clean up stored data.** Composer removal leaves Auditor tables, migration records, and filesystem backups in place. Retaining them preserves history and simplifies later review. If retention and reinstatement requirements permit deletion, export and verify the records first and use an explicitly reviewed database cleanup limited to Auditor-owned tables and their matching migration records. Dropping those tables permanently removes stored remediation history, verification records, settings and any legacy orchestration state. Keep table and migration history consistent if reinstalling later. Avoid broad migration rollback, database resets, and deletion of shared queue, cache or application tables. Review artifact retention separately and preserve all required recovery evidence.
+If you only used audit commands, removal is normally straightforward. If you enabled the dashboard, remediation, backup management or any automated workflow, your application maintainer should first confirm no protected operation or recovery obligation is outstanding.
+
+### Step 1 — Stop new work and settle the queue
+
+Freeze approvals and pause or remove Auditor-specific scheduled audits, remediation and retention tasks (including external timers). Keep the package, authorized review access and recovery configuration available while checking history and the dedicated queue.
+
+Finish active protected operations or use the supported refusal and recovery procedure. Review queued, reserved and failed Auditor jobs, preserve their disposition records and ensure old jobs cannot be retried after removal. Stop the dedicated worker only once work has settled. Do not stop unrelated shared application workers or schedulers indiscriminately.
+
+### Step 2 — Resolve recovery holds
+
+Preserve locks, journals, pending markers and maintenance ownership, following [backup and recovery](backup-and-recovery.md). For a verified automatic production restore, use the [restore review procedure](production-remediation.md#failed-updates-and-recovery). If restoration is uncertain, retain the protective hold and postpone removal. An acknowledgement alone is not proof of recovery.
+
+### Step 3 — Retain records and backups
+
+Preserve audit output, remediation history, verification and approval records, operation evidence and dependency snapshots. Protect credentials and private paths. Confirm that authorized operators can access the retained records and that required backups verify. Also keep any separate application and database backups required by your retention policy.
+
+### Step 4 — Remove the application integration and package
+
+In a development checkout, after settling work and recovery:
+
+1. Review and remove Auditor-specific schedule declarations, dedicated worker definitions, dashboard links and views, explicit service-provider references and package-specific authorization gates.
+2. Remove the published `config/security-auditor.php` if present and unused package-specific `SECURITY_AUDITOR_*` entries from the existing environment configuration. Preserve shared application settings.
+3. Clear or rebuild the affected configuration, route and view caches according to the normal application release procedure.
+4. Remove the package using Composer:
+
+   ```bash
+   composer remove simplydigital/laravel-security-auditor
+   ```
+
+5. If the Composer repository entry added during installation served this package alone, you may remove it as well (only if that entry exists):
+
+   ```bash
+   composer config --unset repositories.security-auditor
+   ```
+
+Keep Livewire and all other dependencies still used by the host application. Review the Composer lockfile diff, check platform requirements, confirm the application boots and verify remaining schedules before deploying normally.
+
+### Step 5 — Decide separately whether to remove stored data
+
+Removing the Composer package does not delete the Auditor's database tables, migration records or filesystem backups. Retaining them preserves history and simplifies later review.
+
+If your retention and reinstatement requirements allow permanent deletion, first export and verify the records. Have your maintainer explicitly review a separate database cleanup limited to the Auditor-owned tables and their corresponding migration records. Deleting those tables permanently removes stored remediation history, verification records, settings and any legacy orchestration state. Keep the table and migration history consistent for a possible reinstallation.
+
+Never use broad migration rollback or database reset commands for uninstall, and never delete shared queue, cache or application tables. Review artifact retention separately and preserve all required recovery evidence.
+
+## Need more help?
+
+- [Troubleshooting](troubleshooting.md) — installation and audit problems
+- [Artisan command reference](cli-reference.md) — commands and what they do
+- [Environment configuration](environment.md) — executable paths, cache permissions and advanced settings
+- [Web dashboard and dedicated worker](web-dashboard.md) — permissions and optional workers
+- [Production application integration](production-applications.md) — production prerequisites and acceptance
+- [Backup and recovery](backup-and-recovery.md) — protecting dependencies and recovery evidence
