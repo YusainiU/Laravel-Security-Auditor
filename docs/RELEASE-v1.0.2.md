@@ -1,27 +1,37 @@
-# Laravel Security Auditor v1.0.2 candidate
+# Laravel Security Auditor v1.0.2
 
-This maintenance candidate fixes snapshot preflight for local Composer packages that Composer symlinks by default. v1.0.1 required an explicit `options.symlink: true` even when the installed link and lock entry identified the same internal package. The candidate accepts omitted symlink options and supported wildcard declarations while checking the actual link target, package identity and unique relative path lock entry. Snapshot format, checksums, and recovery ownership are preserved.
+This maintenance release supports dependency snapshots for validated local Composer packages that Composer symlinks by default. It accepts omitted `options.symlink` and supported wildcard path repositories after checking the installed link target, package identity and unique relative path lock entry. The snapshot format, checksums and recovery ownership are preserved.
 
-`security:doctor` now reports a read-only **Dependency snapshot preflight** result. The doctor and backup commands share sanitized categories with the worker's snapshot failure messages.
+`security:doctor` reports a read-only **Dependency snapshot preflight** and, on production-configured installations, checks runtime dependency modes, ownership, filesystem device and hard links using the worker's permission rules. The doctor, backup commands and workers report sanitized failure categories. If an operation stops before mutation, correct the reported issue and obtain a fresh preview and approval for a new operation.
 
-On production-configured installations, the doctor also checks runtime dependency modes, ownership, filesystem device and hard links using the worker's permission rules. A stopped permission check records a sanitized category. Correct the reported issue and obtain a fresh preview and approval before another operation.
+## Install or upgrade
 
-## Case Management acceptance of `4733ca7`
-
-The operator tested commit `4733ca7999ecaf369b926788ef7967d27cb04ca7` on the production-configured local Case Management Application. Operation `54730e22-3cb4-400a-a560-24c7242486c2` completed with worker exit 0 in approximately 36 seconds. It upgraded 22 packages, reducing Composer advisories from 93 to 0. The backup with the same ID was verified. Baseline and post-update application health checks passed with exit 0. Automatic recovery was unnecessary, and the original implicit Composer symlink configuration was preserved.
-
-An earlier attempt on that commit stopped after backup verification because group-write permissions remained on runtime dependencies. Correcting the affected entries' write bits allowed a newly approved operation to complete. The end-to-end result applies to `4733ca7`. The later doctor and diagnostics changes are verified in package fixtures and await local confirmation.
-
-## Candidate acceptance
-
-Install the reviewed development commit on the existing non-production Case Management instance using a targeted Auditor-only Composer update. Keep the original Composer manifest and lockfile and preserve the installed dependency mode. With the same nine path packages and as the configured maintenance account, run:
+Run these commands from a backed-up Laravel development checkout. For a fresh installation, configure the trusted Composer repository first if your application cannot already resolve the package.
 
 ```sh
-php artisan security:doctor
-php artisan security:backup-check
-php artisan security:fix --composer
+composer config repositories.security-auditor git https://github.com/YusainiU/Laravel-Security-Auditor.git
 ```
 
-Record the snapshot preflight and runtime permission rows and confirm that backup compatibility passes without creating a backup and that these checks leave the Composer manifests and installed dependencies unchanged. A clean audit can leave no actionable preview. Keep any earlier failed operation and its evidence. A full remediation run requires separate operator approval.
+The same exact version constraint upgrades v1.0.0, v1.0.1 and pinned development candidates. If you added a temporary repository solely for testing a candidate, remove that entry first. For example, run `composer config --unset repositories.auditor-preview` if it is named `auditor-preview`. Keep the normal trusted repository. Preserve `--dev` if the package is currently in `require-dev`, or add `--update-no-dev` for an existing installation that excludes development dependencies.
 
-See [production snapshot compatibility](production-remediation.md#check-dependency-snapshot-compatibility) and [troubleshooting](troubleshooting.md#composer-path-package-links).
+```sh
+composer require 'simplydigital/laravel-security-auditor:1.0.2' --dry-run
+```
+
+After reviewing and accepting the dry run, install and verify the release.
+
+```sh
+composer require 'simplydigital/laravel-security-auditor:1.0.2'
+composer show --locked simplydigital/laravel-security-auditor
+composer check-platform-reqs
+php artisan security:doctor
+```
+
+Confirm the lockfile contains only expected changes. This release adds no migration or published configuration keys. Preserve installation-specific settings, backups, and remediation history. Follow the [installation and upgrade guide](installation-and-upgrade.md#upgrade-an-existing-installation) and the [production remediation guide](production-remediation.md) before authorizing any production operation.
+
+## Local Case Management Application acceptance
+
+- **Final candidate `9c7e33bd4bbdbb6e651cc8de091a8ed8d6a651dc`.** The operator installed the exact commit using a targeted Auditor-only Composer update and confirmed all other locked package entries stayed unchanged. Dependency snapshot preflight, runtime dependency permissions and ownership, backup compatibility and the application database health check passed. Composer audit reported zero vulnerabilities, the preview had no actionable records, and the live recovery marker was clear.
+- **Earlier candidate `4733ca7999ecaf369b926788ef7967d27cb04ca7`.** On the same production-configured local application, a full remediation upgraded 22 packages and reduced reported Composer advisories from 93 to zero in approximately 36 seconds. The worker exited 0, its backup verified, and baseline and post-update application health checks passed. The original implicit Composer symlink configuration was preserved. This was the end-to-end remediation run. The final candidate checks exercised installation and diagnostics.
+
+See [snapshot compatibility](production-remediation.md#check-dependency-snapshot-compatibility), [runtime permissions](production-remediation.md#check-runtime-dependency-permissions) and [Composer path package troubleshooting](troubleshooting.md#composer-path-package-links).

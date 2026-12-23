@@ -1,6 +1,6 @@
 # Installation, upgrade, and uninstall
 
-This guide takes you through installing Laravel Security Auditor v1.0.1, running your first security check, and optionally enabling the dashboard and scheduled audits.
+This guide takes you through installing Laravel Security Auditor v1.0.2, running your first security check, and optionally enabling the dashboard and scheduled audits.
 
 You install the Auditor **inside an existing Laravel application**. It is not a separate website or server application.
 
@@ -8,7 +8,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 
 | I want to… | Where to start |
 | --- | --- |
-| Check my application for vulnerable dependencies | [Install v1.0.1](#install-v101) |
+| Check my application for vulnerable dependencies | [Install v1.0.2](#install-v102) |
 | See the results in my web browser | [Optional: enable the web dashboard](#optional-enable-the-web-dashboard) |
 | Run security checks every day | [Optional: schedule daily audits](#optional-schedule-daily-audits) |
 | Review or install security fixes | [Understand and remediate findings](#understand-and-remediate-findings) |
@@ -16,7 +16,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 
 Start with auditing only. You do not need a dedicated queue worker, systemd service, database migration or web dashboard to run basic command-line audits.
 
-## Install v1.0.1
+## Install v1.0.2
 
 ### Step 1 — Prepare your application
 
@@ -77,7 +77,7 @@ This adds the public GitHub repository to your application's Composer configurat
 First ask Composer to show what it would install or change without applying the installation:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.1' --dry-run
+composer require 'simplydigital/laravel-security-auditor:1.0.2' --dry-run
 ```
 
 Review the proposed packages and versions. If Composer reports a conflict, proposes unexpected changes or the preview fails, stop and seek help. Do not bypass platform checks or force unrelated dependency upgrades.
@@ -87,7 +87,7 @@ Review the proposed packages and versions. If Composer reports a conflict, propo
 If the preview is acceptable, run:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.1'
+composer require 'simplydigital/laravel-security-auditor:1.0.2'
 ```
 
 Wait for Composer to finish. Review the changes to your application's `composer.json` and `composer.lock` before accepting them. Laravel discovers the package automatically through Composer.
@@ -101,7 +101,7 @@ composer check-platform-reqs
 php artisan security:doctor
 ```
 
-Look for version `1.0.1` (or `v1.0.1`), registered `security:` commands and passing platform requirements.
+Look for version `1.0.2` (or `v1.0.2`), registered `security:` commands and passing platform requirements.
 
 The doctor checks the installation from the account that runs it. It can report warnings for optional features you have not set up. Exit code 0 means no failed checks, not necessarily that every feature is ready. Investigate failed checks and warnings relevant to the features you intend to use.
 
@@ -324,7 +324,7 @@ Keep experimental orchestration, isolated application test runner and manual rol
 
 ## Upgrade an existing installation
 
-Follow these steps to upgrade an existing installation, including v1.0.0 or a temporary development candidate, to v1.0.1. Perform the upgrade in a backed-up development checkout, not directly on the live website.
+Follow these steps to upgrade an existing installation, including v1.0.0, v1.0.1 or a pinned development candidate, to v1.0.2. Perform the upgrade in a backed-up development checkout, not directly on the live website.
 
 ### Step 1 — Check the installed version and prepare
 
@@ -332,31 +332,31 @@ Follow these steps to upgrade an existing installation, including v1.0.0 or a te
 composer show --locked simplydigital/laravel-security-auditor
 ```
 
-Read the [changelog](../CHANGELOG.md) and [v1.0.1 release notes](RELEASE-v1.0.1.md). Freeze new approvals, pause relevant scheduled execution and settle active and outstanding work and recovery holds before upgrading. Preserve configuration, snapshots, queue state, verification and remediation history. If an operation is unresolved, keep its protective state and follow [backup and recovery](backup-and-recovery.md) before proceeding.
+Read the [changelog](../CHANGELOG.md) and [v1.0.2 release notes](RELEASE-v1.0.2.md). Freeze new approvals, pause relevant scheduled execution and settle active and outstanding work and recovery holds before upgrading. Preserve configuration, snapshots, queue state, verification and remediation history. If an operation is unresolved, keep its protective state and follow [backup and recovery](backup-and-recovery.md) before proceeding.
 
 ### Step 2 — Preview and install the approved version
 
 If necessary, configure the trusted Composer repository as shown in installation Step 2.
 
-If you tested the pinned development candidate, keep the standard `security-auditor` repository entry. Remove the temporary `auditor-v101-preview` entry if you added it solely for the test:
+For a pinned development candidate, keep the standard `security-auditor` repository entry. If you added a separate Composer repository solely for the candidate, remove that entry before previewing the stable upgrade. For example, if the temporary entry is named `auditor-preview`:
 
 ```bash
-composer config --unset repositories.auditor-v101-preview
+composer config --unset repositories.auditor-preview
 ```
 
-If you used a different name for a temporary GitHub or local path repository, remove that entry instead. The following command replaces the temporary branch and commit constraint with the stable version. Preserve `--dev` in both commands if the package was listed under `require-dev`. Review the preview:
+If you used a different name for a temporary GitHub or local path repository, remove that entry instead. The following command replaces the temporary branch and commit constraint with the stable version. Preserve `--dev` in both commands if the package was listed under `require-dev`, or add `--update-no-dev` for an existing installation that excludes development dependencies. Preview the upgrade:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.1' --dry-run
+composer require 'simplydigital/laravel-security-auditor:1.0.2' --dry-run
 ```
 
 Only when the proposed changes are accepted, install:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.1'
+composer require 'simplydigital/laravel-security-auditor:1.0.2'
 ```
 
-Review the lockfile diff before accepting the upgrade. The v1.0.0 to v1.0.1 update needs no Auditor migration or configuration republish. If you are upgrading from an older release, inspect pending migrations with `php artisan migrate:status` and merge new published configuration keys without overwriting local settings. Back up the database and apply reviewed migrations through the normal release procedure.
+Review the lockfile diff before accepting the upgrade. Upgrading from v1.0.0, v1.0.1 or the v1.0.2 development candidates requires no additional Auditor migration or configuration republish. If you are upgrading from an older release, inspect pending migrations with `php artisan migrate:status` and merge new published configuration keys without overwriting local settings. Back up the database and apply reviewed migrations through the normal release procedure.
 
 ### Step 3 — Verify and deploy normally
 

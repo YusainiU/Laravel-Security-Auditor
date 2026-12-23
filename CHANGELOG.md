@@ -1,12 +1,12 @@
 # Changelog
 
-## v1.0.2 (unreleased)
+## v1.0.2
 
 - Support Composer's default symlinks for validated local path packages. Match standard `*` and `?` repository paths and normalize safe relative path spelling.
 - Report sanitized snapshot failure categories in `security:doctor` and before remediation or rollback can change dependencies.
 - Check production runtime dependency modes, ownership, filesystem and hard links in `security:doctor`. Explain pre-mutation permission stops and require a fresh approval after correction.
 
-See the [v1.0.2 candidate notes](docs/RELEASE-v1.0.2.md).
+See the [v1.0.2 release notes](docs/RELEASE-v1.0.2.md).
 
 ## v1.0.1
 
