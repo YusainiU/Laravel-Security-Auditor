@@ -161,7 +161,25 @@ SECURITY_AUDITOR_TEST_ISOLATED_HOST=false
 
 The number 1001 is an example, NOT a universal setting. Keep `APP_ENV=production`; never change the environment to bypass a restriction. Leave experimental orchestration, isolated tests and automatic scheduling disabled for the ordinary manual workflow. Literal PHP configuration values in the published configuration override environment defaults.
 
-Rebuild affected configuration caches through the normal deployment procedure (for a host using config caching, `php artisan config:cache`). Refresh idle long-lived processes and verify effective settings under both identities. Do not start a production remediation worker at this point.
+Refresh affected configuration, routes and package discovery through the normal protected deployment procedure before verifying the dashboard. If the dashboard returns HTTP 404 and `php artisan route:list --name=security-auditor` returns no routes, first confirm the package and Livewire 4 are installed, `SECURITY_AUDITOR_WEB_ENABLED=true` is present once in `.env`, and the published configuration does not override `web_enabled` to false. The routes are conditional on the effective dashboard setting and Livewire availability. A stale configuration or route cache can keep them unregistered even after the `.env` setting changes.
+
+**Dashboard route refresh (production):** From the application root, run as the configured non-root maintenance account during the approved release window, with cache parents protected and the required traffic and writer holds in place. Do not perform this refresh during active remediation or unresolved recovery. For the usual config-cached installation, run:
+
+```bash
+(
+    set -e
+    umask 0027
+    php artisan config:clear
+    php artisan route:clear
+    php artisan package:discover --ansi
+    php artisan config:cache
+    php artisan route:list --name=security-auditor
+)
+```
+
+The route list should contain `security-auditor`, `security-auditor/history` and `security-auditor/backups`. If it does not, stop and investigate package discovery, Livewire and the effective dashboard setting. Do not manually register routes or weaken authorization. This sequence does not clear shared Laravel application cache/locks.
+
+For Apache2/PHP-FPM installations with separate maintenance and web configuration caches, also [rebuild and verify the web cache](installation-and-upgrade.md#step-5--build-separate-laravel-configuration-caches) and refresh the affected PHP runtime. Use the actual configured `APP_CONFIG_CACHE` path for each identity. If the deployment uses route caching, rebuild it through the normal release procedure after verifying both configurations. Refresh idle long-lived processes, verify the actual browser URL and administrator access, and confirm effective settings under both identities. Do not start a production remediation worker at this point.
 
 As the intended maintenance account, run these commands one at a time:
 
@@ -357,6 +375,7 @@ This consumes previously approved work only. The Auditor does not generate appro
 
 | Message or check | What it means and what to do |
 | --- | --- |
+| Dashboard HTTP 404 / no Auditor routes in `route:list` | Verify Livewire, the effective web-enabled setting and cached routes. Follow the [configuration, route and package discovery refresh](#step-6--configure-and-approve-activation), including any separate PHP-FPM web configuration cache. If CLI routes exist but the browser still returns 404, check the actual application base URL/subpath and web cache selection. |
 | Queue or shared cache configuration requires administrator attention | Check the actual named connection, database/Redis driver, `retry_after` above 1900, and shared persistent cache. Run `php artisan security:doctor`. |
 | Production worker identity FAIL | Run `id -u` as the intended non-root maintenance account and compare with the configured UID. Correct only the verified account; do not bypass permissions. |
 | No recent worker verification is available | Historical worker evidence is absent, not necessarily a preview failure. It is normal when the production consumer is intentionally stopped. A worker readiness result expires after five minutes and does not establish safe maintenance. Do not start an ordinary worker or submit diagnostic queue jobs simply to clear this warning in production. |
