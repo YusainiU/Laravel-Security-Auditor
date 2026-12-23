@@ -10,6 +10,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 | --- | --- |
 | Check my application for vulnerable dependencies | [Install v1.0.2](#install-v102) |
 | See the results in my web browser | [Optional: enable the web dashboard](#optional-enable-the-web-dashboard) |
+| Deploy the dashboard on an Apache2/PHP-FPM production server | [Production deployment](#production-deployment-apache2-and-php-fpm) |
 | Run security checks every day | [Optional: schedule daily audits](#optional-schedule-daily-audits) |
 | Review or install security fixes | [Understand and remediate findings](#understand-and-remediate-findings) |
 | Update or remove the Auditor | [Upgrade](#upgrade-an-existing-installation) or [Uninstall](#uninstall-safely) |
@@ -224,7 +225,7 @@ Audit-only access does not grant the separate permissions required for remediati
 
 The account running your browser requests may be different from the account in your terminal. Ask your maintainer to provide separate owner-only Composer home, Composer cache and npm cache directories with trusted executable paths for each account as applicable. Use private absolute paths outside public web roots. Keep least-privilege repository credentials private and do not give the web server permission to write application source or `vendor`.
 
-See [environment configuration](environment.md). Never solve permissions problems by using root or making files writable by everyone.
+See [environment configuration](environment.md). Never solve permissions problems by running the Auditor as root or making files writable by everyone. For Apache2/PHP-FPM production deployments, follow the [production deployment steps](#production-deployment-apache2-and-php-fpm) instead of applying the local development cache and server commands below to the live host.
 
 ### Step 6 — Refresh settings and open the dashboard
 
@@ -257,6 +258,235 @@ Check all three cases before making the dashboard available:
 - An authorized administrator can open the dashboard and run the applicable audit.
 
 A 403 response usually means access is denied. A 404 may indicate the dashboard is disabled, Livewire is unavailable, routes are cached, or the URL is incorrect. Use the [dashboard guide](web-dashboard.md) and [troubleshooting](troubleshooting.md) to investigate rather than weakening authorization.
+
+## Production deployment: Apache2 and PHP-FPM
+
+Use this section when deploying the **web dashboard** on a Linux server with Apache2 and PHP-FPM (including Ubuntu/Debian). Command-line-only installations need the maintenance account's private directories but do not need a separate web configuration cache or an Apache change.
+
+This example uses an already working Laravel site. Adapt the names and absolute paths before running any commands. Keep production remediation, rollback and experimental features disabled during installation. Follow the [production application prerequisites](production-applications.md) and obtain separate approval under the [production remediation runbook](production-remediation.md) before enabling live dependency changes.
+
+### Step 1 — Prepare and deploy the reviewed release
+
+1. Complete installation or upgrade in a backed-up development checkout, review the Composer lockfile, publish or merge configuration and set the restrictive administrator permissions from the dashboard steps above.
+2. Deploy the reviewed application release through the normal production procedure, with traffic and competing writers held as required. Apply reviewed pending migrations only after a database backup; see [upgrade Step 3](#step-3--check-and-apply-database-migrations).
+3. Confirm the production configuration has `APP_ENV=production` and `APP_DEBUG=false` and the audit-only settings above. Never switch to a local environment to get around a refusal.
+4. Preserve existing snapshots, deployment locks, history and recovery evidence. Do not proceed if protected work or an unresolved recovery hold remains.
+
+Do not install packages, run Artisan or start remediation as root. The infrastructure administrator may use `sudo` for narrowly scoped OS provisioning or service configuration.
+
+### Step 2 — Identify the actual accounts and filesystem layout
+
+From the server's Laravel application root, inspect:
+
+```bash
+pwd
+id
+ps -eo user,pid,args | grep '[p]hp-fpm'
+sudo apache2ctl -S
+sudo apache2ctl -M | grep proxy_fcgi
+```
+
+Identify the FPM **pool serving this application**, not the root master process. A shared pool often runs as `www-data`; a dedicated application pool may use a different account. The maintenance identity is the non-root account that owns and manages the reviewed release. A Laravel user ID is not a Linux UID.
+
+For the examples below, log in as the maintenance account and set these variables in one Bash shell. Substitute the actual values, including a web-readable group containing the web identity, and use a **different state directory for each application**:
+
+```bash
+app=/var/www/my-laravel-app
+state=/var/lib/my-laravel-app-auditor
+maint_user="$(id -un)"
+maint_group="$(id -gn)"
+web_user=www-data
+web_group=www-data
+
+cd "$app"
+test -f artisan && test -f composer.json
+id "$web_user"
+id -u
+```
+
+Stop if the application path or either account is wrong. The accounts must be different for this production example. Prefer a dedicated FPM pool and Unix identity per application; separate directories do not isolate different sites that share the same Unix UID. Verify trusted absolute Composer, Node and npm executable paths for each identity (see [environment configuration](environment.md)); a CLI user's shell PATH or NVM installation may not be available to FPM.
+
+### Step 3 — Provision separate private audit directories
+
+Do not make an existing worker's Composer home readable or writable by the web user. A directory with mode `0700` belongs to just one executing identity; group membership alone does not give the web account access.
+
+The following provisions **new** directories under a root-owned parent outside the document root. Run it only after checking that the chosen path is unused, or have the administrator inspect any existing paths and provision only missing directories. Do not run ownership-changing commands against existing recovery or credential directories.
+
+```bash
+sudo install -d -o root -g root -m 0755 "$state"
+sudo install -d -o "$maint_user" -g "$maint_group" -m 0700 \
+    "$state/maintenance" \
+    "$state/maintenance/composer" \
+    "$state/maintenance/composer-cache" \
+    "$state/maintenance/npm-cache"
+sudo install -d -o "$web_user" -g "$web_group" -m 0700 \
+    "$state/web" \
+    "$state/web/composer" \
+    "$state/web/composer-cache" \
+    "$state/web/npm-cache"
+sudo install -d -o "$maint_user" -g "$web_group" -m 2750 \
+    "$state/config"
+```
+
+If npm is not applicable, omit its cache configuration and directories as desired. Existing maintenance homes may instead be retained if their ownership, mode and parent protection are correct. The location above is for audit homes and caches only; it does not change the worker's backup, deployment lock or recovery workspace layout.
+
+Update the existing application's `.env` entries once for the **maintenance account**. The example paths below correspond to the variables above; use literal absolute paths, not shell variables:
+
+```dotenv
+SECURITY_AUDITOR_COMPOSER_HOME=/var/lib/my-laravel-app-auditor/maintenance/composer
+SECURITY_AUDITOR_COMPOSER_CACHE_DIR=/var/lib/my-laravel-app-auditor/maintenance/composer-cache
+SECURITY_AUDITOR_NPM_CACHE=/var/lib/my-laravel-app-auditor/maintenance/npm-cache
+```
+
+Keep existing safe maintenance paths if appropriate. Do not replace the whole `.env` file. Confirm that the published `config/security-auditor.php` environment entries use the corresponding environment variables; literal overrides must be reviewed and merged rather than silently ignored. Provision least-privilege repository credentials separately for each account only if required. Never copy personal tokens or worker authentication into the web home. Follow the Composer verification key guidance in [environment configuration](environment.md) and the production runbook.
+
+### Step 4 — Check production permissions before building caches
+
+The web account must not be able to modify or replace the application source, `composer.json`, `composer.lock`, `vendor/`, local package source, trusted executables, config caches, deployment lock or private recovery evidence. Check effective access, including ancestors, shared groups, ACLs and symlinks. Writable Laravel runtime areas (for example logs, sessions and compiled views) need their own narrowly scoped access.
+
+```bash
+stat -c '%a %U:%G %n' . bootstrap bootstrap/cache \
+    composer.json composer.lock vendor
+namei -l "$app/bootstrap/cache"
+namei -l "$state/config"
+find composer.json composer.lock vendor -xdev \
+    ! -type l -perm /022 -printf '%m %u:%g %p\n' | head -n 50
+```
+
+If present, inspect `bootstrap/cache/config.php` separately with `stat`. Extend inspection to every local Composer path package target and all relevant parent directories. The sample listing is not a complete permission acceptance check.
+
+If a reviewed file or directory grants group or other write access, arrange correction through the deployment procedure while competing writers are held; for a mode-only problem use `chmod go-w -- path/to/reviewed-entry` on the reviewed entry. Preserve necessary read and traverse access. Protect config caches (they contain application secrets); a group-writable cache or a web-writable parent that allows replacement is unsafe. Do not use `chmod 777`, blanket recursive chmod/chown or make the worker's private directories shared. For ownership, filesystem or hard-link problems, see [runtime dependency permission checks](production-remediation.md#check-runtime-dependency-permissions).
+
+### Step 5 — Build separate Laravel configuration caches
+
+Laravel loads cached configuration instead of re-reading `.env` on each request. Merely changing an FPM environment variable while sharing the worker's existing config cache will not select new Auditor paths.
+
+Build the normal maintenance cache with the approved maintenance `.env` and the usual protected release procedure. For an installation using the default cache location, with the release and its cache parent already protected, run as the maintenance account:
+
+```bash
+(umask 0027; php artisan config:cache)
+```
+
+Keep the existing cache path used by CLI/worker invocations; if the host uses a customized `APP_CONFIG_CACHE`, retain that established path. Verify the resulting cache permissions and do not clear both caches blindly or make `bootstrap/cache` web-writable to permit cache generation.
+
+Generate the web cache as the maintenance account with the three web-specific environment overrides. Use a temporary file in a private staging directory, verify it and publish it atomically in the protected config directory. The maintenance account must be able to assign the chosen web-readable group; ask the administrator to arrange that limited access if needed. The web user must only be able to read the final configuration file, not write or replace it.
+
+```bash
+(
+    set -euo pipefail
+    umask 0027
+    build_dir=$(mktemp -d "$state/config/.build.XXXXXXXX")
+    APP_CONFIG_CACHE="$build_dir/web.php" \
+    SECURITY_AUDITOR_COMPOSER_HOME="$state/web/composer" \
+    SECURITY_AUDITOR_COMPOSER_CACHE_DIR="$state/web/composer-cache" \
+    SECURITY_AUDITOR_NPM_CACHE="$state/web/npm-cache" \
+        php artisan config:cache
+
+    php -r '
+        $config = require $argv[1];
+        $env = $config["security-auditor"]["environment"];
+        foreach (["COMPOSER_HOME" => "composer",
+                  "COMPOSER_CACHE_DIR" => "composer-cache",
+                  "npm_config_cache" => "npm-cache"] as $key => $dir) {
+            if (($env[$key] ?? null) !== $argv[2]."/web/".$dir) {
+                fwrite(STDERR, "Unexpected web directory for ".$key.PHP_EOL);
+                exit(1);
+            }
+        }
+        echo "PASS: web audit directory settings".PHP_EOL;
+    ' "$build_dir/web.php" "$state"
+
+    chgrp "$web_group" "$build_dir/web.php"
+    chmod 0640 "$build_dir/web.php"
+    mv -T -- "$build_dir/web.php" "$state/config/web.php"
+    rmdir -- "$build_dir"
+)
+```
+
+Stop on failure; do not switch Apache to an unverified cache. A failed build may leave a private staging directory containing sensitive configuration; handle it privately through the deployment procedure. If npm settings were omitted, adjust the build and verification consistently. Verify the maintenance cache uses the maintenance paths and both caches refer to the same approved database, queue, persistent application cache/lock namespace, app key and authorization settings. Never print or share either complete cache file. The audit homes are separate from Laravel's **shared** application cache.
+
+The Laravel framework's [configuration caching documentation](https://laravel.com/docs/13.x/configuration#configuration-caching) describes cached configuration; `APP_CONFIG_CACHE` selects the cache file before application bootstrap.
+
+### Step 6 — Configure Apache2 for this application's web cache
+
+Locate the existing Apache site or Alias configuration for the actual application, for example:
+
+```bash
+sudo grep -RnF "$app" /etc/apache2/sites-enabled/ /etc/apache2/conf-enabled/
+```
+
+Back up the reviewed Apache configuration privately. Inside the existing `<Directory "/var/www/my-laravel-app/public">` block for this application, add the following directive (adapt the literal path). If there is no such block, have the administrator add an appropriately scoped one without replacing existing access controls, Alias or FPM handler settings.
+
+```apache
+ProxyFCGISetEnvIf "true" APP_CONFIG_CACHE "/var/lib/my-laravel-app-auditor/config/web.php"
+```
+
+This [Apache mod_proxy_fcgi directive](https://httpd.apache.org/docs/2.4/mod/mod_proxy_fcgi.html#proxyfcgisetenvif) passes the selected cache path to the PHP-FPM request. It needs Apache 2.4.26 or newer and the proxy_fcgi module. Do not set it globally or in a shared FPM pool for multiple applications. A dedicated pool may instead provide its own equivalent environment setting; choose one consistent mechanism. Do not change the handler, public URL or existing application subpath.
+
+Test first, then reload Apache only if the configuration test succeeds:
+
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+Use the approved host procedure to reload the affected PHP-FPM runtime if required (for example, to refresh OPcache), and refresh affected idle workers. Do not reopen traffic until the deployment is verified. If the site fails, restore the reviewed previous Apache configuration and its matching cache/release; keep independent traffic and writer holds until verification succeeds.
+
+### Step 7 — Verify from both accounts and the browser
+
+Check each directory with its actual executing identity. For the example layout:
+
+```bash
+(
+    set -e
+    for dir in composer composer-cache npm-cache; do
+        test -w "$state/maintenance/$dir"
+        sudo -u "$web_user" test -w "$state/web/$dir"
+        if sudo -u "$web_user" test -r "$state/maintenance/$dir" ||
+           sudo -u "$web_user" test -w "$state/maintenance/$dir" ||
+           sudo -u "$web_user" test -x "$state/maintenance/$dir"; then
+            echo "FAIL: maintenance directory accessible to web identity" >&2
+            exit 1
+        fi
+        echo "PASS: separated $dir"
+    done
+    sudo -u "$web_user" test -r "$state/config/web.php"
+    if sudo -u "$web_user" test -w "$state/config/web.php" ||
+       sudo -u "$web_user" test -w "$state/config"; then
+        echo "FAIL: web configuration is writable" >&2
+        exit 1
+    fi
+    echo "PASS: web configuration read-only"
+)
+```
+
+Adjust checks if existing protected maintenance paths were retained. Stop if any check fails. Also verify the web identity cannot replace the caches through parent directories or modify dependencies or recovery evidence. A directory check alone cannot establish application authorization.
+
+From the maintenance account:
+
+```bash
+php artisan env
+php artisan security:doctor
+php artisan security:audit --composer
+```
+
+For npm projects also run `php artisan security:audit --npm`. The doctor reports checks for the account running it; a CLI pass does not establish FPM access. A findings exit code of 1 is different from an incomplete audit (exit 2). See the exit-code table above.
+
+Use a restricted verification session on the actual HTTPS application URL, keeping the existing subpath (for example `/my-app/security-auditor`):
+
+- Verify that the expected application release is serving, guests and unauthorized accounts are denied, and an authorized administrator can open the Auditor.
+- Run the Composer audit and applicable npm audit in the dashboard. An incomplete audit is not a clean result.
+- Verify the read-only preview only when the separate permissions and remediation prerequisites permit it. Do not submit a production remediation job merely to test this installation.
+- Confirm the rest of the application works normally, with expected runtime and assets, before reopening traffic under the normal release procedure.
+
+If the dashboard reports `Audit directory is not writable for COMPOSER_HOME` (or another audit directory), compare the actual FPM identity, private paths, cache selection and effective permissions. Check that Apache has selected this application's web cache, not the maintenance cache; use private server diagnostics and never publish a phpinfo page or configuration dump. If `Runtime dependency permissions and ownership` fails, inspect the dependency modes, ownership and recovery filesystem using the production runbook. Do not start a remediation worker to fix either problem. A worker readiness warning can be normal for an audit-only installation or deliberately stopped production consumer.
+
+### Step 8 — Maintain the two caches when upgrading
+
+For every deployment, package upgrade, approved dependency change, configuration replacement or authorization change, refresh **both** configuration caches under the protected release procedure before reopening traffic. Repeat Step 5 using the same approved account-specific values, verify both caches and refresh the affected runtime processes. Do not let a generic `config:cache` command silently leave the web cache stale. Keep the Apache setting and web cache path consistent with the active release; include them in your deployment and recovery procedures.
+
+To uninstall, first follow [Uninstall safely](#uninstall-safely). During the reviewed release, remove the application-specific Apache cache override or intentionally retain it as part of the host's normal configuration management, regenerate the matching caches without Auditor settings and verify the site before retiring obsolete cache files. Retain required private audit records and recovery evidence, and never remove shared host paths or another application's caches.
+
+For production Composer remediation, continue to the [separate production activation and execution guide](production-remediation.md). This Apache/FPM setup does not authorize or execute remediation.
 
 ## Optional: schedule daily audits
 
@@ -478,7 +708,7 @@ php artisan security:audit --composer
 
 For npm projects, also run `php artisan security:audit --npm`. If you use the web dashboard, reload it and run a fresh Composer preview before approving any dependency changes.
 
-Do not deploy with unresolved failures. Review any advisory findings rather than treating them as successful remediation. Deploy through the application's usual release process with mutation activation disabled; refresh affected caches and restart idle workers with the updated dependencies. Run the doctor under the intended audit identity and verify the deployed application before separately approving reactivation.
+Do not deploy with unresolved failures. Review any advisory findings rather than treating them as successful remediation. Deploy through the application's usual release process with mutation activation disabled; refresh affected caches and restart idle workers with the updated dependencies. Run the doctor under the intended audit identity and verify the deployed application before separately approving reactivation. On Apache2/PHP-FPM installations using separate web and maintenance caches, [rebuild and verify both caches](#step-8--maintain-the-two-caches-when-upgrading) as part of every release.
 
 Keep this Auditor upgrade separate from dependency proposals prepared by the Auditor itself. For additional guidance, see [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
