@@ -33,6 +33,8 @@ If your infrastructure administrator has completed the one-time setup and approv
 
 No routine maintenance worker needs to run for an audit or preview.
 
+> **Testing on a new local Laravel installation?** A fresh development checkout may use `APP_ENV=local` and `APP_DEBUG=true`. The production remediation command will refuse a local environment. To rehearse the production workflow, first configure an isolated test instance with `APP_ENV=production`, `APP_DEBUG=false` and file-based maintenance, following [Step 6](#step-6--configure-and-approve-activation). Complete the approval and readiness checks before queueing work. Do not change the environment merely to bypass a refusal.
+
 If any step fails or the outcome is uncertain, stop and keep the appropriate protective hold. Do not force an update, remove a lock, or repeat a failed operation blindly.
 
 ## Configure and activate Composer remediation
@@ -164,6 +166,7 @@ Rebuild affected configuration caches through the normal deployment procedure (f
 As the intended maintenance account, run these commands one at a time:
 
 ```bash
+php artisan env
 php artisan security:doctor
 php artisan security-health:database
 php artisan security:deployment-lock --check-admission
@@ -175,6 +178,8 @@ If your application uses a custom health command, run that instead. For npm appl
 ```bash
 php artisan security:audit --npm
 ```
+
+Before approving remediation, confirm that `php artisan env` reports `production` and that the doctor's **Production debug disabled** check passes. Check the effective configuration under both identities as described above; stale configuration caches can otherwise hide `.env` changes.
 
 Doctor exit code 0 means no failed checks, not necessarily that every prerequisite is satisfied. Resolve failures and relevant warnings, establish safe worker permissions independently, and verify the application login, served release and access restrictions. An audit exits 0 for clean/not applicable, 1 for findings and 2 for incomplete. Findings are a reason to review a proposed fix; an incomplete audit is not a clean result.
 
@@ -250,7 +255,7 @@ A dry run does not install updates. For terminal-only diagnostics use `php artis
 
 **Application administrator (in the browser):**
 
-1. When the plan and maintenance window are agreed, click **Queue approved Composer remediation**.
+1. Confirm that the infrastructure administrator has verified the effective production environment (`APP_ENV=production`), disabled debug (`APP_DEBUG=false`) and completed the readiness checks. When the plan and maintenance window are agreed, click **Queue approved Composer remediation**.
 2. Read the confirmation and approve only that reviewed operation.
 3. Record the operation ID or find the new entry in Remediation History (`/security-auditor/history` relative to the application's base URL).
 4. Confirm the operation is queued and tell the maintenance operator which operation was approved.
@@ -264,6 +269,9 @@ Submit while authorized dashboard access is available, before normal Laravel mai
 **Infrastructure administrator (on the host):**
 
 1. Hold incoming traffic using the host's independently controlled maintenance mechanism (for example the existing load balancer or reverse-proxy maintenance procedure). Drain active requests and pause all competing writers, including web processes, ordinary queue jobs, scheduler tasks, release deployments and other hosts sharing the workload. Keep the hold throughout verification or recovery. The exact service commands depend on the host; use the application's established maintenance runbook.
+
+   **Local rehearsal using `composer run dev`:** In the terminal for this application, press Ctrl+C to stop the development session before running `php artisan down`. Confirm that its child processes (including the HTTP server, ordinary queue listener or worker, and Vite dev server, if present) have stopped. Stop any other competing writers too. Do not start a separate Auditor worker; Step 5 starts the dedicated consumer itself. Restart the development session only after the checks and safe reopening in Step 7.
+
 2. Confirm the selected operation is the only queued remediation and there is no unresolved history or recovery evidence. If the queue does not match approved history, stop for review. No other worker may consume this queue.
 3. Log in as the configured non-root maintenance account and confirm `pwd`, `whoami` and `id -u`. Do not run Composer or the worker as root.
 4. Ensure the application is not already in another operator's maintenance session. Create your own file-based maintenance state once (do not replace it during execution):
@@ -356,7 +364,7 @@ This consumes previously approved work only. The Auditor does not generate appro
 | Composer dry-run failed / repository access or authentication failed | Compare the web and terminal executable, UID and private Composer home/cache. Run `php artisan security:composer-doctor` or `php artisan security:composer-repository laravel/framework` (replace with an actually locked package). These diagnostics do not install dependencies; a cache hit does not prove fresh authentication. Review private logs, not public credentials. |
 | No Composer lockfile changes proposed / plan unavailable | Review advisories and the reason. Do not approve an empty or unreviewable plan; do not disable platform or advisory checks. |
 | Cannot approve / 403 / expired preview | Check restrictive Laravel gates or quoted administrator IDs, config cache, production opt-in and current preview. Run a fresh preview; do not weaken authorization. |
-| Production execution unavailable | Keep the hold. Check the intended UID, maintenance ownership, shared cache, queue/history, health command, permissions and recovery state. Never force a retry. |
+| Production execution unavailable | Keep the hold. Check `php artisan env` (must report `production`) and `php artisan security:doctor` (including disabled debug). Verify the intended UID, maintenance ownership, shared cache, queue/history, health command, permissions and recovery state. A local environment is refused even if a preview or queue submission worked. Inspect any existing queued approval before further action; do not change the environment to bypass a refusal or force a retry. |
 
 See [troubleshooting](troubleshooting.md) and the [CLI reference](cli-reference.md). Do not publish raw solver output, authentication file contents or private paths unnecessarily.
 
