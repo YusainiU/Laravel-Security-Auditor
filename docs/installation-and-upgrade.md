@@ -167,7 +167,7 @@ Publish the default configuration once:
 php artisan vendor:publish --tag=security-auditor-config
 ```
 
-This makes `config/security-auditor.php` available in your application. If it is already published, merge new settings manually: do not overwrite it using `--force`. Literal PHP configuration values take precedence over environment-variable defaults.
+This makes `config/security-auditor.php` available in your application. If it is already published, merge new settings manually: do not overwrite it using `--force`. If you specifically need a fresh copy during an upgrade, follow the [safe configuration replacement procedure](#optional--replace-a-previously-published-configuration). Literal PHP configuration values take precedence over environment-variable defaults.
 
 Basic auditing does not need package database tables. The audit-only dashboard still uses your application's existing login and runtime services (such as its cache). Before enabling database-backed Auditor features, ask your maintainer to back up the database, inspect pending package and application migrations and review:
 
@@ -357,6 +357,76 @@ composer require 'simplydigital/laravel-security-auditor:1.0.2'
 ```
 
 Review the lockfile diff before accepting the upgrade. Upgrading from v1.0.0, v1.0.1 or the v1.0.2 development candidates requires no additional Auditor migration or configuration republish. If you are upgrading from an older release, inspect pending migrations with `php artisan migrate:status` and merge new published configuration keys without overwriting local settings. Back up the database and apply reviewed migrations through the normal release procedure.
+
+### Optional — Replace a previously published configuration
+
+The Composer upgrade updates the package's bundled configuration but does not overwrite your application's existing `config/security-auditor.php`. For upgrades from v1.0.0, v1.0.1 or the v1.0.2 candidates, replacing this file is not required. Normally, keep your customized configuration and merge any new settings from the installed package manually.
+
+If your configuration is outdated or you specifically want a fresh copy, follow these steps **after installing the new package and before Step 3**. This is a configuration replacement, not an uninstall. Work in your backed-up development checkout as a non-root account. Settle any outstanding operations first, keep mutation disabled and approvals paused, and stop application processes (including `composer run dev` and any workers or schedulers for this checkout) while you replace and review the configuration. Never delete recovery evidence or replace configuration during an active or unresolved operation.
+
+**1. Move the old configuration to a private backup.**
+
+From the application root, if an existing regular file is present, run the following commands in Bash:
+
+```bash
+(
+    set -e
+    [[ -f config/security-auditor.php && ! -L config/security-auditor.php ]]
+    backup_dir=$(mktemp -d "$HOME/security-auditor-config.XXXXXXXX")
+    mv -- config/security-auditor.php "$backup_dir/security-auditor.php"
+    printf 'Old configuration saved in: %s\n' "$backup_dir"
+)
+```
+
+If the old file does not exist, skip the move and proceed to publishing. If it is a symbolic link or the move fails, stop and ask your maintainer to review the layout. Keep the printed backup path. Do not store the old file in Laravel's `config/` directory or a public web directory, and do not share its contents.
+
+**2. Publish the new configuration.**
+
+```bash
+php artisan vendor:publish --tag=security-auditor-config
+ls -l config/security-auditor.php
+```
+
+This publishes the configuration from the newly installed package. There is no need to use `--force` because the old file has been moved. If publishing fails, stop and restore the previous file from the private backup before investigating.
+
+**3. Compare the two files and restore your approved custom settings.**
+
+Open the backed-up file and the new `config/security-auditor.php` in your editor side by side. Alternatively, replace `/path/to/printed-backup-directory` with the directory printed in Step 1 and compare privately:
+
+```bash
+diff -u /path/to/printed-backup-directory/security-auditor.php config/security-auditor.php
+```
+
+Differences are expected. Retain new keys and defaults while merging the settings appropriate to your installation. In particular, review:
+
+- The `authorization` section: administrator IDs, kept as strings, and any existing application gates. The new file has empty ID lists by default.
+- Web access, the dedicated maintenance UID, health command, queue connection and explicitly approved remediation settings.
+- Trusted executables, account-specific cache paths and any other local overrides.
+
+Keep your existing `.env` file and review the effective settings: values in it can enable features through the new defaults, and literal PHP values can override environment defaults. Keep mutation disabled until the normal separate activation review is complete. Never copy obsolete settings blindly or grant broader permissions to restore access.
+
+**4. Refresh and verify.**
+
+In the development checkout, run:
+
+```bash
+php -l config/security-auditor.php
+php artisan config:clear
+php artisan route:clear
+php artisan security:doctor
+```
+
+Run each command only if the previous one succeeded. Review the effective authorization and configuration before restarting processes. Verify dashboard access for the intended administrator and denial for guests and unauthorized users. For production, rebuild affected caches and restart idle processes according to the approved deployment procedure; keep mutation disabled until acceptance and separate approval are complete.
+
+If the replacement is unsuccessful, keep application processes stopped. Restore the previous file using the actual path printed in Step 1, then refresh the caches again:
+
+```bash
+cp -p /path/to/printed-backup-directory/security-auditor.php config/security-auditor.php
+php artisan config:clear
+php artisan route:clear
+```
+
+Run the cache commands only if the copy succeeds. If the previous file is incompatible with the new package, use your backed-up application to roll back the upgrade. Keep the backup for future reference. Do not delete `.env`, database records, snapshots or recovery evidence to refresh configuration.
 
 ### Step 3 — Verify and deploy normally
 
