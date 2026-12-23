@@ -234,6 +234,7 @@ In your development copy:
 ```bash
 php artisan config:clear
 php artisan route:clear
+php artisan package:discover --ansi
 php artisan route:list --name=security-auditor
 ```
 
@@ -257,7 +258,7 @@ Check all three cases before making the dashboard available:
 - An ordinary logged-in user without permission is denied access.
 - An authorized administrator can open the dashboard and run the applicable audit.
 
-A 403 response usually means access is denied. A 404 may indicate the dashboard is disabled, Livewire is unavailable, routes are cached, or the URL is incorrect. Use the [dashboard guide](web-dashboard.md) and [troubleshooting](troubleshooting.md) to investigate rather than weakening authorization.
+A 403 response usually means access is denied. A 404 may indicate the dashboard is disabled, Livewire is unavailable, routes are cached, or the URL is incorrect. If routes are missing on production, follow [the cache and route refresh procedure](#step-5--build-separate-laravel-configuration-caches) below. Use the [dashboard guide](web-dashboard.md) and [troubleshooting](troubleshooting.md) to investigate rather than weakening authorization.
 
 ## Production deployment: Apache2 and PHP-FPM
 
@@ -361,11 +362,23 @@ If a reviewed file or directory grants group or other write access, arrange corr
 
 Laravel loads cached configuration instead of re-reading `.env` on each request. Merely changing an FPM environment variable while sharing the worker's existing config cache will not select new Auditor paths.
 
-Build the normal maintenance cache with the approved maintenance `.env` and the usual protected release procedure. For an installation using the default cache location, with the release and its cache parent already protected, run as the maintenance account:
+Build the normal maintenance cache with the approved maintenance `.env` and the usual protected release procedure. If the dashboard returns HTTP 404 and `php artisan route:list --name=security-auditor` returns no routes, first confirm the package and Livewire 4 are installed, `SECURITY_AUDITOR_WEB_ENABLED=true` is present once in `.env`, and the published configuration does not override `web_enabled` to false. The routes are conditional on the effective dashboard setting and Livewire availability. A stale configuration or route cache can keep them unregistered even after the `.env` setting changes.
+
+**Refresh configuration, routes and package discovery before checking the dashboard.** From the Laravel application root, as the non-root maintenance account, with traffic and competing writers held as required and cache parents protected, run this sequence for the default maintenance cache location. Stop if any command fails:
 
 ```bash
-(umask 0027; php artisan config:cache)
+(
+    set -e
+    umask 0027
+    php artisan config:clear
+    php artisan route:clear
+    php artisan package:discover --ansi
+    php artisan config:cache
+    php artisan route:list --name=security-auditor
+)
 ```
+
+When the dashboard is enabled, the route list should include `security-auditor` (dashboard), `security-auditor/history` and `security-auditor/backups`. Route registration is not authorization; test access separately. If routes remain missing, review the effective `security-auditor.web_enabled` value, package discovery and Livewire rather than adding manual routes or weakening permissions. The command does not clear the shared application cache or change dependencies.
 
 Keep the existing cache path used by CLI/worker invocations; if the host uses a customized `APP_CONFIG_CACHE`, retain that established path. Verify the resulting cache permissions and do not clear both caches blindly or make `bootstrap/cache` web-writable to permit cache generation.
 
@@ -403,7 +416,13 @@ Generate the web cache as the maintenance account with the three web-specific en
 )
 ```
 
-Stop on failure; do not switch Apache to an unverified cache. A failed build may leave a private staging directory containing sensitive configuration; handle it privately through the deployment procedure. If npm settings were omitted, adjust the build and verification consistently. Verify the maintenance cache uses the maintenance paths and both caches refer to the same approved database, queue, persistent application cache/lock namespace, app key and authorization settings. Never print or share either complete cache file. The audit homes are separate from Laravel's **shared** application cache.
+Stop on failure; do not switch Apache to an unverified cache. A failed build may leave a private staging directory containing sensitive configuration; handle it privately through the deployment procedure. If npm settings were omitted, adjust the build and verification consistently. For hosts using a separate web cache, the preceding maintenance refresh alone is not sufficient: complete the web cache build above even if the CLI route list now passes. With the new web cache installed, verify the route list for that configuration as the maintenance account:
+
+```bash
+APP_CONFIG_CACHE="$state/config/web.php" php artisan route:list --name=security-auditor
+```
+
+If the deployment uses route caching, rebuild it only after verifying both configurations register the same intended routes, using the host's reviewed release procedure. Verify the maintenance cache uses the maintenance paths and both caches refer to the same approved database, queue, persistent application cache/lock namespace, app key and authorization settings. Never print or share either complete cache file. The audit homes are separate from Laravel's **shared** application cache.
 
 The Laravel framework's [configuration caching documentation](https://laravel.com/docs/13.x/configuration#configuration-caching) describes cached configuration; `APP_CONFIG_CACHE` selects the cache file before application bootstrap.
 
