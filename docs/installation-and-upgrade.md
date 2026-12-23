@@ -356,7 +356,7 @@ Only when the proposed changes are accepted, install:
 composer require 'simplydigital/laravel-security-auditor:1.0.2'
 ```
 
-Review the lockfile diff before accepting the upgrade. Upgrading from v1.0.0, v1.0.1 or the v1.0.2 development candidates requires no additional Auditor migration or configuration republish. If you are upgrading from an older release, inspect pending migrations with `php artisan migrate:status` and merge new published configuration keys without overwriting local settings. Back up the database and apply reviewed migrations through the normal release procedure.
+Review the lockfile diff before accepting the upgrade. No new Auditor migrations were introduced between v1.0.0 and v1.0.2, and upgrades from those stable releases or the v1.0.2 development candidates do not require a configuration republish. However, an earlier installation may have missing or unapplied migrations, and an upgrade from an older release can introduce new database tables and columns. Always check the migration status in Step 3. Merge new configuration keys without overwriting local settings.
 
 ### Optional — Replace a previously published configuration
 
@@ -416,7 +416,7 @@ php artisan route:clear
 php artisan security:doctor
 ```
 
-Run each command only if the previous one succeeded. Review the effective authorization and configuration before restarting processes. Verify dashboard access for the intended administrator and denial for guests and unauthorized users. For production, rebuild affected caches and restart idle processes according to the approved deployment procedure; keep mutation disabled until acceptance and separate approval are complete.
+Run each command only if the previous one succeeded. If the doctor reports missing database tables, check for pending migrations in Step 3 before activating any affected feature. Review the effective authorization and configuration before restarting processes. Verify dashboard access for the intended administrator and denial for guests and unauthorized users. For production, rebuild affected caches and restart idle processes according to the approved deployment procedure; keep mutation disabled until acceptance and separate approval are complete.
 
 If the replacement is unsuccessful, keep application processes stopped. Restore the previous file using the actual path printed in Step 1, then refresh the caches again:
 
@@ -428,7 +428,44 @@ php artisan route:clear
 
 Run the cache commands only if the copy succeeds. If the previous file is incompatible with the new package, use your backed-up application to roll back the upgrade. Keep the backup for future reference. Do not delete `.env`, database records, snapshots or recovery evidence to refresh configuration.
 
-### Step 3 — Verify and deploy normally
+### Step 3 — Check and apply database migrations
+
+Composer installs the new package files, but it does not automatically apply the package's pending Laravel database migrations. The Auditor registers its bundled migrations with Laravel; there is no separate migration publishing step.
+
+After the package upgrade (and any optional configuration replacement), check the database before enabling database-backed features or resuming remediation.
+
+**1. Back up the database.** Keep a verified backup of the intended application database and preserve existing remediation history, queue records and recovery evidence. Confirm that the application connects to the intended development or test database. Keep approvals paused, mutation disabled and competing processes stopped.
+
+**2. Check which migrations are pending.**
+
+```bash
+php artisan migrate:status
+```
+
+Review the entries marked `Pending`. Older Auditor versions can lack tables for retention settings, backup verification and other operation records, or changes to existing tables. Even if your previous version was v1.0.0 or v1.0.1, migrations that were never applied may still be pending. If no migrations are pending, no database change is necessary: continue to Step 4.
+
+**3. Apply the reviewed pending migrations.**
+
+Once you have a database backup and have reviewed and approved all pending migrations, run in your development checkout:
+
+```bash
+php artisan migrate
+```
+
+This creates missing tables and applies schema changes defined by the pending migrations. It can also apply pending migrations from the host application and other packages, not just the Auditor. Do not proceed with unexpected or destructive migrations. Never use `migrate:fresh`, `migrate:refresh` or a database reset as an upgrade step; these can destroy existing records. The optional legacy orchestration retirement migration is outside the ordinary migration path and is not required for a normal upgrade.
+
+**4. Verify the result.**
+
+```bash
+php artisan migrate:status
+php artisan security:doctor
+```
+
+Confirm that the approved migrations are marked `Ran` and the database-backed checks for the features you use pass. If a migration fails or the database state is uncertain, stop, keep remediation disabled and ask your maintainer to inspect the error and backup. Do not rerun blindly or reopen an application with unresolved migration failures.
+
+For a production deployment, apply the approved schema changes through the application's normal backed-up migration and release procedure, with the appropriate maintenance and writer holds, before enabling the upgraded application or reactivating remediation.
+
+### Step 4 — Verify and deploy normally
 
 Run the application's own tests in isolation and check:
 
