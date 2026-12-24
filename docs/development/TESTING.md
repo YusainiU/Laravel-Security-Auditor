@@ -256,3 +256,7 @@ env -u AUDITOR_TEST_MYSQL_SOCKET php tests/production-queue-integration.php "$la
 ```
 
 The queue replay verifies strict schema rejection before consumption, tagged v1.0.2 `DONE` with unresolved history, migration and staged review against the original dependency tree, a real Laravel failed-job event when the terminal update is rejected, preserved pending evidence after mutation, and a new approval after reconciliation and permission correction. The fixture also exercises a linked package and rejects changes to its inventory. MySQL trigger failures use synthetic diagnostics and the original permission stop uses real fixture file modes.
+
+## Documented runtime permission helper
+
+Set `AUDITOR_TEST_PERMISSION_GUIDE=1` when running `tests/production-queue-integration.php` on Linux with util-linux `script`. The fixture extracts the Bash function from the installation guide and exercises it against ordinary vendor files and a linked package. It uses a private pseudo-terminal to test cancellation and approval. The checks cover wrong authority, active worker locks, reserved jobs, pending markers, hard links, permission-bit preservation and an unchanged lockfile.

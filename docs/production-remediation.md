@@ -1,6 +1,6 @@
 # Production dependency remediation — step-by-step guide
 
-This guide explains how to review, approve and safely install Composer security updates on a live Laravel application using Laravel Security Auditor v1.0.2.
+This guide explains how to review, approve and safely install Composer security updates on a live Laravel application using Laravel Security Auditor v1.0.3.
 
 A security audit identifies known vulnerabilities. A remediation preview shows proposed dependency changes without applying them. **Approving a preview queues the work; it does not install the updates.** An infrastructure administrator must execute the queued operation during an approved maintenance window.
 
@@ -453,7 +453,7 @@ If any requirement cannot be met, keep production mutation disabled and use revi
 
 Before enabling the worker, apply the reviewed history migration and run `security:doctor` as the maintenance identity. Review both **Remediation history schema** and **Unresolved remediation history**. The worker confirms a terminal row on the writer database. Treat a nonzero worker-command exit or unverified terminal result as requiring investigation.
 
-Use the deployment process to fix unsafe runtime modes, such as directory mode `2775`, executable mode `775` and regular-file mode `664`. Confirm the exact affected paths and intended owners first. Removing group and other write bits from those reviewed examples leaves `2755`, `755` and `644` respectively. Keep intentional read/traverse or more restrictive modes and diagnose owner, cross-device and hard-link failures separately. When an operation is still marked `running`, [verify and acknowledge the original pre-mutation stop](backup-and-recovery.md#review-a-verified-pre-mutation-permission-stop) before changing the inventoried modes.
+Use the [inventory-based permission inspection and correction procedure](installation-and-upgrade.md#script--inspect-and-correct-runtime-dependency-permissions) to review unsafe runtime modes, such as directory mode `2775`, executable mode `775` and regular-file mode `664`. Confirm the exact affected paths and intended owners first. Removing group and other write bits from those reviewed examples leaves `2755`, `755` and `644` respectively. Keep intentional read/traverse or more restrictive modes and diagnose owner, cross-device and hard-link failures separately. When an operation is still marked `running`, [verify and acknowledge the original pre-mutation stop](backup-and-recovery.md#review-a-verified-pre-mutation-permission-stop) before changing the inventoried modes.
 
 The installation owner should verify these items before reopening traffic:
 

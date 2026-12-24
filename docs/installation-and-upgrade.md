@@ -1,6 +1,6 @@
 # Installation, upgrade, and uninstall
 
-This guide takes you through installing Laravel Security Auditor v1.0.2, running your first security check, and optionally enabling the dashboard and scheduled audits.
+This guide takes you through installing Laravel Security Auditor v1.0.3, running your first security check, and optionally enabling the dashboard and scheduled audits.
 
 You install the Auditor **inside an existing Laravel application**. It is not a separate website or server application.
 
@@ -8,7 +8,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 
 | I want to… | Where to start |
 | --- | --- |
-| Check my application for vulnerable dependencies | [Install v1.0.2](#install-v102) |
+| Check my application for vulnerable dependencies | [Install v1.0.3](#install-v103) |
 | See the results in my web browser | [Optional: enable the web dashboard](#optional-enable-the-web-dashboard) |
 | Deploy the dashboard on an Apache2/PHP-FPM production server | [Production deployment](#production-deployment-apache2-and-php-fpm) |
 | Run security checks every day | [Optional: schedule daily audits](#optional-schedule-daily-audits) |
@@ -17,7 +17,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 
 Start with auditing only. You do not need a dedicated queue worker, systemd service, database migration or web dashboard to run basic command-line audits.
 
-## Install v1.0.2
+## Install v1.0.3
 
 ### Step 1 — Prepare your application
 
@@ -78,7 +78,7 @@ This adds the public GitHub repository to your application's Composer configurat
 First ask Composer to show what it would install or change without applying the installation:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.2' --dry-run
+composer require 'simplydigital/laravel-security-auditor:1.0.3' --dry-run
 ```
 
 Review the proposed packages and versions. If Composer reports a conflict, proposes unexpected changes or the preview fails, stop and seek help. Do not bypass platform checks or force unrelated dependency upgrades.
@@ -88,7 +88,7 @@ Review the proposed packages and versions. If Composer reports a conflict, propo
 If the preview is acceptable, run:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.2'
+composer require 'simplydigital/laravel-security-auditor:1.0.3'
 ```
 
 Wait for Composer to finish. Review the changes to your application's `composer.json` and `composer.lock` before accepting them. Laravel discovers the package automatically through Composer.
@@ -102,7 +102,7 @@ composer check-platform-reqs
 php artisan security:doctor
 ```
 
-Look for version `1.0.2` (or `v1.0.2`), registered `security:` commands and passing platform requirements.
+Look for version `1.0.3` (or `v1.0.3`), registered `security:` commands and passing platform requirements.
 
 The doctor checks the installation from the account that runs it. It can report warnings for optional features you have not set up. Exit code 0 means no failed checks, not necessarily that every feature is ready. Investigate failed checks and warnings relevant to the features you intend to use.
 
@@ -373,12 +373,12 @@ auditor_permissions() {
     php /dev/stdin "$@" <<'PHP'
 <?php
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Cache, DB};
 use Illuminate\Support\Facades\Queue;
 use Simplydigital\SecurityAuditor\Models\Remediation;
 use Simplydigital\SecurityAuditor\Reporting\{
     DependencySnapshot, DeploymentLock, LiveRecoveryState, MaintenanceIdentity,
-    OrchestrationRepository, ProductionRemediation, WorkerPermissions
+    OrchestrationRepository, ProductionRemediation, WorkerPermissions, WorkerReadiness
 };
 
 function runPermissionCheck(array $args): int
@@ -406,7 +406,20 @@ function runPermissionCheck(array $args): int
     }
 
     $lock = new DeploymentLock();
-    $maintenance = null;
+    $holds = [];
+    $assertNoWork = static function (): void {
+        $connection = ProductionRemediation::queueConnection();
+        $queue = config('queue.connections.'.$connection);
+        $queued = $queue['driver'] === 'database'
+            ? DB::connection($queue['connection'] ?? null)->table($queue['table'])->useWritePdo()
+                ->where('queue', WorkerReadiness::QUEUE)->exists()
+            : Queue::connection($connection)->size(WorkerReadiness::QUEUE) !== 0;
+        if ($queued || Remediation::hasBlockingHistory()
+            || (new OrchestrationRepository())->hasUnresolvedOperation()
+            || DB::table('security_auditor_orchestrations')->useWritePdo()->where('state', 'requested')->exists()) {
+            throw new DomainException('Outstanding remediation work exists. Preserve the evidence and review history first.');
+        }
+    };
     try {
         if ($apply) {
             if (config('app.maintenance.driver', 'file') !== 'file'
@@ -414,18 +427,18 @@ function runPermissionCheck(array $args): int
                 throw new DomainException('Correction requires an approved file-maintenance window.');
             }
             $maintenance = MaintenanceIdentity::capture(storage_path('framework/down'), $uid);
+            foreach (['production-worker', 'web-audit', 'submission'] as $key) {
+                $hold = Cache::lock('security-auditor:'.$key, 1900);
+                if (!$hold->get()) {
+                    throw new DomainException('Auditor work is active. Wait for it to settle.');
+                }
+                $holds[] = $hold;
+            }
             if (!$lock->acquire(DeploymentLock::path())) {
                 throw new DomainException('The deployment lock is occupied. Do not force it.');
             }
             (new LiveRecoveryState($workspace, $root))->assertClear();
-            $connection = ProductionRemediation::queueConnection();
-            if (Remediation::hasBlockingHistory()
-                || (new OrchestrationRepository())->hasUnresolvedOperation()
-                || DB::table('security_auditor_orchestrations')->useWritePdo()
-                    ->where('state', 'requested')->exists()
-                || Queue::connection($connection)->size('security-remediation') !== 0) {
-                throw new DomainException('Outstanding remediation work exists. Preserve the evidence and review history first.');
-            }
+            $assertNoWork();
         }
 
         $snapshot = new DependencySnapshot();
@@ -457,7 +470,7 @@ function runPermissionCheck(array $args): int
             $meta = $inspect($path);
             if (($meta['mode'] & 0022) !== 0) {
                 $unsafe[$path] = $meta;
-                printf("%04o %s\n", $meta['mode'] & 07777, $relative);
+                printf("%04o %s\n", $meta['mode'] & 07777, json_encode($relative, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
             }
         }
         printf("Checked %d paths; %d grant group/other write access.\n",
@@ -492,11 +505,20 @@ function runPermissionCheck(array $args): int
                 }
             }
         }
-        if (!$lock->held(DeploymentLock::path()) || !app()->isDownForMaintenance()
-            || !MaintenanceIdentity::matches(storage_path('framework/down'), $maintenance)) {
-            throw new DomainException('The maintenance or deployment hold was lost.');
-        }
+        $assertHeld = static function () use ($lock, $holds, $maintenance): void {
+            foreach ($holds as $hold) {
+                if (!$hold->isOwnedByCurrentProcess()) {
+                    throw new DomainException('An Auditor lock expired. Review the remaining entries before continuing.');
+                }
+            }
+            if (!$lock->held(DeploymentLock::path())
+                || !MaintenanceIdentity::matches(storage_path('framework/down'), $maintenance)) {
+                throw new DomainException('The maintenance or deployment hold was lost.');
+            }
+        };
+        $assertHeld();
         (new LiveRecoveryState($workspace, $root))->assertClear();
+        $assertNoWork();
         foreach ($unsafe as $path => $meta) {
             $current = $inspect($path);
             foreach (['dev', 'ino', 'uid', 'gid', 'mode', 'nlink'] as $key) {
@@ -509,12 +531,16 @@ function runPermissionCheck(array $args): int
                 throw new DomainException('Permission correction stopped; review all entries before continuing.');
             }
         }
+        $assertHeld();
         [$entries, $linked] = $snapshot->preflight($root.'/vendor', $backup);
         $snapshot->runtimePermissions($root, $entries, $linked, $workspace);
         echo "PASS: Runtime dependency permissions and ownership.\n";
         return 0;
     } finally {
         $lock->release();
+        foreach (array_reverse($holds) as $hold) {
+            $hold->release();
+        }
     }
 }
 
@@ -778,20 +804,9 @@ For npm, use the [reviewed lockfile proposal workflow](advanced/update-proposals
 
 Keep experimental orchestration, isolated application test runner and manual rollback disabled for ordinary audit-only installations and follow the production runbook's separate restrictions for any approved mutation. For approved non-production Composer remediation, consult the [dedicated worker guide](web-dashboard.md#non-production-background-workflow). See [backup and recovery](backup-and-recovery.md) before enabling any mutation. A dependency snapshot is not a full application or database backup.
 
-## Upgrade to the v1.0.3 candidate
-
-1. Confirm the installed version and freeze new approvals, maintenance schedules, replays and competing writers. Back up the application release, Composer files, dependency tree including linked packages, published configuration, database and private recovery evidence. Keep a verified copy under the deployment owner's control.
-2. If a v1.0.2 operation is still `running` after a permission refusal, [use the staged review first](backup-and-recovery.md#review-from-a-staged-candidate). Retain the original dependency tree through acknowledgement.
-3. In a disposable copy or release-build checkout, install only the Auditor from the exact reviewed commit using the [candidate instructions](RELEASE-v1.0.3.md#install-an-exact-candidate). Review the targeted lockfile diff and test the release with live mutation disabled.
-4. Keep the existing published configuration or [review and merge it](#optional--replace-a-previously-published-configuration). Existing local gates, account-specific paths, queue settings and environment overrides must be preserved. Review the new `2026_12_24_000001_widen_security_auditor_remediation_message` migration and [apply it through the backed-up migration procedure](#step-3--check-and-apply-database-migrations). It widens `message` to nullable text without narrowing it on downgrade.
-5. Deploy the reviewed release with the normal application workflow. [Rebuild both caches](#step-8--maintain-the-two-caches-when-upgrading), verify the web account's read-only access to both Composer inputs, and run the doctor from the intended maintenance context.
-6. Follow the [runtime permission inspection and correction script](#script--inspect-and-correct-runtime-dependency-permissions) after deploying the reviewed dependency tree and the [owner acceptance checks](production-remediation.md#v103-history-and-permission-checks), then verify real application health independently before reopening. Keep old approvals settled and run a fresh preview for any new remediation.
-
-Use the stable Composer constraint `simplydigital/laravel-security-auditor:1.0.3` only after the release is published.
-
 ## Upgrade an existing installation
 
-Follow these steps to upgrade an existing installation, including v1.0.0, v1.0.1 or a pinned development candidate, to v1.0.2. Perform the upgrade in a backed-up development checkout, not directly on the live website.
+Follow these steps to upgrade an existing installation, including v1.0.0, v1.0.1, v1.0.2 or a pinned development candidate, to v1.0.3. Perform the upgrade in a backed-up development checkout, not directly on the live website.
 
 ### Step 1 — Check the installed version and prepare
 
@@ -799,7 +814,7 @@ Follow these steps to upgrade an existing installation, including v1.0.0, v1.0.1
 composer show --locked simplydigital/laravel-security-auditor
 ```
 
-Read the [changelog](../CHANGELOG.md) and [v1.0.2 release notes](RELEASE-v1.0.2.md). Freeze new approvals, pause relevant scheduled execution and settle active and outstanding work and recovery holds before upgrading. Preserve configuration, snapshots, queue state, verification and remediation history. If an operation is unresolved, keep its protective state and follow [backup and recovery](backup-and-recovery.md) before proceeding.
+Read the [changelog](../CHANGELOG.md) and [v1.0.3 release notes](RELEASE-v1.0.3.md). Freeze new approvals, pause relevant scheduled execution and settle active and outstanding work and recovery holds before upgrading. Preserve configuration, snapshots, queue state, verification and remediation history. If an operation is unresolved, keep its protective state and follow [backup and recovery](backup-and-recovery.md) before proceeding. For a verified pre-mutation permission stop recorded as running, use the [staged review](backup-and-recovery.md#review-from-a-staged-candidate) before installing the package or correcting the original dependency modes.
 
 ### Step 2 — Preview and install the approved version
 
@@ -814,20 +829,20 @@ composer config --unset repositories.auditor-preview
 If you used a different name for a temporary GitHub or local path repository, remove that entry instead. The following command replaces the temporary branch and commit constraint with the stable version. Preserve `--dev` in both commands if the package was listed under `require-dev`, or add `--update-no-dev` for an existing installation that excludes development dependencies. Preview the upgrade:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.2' --dry-run
+composer require 'simplydigital/laravel-security-auditor:1.0.3' --dry-run
 ```
 
 Only when the proposed changes are accepted, install:
 
 ```bash
-composer require 'simplydigital/laravel-security-auditor:1.0.2'
+composer require 'simplydigital/laravel-security-auditor:1.0.3'
 ```
 
-Review the lockfile diff before accepting the upgrade. No new Auditor migrations were introduced between v1.0.0 and v1.0.2, and upgrades from those stable releases or the v1.0.2 development candidates do not require a configuration republish. However, an earlier installation may have missing or unapplied migrations, and an upgrade from an older release can introduce new database tables and columns. Always check the migration status in Step 3. Merge new configuration keys without overwriting local settings.
+Review the lockfile diff before accepting the upgrade. The v1.0.3 migration widens remediation history diagnostics to nullable text. Apply it before enabling production remediation. Existing published configuration can be retained, with local settings preserved.
 
 ### Optional — Replace a previously published configuration
 
-The Composer upgrade updates the package's bundled configuration but does not overwrite your application's existing `config/security-auditor.php`. For upgrades from v1.0.0, v1.0.1 or the v1.0.2 candidates, replacing this file is not required. Normally, keep your customized configuration and merge any new settings from the installed package manually.
+The Composer upgrade updates the package's bundled configuration but does not overwrite your application's existing `config/security-auditor.php`. Upgrading from v1.0.0 through v1.0.2 or a v1.0.3 candidate does not require replacing this file. Normally, keep your customized configuration and merge any new settings from the installed package manually.
 
 If your configuration is outdated or you specifically want a fresh copy, follow these steps **after installing the new package and before Step 3**. This is a configuration replacement, not an uninstall. Work in your backed-up development checkout as a non-root account. Settle any outstanding operations first, keep mutation disabled and approvals paused, and stop application processes (including `composer run dev` and any workers or schedulers for this checkout) while you replace and review the configuration. Never delete recovery evidence or replace configuration during an active or unresolved operation.
 
@@ -909,7 +924,7 @@ After the package upgrade (and any optional configuration replacement), check th
 php artisan migrate:status
 ```
 
-Review the entries marked `Pending`. Older Auditor versions can lack tables for retention settings, backup verification and other operation records, or changes to existing tables. Even if your previous version was v1.0.0 or v1.0.1, migrations that were never applied may still be pending. If no migrations are pending, no database change is necessary: continue to Step 4.
+Review the entries marked `Pending`. For v1.0.3, look for `2026_12_24_000001_widen_security_auditor_remediation_message`. If an approved staged review already applied it, verify the migration is marked `Ran` and the doctor reports a compatible history schema. Older Auditor versions can lack tables for retention settings, backup verification and other operation records, or changes to existing tables. Even if your previous version was v1.0.0 or v1.0.1, migrations that were never applied may still be pending. If no migrations are pending, no database change is necessary: continue to Step 4.
 
 **3. Apply the reviewed pending migrations.**
 

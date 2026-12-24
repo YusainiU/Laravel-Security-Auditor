@@ -449,6 +449,64 @@ PHP);
     check($history($fresh)->status === 'completed' && file_get_contents($root.'/vendor/runtime.txt') === '1.0.1'
         && $history($job)->status === 'stopped', 'Fresh remediation failed or rewrote acknowledged history.');
 
+    if (getenv('AUDITOR_TEST_PERMISSION_GUIDE') === '1') {
+        $checksBefore = $GLOBALS['checks'];
+        $guide = file_get_contents(dirname(__DIR__).'/docs/installation-and-upgrade.md');
+        check(preg_match('/^auditor_permissions\(\) \{.*?^PHP\R\}$/ms', $guide, $function) === 1
+            && str_contains($function[0], 'exit(1);'), 'Documented permission helper could not be extracted.');
+        file_put_contents($root.'/permissions.sh', $function[0]."\n".'auditor_permissions "$@"'."\n");
+        $permissionRun = static function (int $expected, array $args = [], ?string $reply = null) use ($root): string {
+            $command = ['bash', $root.'/permissions.sh', ...$args];
+            if ($reply !== null) {
+                $command = ['script', '-qec', implode(' ', array_map('escapeshellarg', $command)), '/dev/null'];
+            }
+            $process = new Process($command, $root, ['APP_ENV' => 'production'], $reply, 20);
+            $exit = $process->run();
+            $output = $process->getOutput().$process->getErrorOutput();
+            check($exit === $expected, 'Documented permission helper exit '.$exit.' expected '.$expected.': '.$output);
+            return $output;
+        };
+        $modes = static function (string $path) use ($root): int {
+            clearstatcache(true, $root.'/'.$path);
+            return fileperms($root.'/'.$path) & 07777;
+        };
+        $paths = ['vendor/runtime.txt' => 0664, 'packages/Local' => 02775, 'packages/Local/baseline.txt' => 0775];
+        foreach ($paths as $path => $mode) chmod($root.'/'.$path, $mode);
+        $lockHash = hash_file('sha256', $root.'/composer.lock');
+        $apply = ['--apply', '--confirm-quiesced'];
+        $output = $permissionRun(1);
+        check(str_contains($output, '3 grant group/other write access') && str_contains($output, 'packages/Local/baseline.txt'),
+            'Inspection missed a linked package or incorrect mode: '.$output);
+        $permissionRun(1, ['--apply']);
+        $permissionRun(1, $apply);
+        check(str_contains($permissionRun(1, $apply, "CANCEL\n"), 'Cancelled'), 'Declining correction did not cancel.');
+        link($root.'/vendor/runtime.txt', $root.'/outside-inventory');
+        $permissionRun(1, $apply, "REMOVE-WRITE\n");
+        unlink($root.'/outside-inventory');
+        touch($marker);
+        $permissionRun(1, $apply, "REMOVE-WRITE\n");
+        check(is_file($marker), 'Permission helper removed the pending marker.');
+        unlink($marker);
+        $queueId = DB::table('jobs')->insertGetId(['queue' => WorkerReadiness::QUEUE, 'payload' => '{}',
+            'reserved_at' => time(), 'attempts' => 1, 'available_at' => time(), 'created_at' => time()]);
+        check(str_contains($permissionRun(1, $apply, "REMOVE-WRITE\n"), 'Outstanding remediation work'), 'Reserved job did not block correction.');
+        DB::table('jobs')->where('id', $queueId)->delete();
+        touch($root.'/wrong-worker');
+        $permissionRun(1, $apply, "REMOVE-WRITE\n");
+        unlink($root.'/wrong-worker');
+        $workerLock = Illuminate\Support\Facades\Cache::lock('security-auditor:production-worker', 60);
+        check($workerLock->get(), 'Permission fixture could not hold worker lock.');
+        $permissionRun(1, $apply, "REMOVE-WRITE\n");
+        $workerLock->release();
+        foreach ($paths as $path => $mode) check($modes($path) === $mode, 'An inspection or refusal changed '.$path);
+        $permissionRun(0, $apply, "REMOVE-WRITE\n");
+        $permissionRun(0);
+        foreach ($paths as $path => $mode) check($modes($path) === ($mode & ~0022), 'Correction changed unexpected bits for '.$path);
+        check($lockHash === hash_file('sha256', $root.'/composer.lock') && is_link($root.'/vendor/fixture/local')
+            && is_file($root.'/storage/framework/down'), 'Correction changed Composer or maintenance evidence.');
+        echo 'Documented runtime permission helper passed '.($GLOBALS['checks'] - $checksBefore)." checks.\n";
+    }
+
     $reset();
     $rejectHistory('completed');
     $uncertain = $submit();

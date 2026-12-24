@@ -1,11 +1,12 @@
 # Changelog
 
-## v1.0.3 candidate
+## v1.0.3
 
 - Expand existing remediation history diagnostics to nullable text and retain history across upgrades and downgrades.
 - Verify terminal history on the primary database, fail the worker job when the write cannot be verified, and check schema compatibility before production execution.
 - Add maintenance-only inspection and acknowledgement for verified pre-mutation permission stops with retained backup and independent health evidence.
 - Report unresolved history, configuration cache age, incompatible schema and submission failures with actionable diagnostics.
+- Document inventory-based runtime permission inspection and interactive correction for regular and supported linked dependencies.
 
 ## v1.0.2
 
