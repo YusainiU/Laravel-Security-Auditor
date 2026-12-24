@@ -1,0 +1,33 @@
+#!/usr/bin/env php
+<?php
+
+// Run only the held-operation review from a trusted out-of-tree candidate.
+$root = getcwd();
+$args = array_slice($argv, 1);
+if ($root === false || !is_file($root.'/artisan') || !is_file($root.'/vendor/autoload.php')
+    || !is_file($root.'/bootstrap/app.php') || count($args) !== 3
+    || !preg_match('/^[a-f0-9-]{36}$/D', $args[0]) || $args[1] !== '--confirm-quiesced'
+    || ($args[2] !== '--inspect-pre-mutation' && !preg_match('/^--acknowledge-pre-mutation=[A-Z][A-Z0-9]{1,11}-[0-9]{1,16}$/D', $args[2]))) {
+    fwrite(STDERR, "Run from the held application's root. Supply the operation UUID, --confirm-quiesced and one pre-mutation review option.\n");
+    exit(1);
+}
+
+require $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$prefix = 'Simplydigital\\SecurityAuditor\\';
+foreach (get_declared_classes() as $class) {
+    if (str_starts_with($class, $prefix)) {
+        fwrite(STDERR, "The application loaded Auditor code before the staged review could start. Keep the hold and inspect its bootstrap.\n");
+        exit(1);
+    }
+}
+spl_autoload_register(static function (string $class) use ($prefix): void {
+    if (str_starts_with($class, $prefix)) {
+        $file = dirname(__DIR__).'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+        if (is_file($file)) require $file;
+    }
+}, true, true);
+
+exit($app->handleCommand(new Symfony\Component\Console\Input\ArgvInput([
+    $argv[0], 'security:recovery-reconcile', ...$args, '--no-interaction',
+])));

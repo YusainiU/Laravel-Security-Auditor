@@ -2,7 +2,7 @@
 namespace Simplydigital\SecurityAuditor\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Simplydigital\SecurityAuditor\Reporting\OrchestrationRepository;
+use Simplydigital\SecurityAuditor\Reporting\{HistoryPersistenceFailure, OrchestrationRepository};
 
 final class Remediation extends Model
 {
@@ -53,21 +53,47 @@ final class Remediation extends Model
 
     public static function record(string $id, array $fields): void
     {
-        $record = self::query()->whereKey($id)->firstOrFail();
-        $record->forceFill($fields)->saveOrFail();
+        $record = self::query()->useWritePdo()->whereKey($id)->where('status', 'running')->firstOrFail();
+        if (!$record->forceFill($fields)->saveOrFail()) {
+            throw new \RuntimeException('Remediation verification history could not be saved.');
+        }
     }
 
-    // Only the executing job, while holding the deployment lock, may call this
-    // after its own completion marker fails to clear.
+    // Only the executing job may demote its completed row while holding the deployment lock.
     public static function completionUncertain(string $id): void
     {
-        self::query()->whereKey($id)->where('backup_id',$id)->where('status','completed')
-            ->update(['status'=>'interrupted','message'=>'Completion recorded but recovery marker clearance failed. Keep offline and review independently.','finished_at'=>now()]);
+        self::transition(self::query()->whereKey($id)->where('backup_id', $id)->where('status', 'completed'),
+            $id, 'interrupted', 'Completion recorded but recovery marker clearance failed. Keep offline and review independently.');
     }
 
     public static function finish(string $id, string $status, string $message): void
     {
-        self::query()->whereKey($id)->whereIn('status',['queued','running'])
-            ->update(['status'=>$status,'message'=>$message,'finished_at'=>now()]);
+        self::transition(self::query()->whereKey($id)->whereIn('status', ['queued', 'running']), $id, $status, $message);
+    }
+
+    public static function interruptIfActive(string $id, string $message): void
+    {
+        self::transition(self::query()->whereKey($id)->whereIn('status', ['queued', 'running']), $id, 'interrupted', $message, optional: true);
+    }
+
+    private static function transition(\Illuminate\Database\Eloquent\Builder $query, string $id, string $status, string $message, bool $optional = false): void
+    {
+        // Messages at these call sites are package-authored summaries. Keep them on one bounded line.
+        $message = preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u', ' ', $message) ?? 'Remediation diagnostic unavailable.';
+        $message = mb_substr(trim($message), 0, 512, 'UTF-8');
+        try {
+            $updated = $query->update(['status' => $status, 'message' => $message, 'finished_at' => now()]);
+            if ($optional && $updated === 0) {
+                return;
+            }
+            $persisted = self::query()->useWritePdo()->whereKey($id)->first(['status', 'message', 'finished_at']);
+            if ($updated === 1 && $persisted?->status === $status && $persisted->message === $message && $persisted->finished_at !== null) {
+                return;
+            }
+        } catch (\Throwable) {
+            // Do not propagate SQL or its bindings into queue, dashboard or failed job diagnostics.
+        }
+
+        throw new HistoryPersistenceFailure();
     }
 }

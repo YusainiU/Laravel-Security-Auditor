@@ -15,9 +15,23 @@ if ($argc !== 2 || !is_file($argv[1])) {
 
 function check(bool $condition, string $message): void
 {
+    $GLOBALS['checks'] = ($GLOBALS['checks'] ?? 0) + 1;
     if (!$condition) {
         throw new RuntimeException($message);
     }
+}
+
+$legacy = getenv('AUDITOR_TEST_V102_SOURCE');
+$socket = getenv('AUDITOR_TEST_MYSQL_SOCKET');
+if ($legacy !== false && ($socket === false || !is_file($legacy.'/src/Jobs/RemediateComposer.php'))) {
+    throw new RuntimeException('A v1.0.2 replay needs strict MySQL and an extracted release checkout.');
+}
+$database = 'auditor_fixture_'.bin2hex(random_bytes(8));
+$mysql = null;
+if ($socket !== false) {
+    check(str_starts_with($socket, '/tmp/auditor-mysql.') && is_dir(dirname($socket)), 'Supply an isolated MySQL fixture socket.');
+    $mysql = new PDO('mysql:unix_socket='.$socket, 'root');
+    $mysql->exec('CREATE DATABASE '.$database);
 }
 
 $root = sys_get_temp_dir().'/auditor-queue-'.bin2hex(random_bytes(12));
@@ -26,17 +40,24 @@ check(mkdir($root, 0700), 'Fixture unavailable.');
 try {
     foreach (['bootstrap/cache', 'storage/framework', 'storage/app/security-auditor/backups',
         'storage/app/security-auditor/live-recovery', 'storage/app/security-auditor/composer',
-        'storage/app/security-auditor/composer-cache', 'vendor/composer', 'routes'] as $dir) {
+        'storage/app/security-auditor/composer-cache', 'vendor/composer', 'vendor/fixture', 'packages/Local', 'routes'] as $dir) {
         mkdir($root.'/'.$dir, 0700, true);
     }
     touch($root.'/database.sqlite');
+    file_put_contents($root.'/bootstrap/database.php', '<?php return '.var_export($mysql === null
+        ? ['driver' => 'sqlite', 'database' => $root.'/database.sqlite']
+        : ['driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+            'username' => 'root', 'strict' => true, 'charset' => 'utf8mb4'], true).';');
     touch($root.'/storage/app/security-auditor/deployment.lock');
     file_put_contents($root.'/bootstrap/paths.php', '<?php return '.var_export([
         realpath($argv[1]), dirname(__DIR__).'/src/',
     ], true).';');
+    file_put_contents($root.'/vendor/autoload.php', '<?php require_once '.var_export(realpath($argv[1]), true).';');
+    if ($legacy !== false) file_put_contents($root.'/bootstrap/legacy', realpath($legacy).'/src/');
     file_put_contents($root.'/bootstrap/app.php', <<<'PHP'
 <?php
 [$autoload, $source] = require __DIR__.'/paths.php';
+if (is_file(__DIR__.'/use-legacy')) $source = file_get_contents(__DIR__.'/legacy');
 require $autoload;
 spl_autoload_register(static function (string $class) use ($source): void {
     $prefix = 'Simplydigital\\SecurityAuditor\\';
@@ -54,22 +75,23 @@ $app = Illuminate\Foundation\Application::configure($root)
 $app->useEnvironmentPath($root);
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class, static function ($app) use ($root): void {
     $app->instance('env', 'production');
+    $database = require $root.'/bootstrap/database.php';
+    if (is_file($root.'/unavailable-database')) $database['database'] = $root.'/absent.sqlite';
     $app['config']->set([
         'app.env' => 'production',
         'app.debug' => false,
         'app.maintenance.driver' => 'file',
         'auth.providers.users.driver' => 'database',
         'auth.providers.users.table' => 'users',
-        'database.default' => 'sqlite',
-        'database.connections.sqlite.database' => $root.(is_file($root.'/unavailable-database') ? '/absent.sqlite' : '/database.sqlite'),
-        'database.connections.sqlite.url' => null,
+        'database.default' => 'fixture',
+        'database.connections.fixture' => $database,
         'cache.default' => 'database',
-        'cache.stores.database.connection' => 'sqlite',
-        'cache.stores.database.lock_connection' => 'sqlite',
+        'cache.stores.database.connection' => 'fixture',
+        'cache.stores.database.lock_connection' => 'fixture',
         'cache.stores.database.table' => 'cache',
         'cache.stores.database.lock_table' => 'cache_locks',
         'cache.prefix' => 'auditor-fixture',
-        'queue.connections.database.connection' => 'sqlite',
+        'queue.connections.database.connection' => 'fixture',
         'queue.connections.database.table' => 'jobs',
         'queue.connections.database.retry_after' => 2000,
         'security-auditor.authorization.run-security-audit' => ['1'],
@@ -87,7 +109,7 @@ $app->booted(static function () use ($root): void {
         'security-auditor.remediation.enabled' => true,
         'security-auditor.remediation.allow_production' => true,
         'security-auditor.remediation.production_scheduled' => is_file($root.'/schedule-enabled'),
-        'security-auditor.remediation.production_worker_uid' => posix_geteuid(),
+        'security-auditor.remediation.production_worker_uid' => posix_geteuid() + (int) is_file($root.'/wrong-worker'),
         'security-auditor.remediation.production_health_command' => is_file($root.'/custom-health') ? 'security-health:queue' : 'security-health:database',
         'security-auditor.remediation.connection' => 'database',
         'security-auditor.executables.composer' => $root.'/composer-fixture',
@@ -140,12 +162,17 @@ if (in_array('install', $argv, true)) {
 exit(in_array('check-platform-reqs', $argv, true) ? 0 : 2);
 PHP);
     chmod($root.'/composer-fixture', 0700);
+    file_put_contents($root.'/packages/Local/composer.json', '{"name":"fixture/local","version":"1.0.0"}');
+    file_put_contents($root.'/packages/Local/baseline.txt', 'linked baseline');
+    symlink('../../packages/Local', $root.'/vendor/fixture/local');
     $packages = [
         ['name' => 'fixture/dependency', 'version' => '1.0.0'],
         ['name' => 'simplydigital/laravel-security-auditor', 'version' => '1.0.0'],
+        ['name' => 'fixture/local', 'version' => '1.0.0', 'dist' => ['type' => 'path', 'url' => 'packages/Local'],
+            'transport-options' => ['relative' => true]],
     ];
     $reset = static function () use ($root, $packages): void {
-        file_put_contents($root.'/composer.json', '{"name":"fixture/queue"}');
+        file_put_contents($root.'/composer.json', '{"name":"fixture/queue","repositories":[{"type":"path","url":"packages/Local"}]}');
         file_put_contents($root.'/composer.lock', json_encode(['packages' => $packages, 'packages-dev' => []]));
         file_put_contents($root.'/vendor/composer/installed.json', json_encode(['packages' => $packages, 'dev' => false]));
         file_put_contents($root.'/vendor/runtime.txt', '1.0.0');
@@ -153,8 +180,15 @@ PHP);
     $reset();
     $app = require $root.'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
-    $run = static function (int $expected, string ...$args) use ($root): void {
-        $command = new Process([PHP_BINARY, $root.'/artisan', ...$args, '--no-interaction', '--no-ansi'], $root, [
+    $run = static function (int $expected, string ...$args) use ($root): string {
+        $entry = $root.'/artisan';
+        if ($args[0] === 'fixture-held-review') {
+            $entry = dirname(__DIR__).'/bin/security-auditor-held-review';
+            array_shift($args);
+        }
+        $commandArgs = [PHP_BINARY, $entry, ...$args];
+        if ($entry === $root.'/artisan') array_push($commandArgs, '--no-interaction', '--no-ansi');
+        $command = new Process($commandArgs, $root, [
             'APP_ENV' => 'production',
             'APP_CONFIG_CACHE' => $root.'/bootstrap/cache/config.php',
             'APP_PACKAGES_CACHE' => $root.'/bootstrap/cache/packages.php',
@@ -162,8 +196,15 @@ PHP);
         ], null, 30);
         $actual = $command->run();
         check($actual === $expected, implode(' ', $args)." returned {$actual}: ".$command->getOutput().$command->getErrorOutput());
+        return $command->getOutput();
     };
+    if ($legacy !== false) touch($root.'/bootstrap/use-legacy');
     $run(0, 'migrate', '--force');
+    if ($legacy !== false) unlink($root.'/bootstrap/use-legacy');
+    if ($mysql !== null) {
+        check(str_contains(DB::selectOne('SELECT @@SESSION.sql_mode AS mode')->mode, 'STRICT_TRANS_TABLES'),
+            'MySQL session is not strict.');
+    }
     Schema::create('users', static function (Blueprint $table): void {
         $table->id();
         $table->boolean('active');
@@ -197,25 +238,6 @@ PHP);
     auth()->shouldUse('fixture-other');
     check($gate->forUser($provider->retrieveById(1))->denies('run-security-audit'), 'Unexpected guard could audit.');
     auth()->shouldUse('web');
-    Illuminate\Support\Facades\Artisan::call('security:doctor');
-    $doctor = Illuminate\Support\Facades\Artisan::output();
-    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
-        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*PASS/', $doctor) === 1,
-        'Doctor did not report passing snapshot and runtime preflights.');
-    $mode = fileperms($root.'/vendor/runtime.txt') & 0777;
-    chmod($root.'/vendor/runtime.txt', $mode | 0020);
-    check(Illuminate\Support\Facades\Artisan::call('security:doctor') === 1, 'Doctor accepted unsafe production dependency permissions.');
-    $doctor = Illuminate\Support\Facades\Artisan::output();
-    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
-        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*FAIL/', $doctor) === 1
-        && str_contains($doctor, 'group or other write access') && !str_contains($doctor, 'runtime.txt')
-        && scandir($root.'/storage/app/security-auditor/backups') === ['.', '..']
-        && (fileperms($root.'/vendor/runtime.txt') & 0777) === ($mode | 0020), 'Doctor wrote a backup, modified permissions or exposed private details.');
-    chmod($root.'/vendor/runtime.txt', $mode);
-    touch($root.'/unavailable-database');
-    $run(1, 'security-health:database');
-    unlink($root.'/unavailable-database');
-    $run(0, 'security-health:database');
     $submit = static function (): string {
         $id = (string) Str::uuid();
         Remediation::enqueue($id, '1');
@@ -226,7 +248,62 @@ PHP);
         return $id;
     };
     $history = static fn (string $id) => Remediation::query()->findOrFail($id);
+    $rejectHistory = static function (string $state) use ($mysql): void {
+        $condition = "NEW.status = ".DB::getPdo()->quote($state);
+        if ($mysql !== null) {
+            DB::unprepared("CREATE TRIGGER fixture_history_failure BEFORE UPDATE ON security_auditor_remediations FOR EACH ROW
+                BEGIN IF $condition THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture-sql-private'; END IF; END");
+        } else {
+            DB::unprepared("CREATE TRIGGER fixture_history_failure BEFORE UPDATE ON security_auditor_remediations
+                WHEN $condition BEGIN SELECT RAISE(ABORT, 'fixture-sql-private'); END");
+        }
+    };
     $work = ['security:remediation-work', '--confirm-quiesced'];
+    if ($legacy !== false) {
+        $run(0, 'down');
+        chmod($root.'/vendor/runtime.txt', 0664);
+        $job = $submit();
+        $output = $run(1, ...$work);
+        check(str_contains($output, 'nullable text message column') && $history($job)->status === 'queued',
+            'The candidate worker consumed an approval on an outdated schema.');
+        touch($root.'/bootstrap/use-legacy');
+        $output = $run(1, ...$work);
+        check(preg_match('/RemediateComposer.*DONE/', $output) === 1 && $history($job)->status === 'running'
+            && $history($job)->message === null && $history($job)->finished_at === null
+            && $history($job)->verification['baseline']['status'] === 'passed'
+            && $history($job)->backup_id === $job && Queue::connection('database')->size(WorkerReadiness::QUEUE) === 0
+            && str_contains(Illuminate\Support\Facades\Cache::get('security-auditor:job:'.$job), 'History persistence failed'),
+            'Tagged v1.0.2 did not reproduce the unresolved operation and misleading DONE event.');
+        $migration = dirname(__DIR__).'/database/migrations/2026_12_24_000001_widen_security_auditor_remediation_message.php';
+        $run(0, 'migrate', '--force', '--realpath', '--path='.$migration);
+        $run(0, 'fixture-held-review', $job, '--confirm-quiesced', '--inspect-pre-mutation');
+        $run(0, 'fixture-held-review', $job, '--confirm-quiesced', '--acknowledge-pre-mutation=INC-102');
+        check($history($job)->status === 'stopped' && $history($job)->finished_at !== null,
+            'The staged candidate failed to acknowledge v1.0.2 history.');
+        unlink($root.'/bootstrap/use-legacy');
+        chmod($root.'/vendor/runtime.txt', 0644);
+        $run(0, 'up');
+    }
+    Illuminate\Support\Facades\Artisan::call('security:doctor');
+    $doctor = Illuminate\Support\Facades\Artisan::output();
+    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
+        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*PASS/', $doctor) === 1,
+        'Doctor did not report passing snapshot and runtime preflights.');
+    $backupsBeforeDoctor = scandir($root.'/storage/app/security-auditor/backups');
+    $mode = fileperms($root.'/vendor/runtime.txt') & 0777;
+    chmod($root.'/vendor/runtime.txt', $mode | 0020);
+    check(Illuminate\Support\Facades\Artisan::call('security:doctor') === 1, 'Doctor accepted unsafe production dependency permissions.');
+    $doctor = Illuminate\Support\Facades\Artisan::output();
+    check(preg_match('/Dependency snapshot preflight\s*\|\s*PASS/', $doctor) === 1
+        && preg_match('/Runtime dependency permissions and ownership\s*\|\s*FAIL/', $doctor) === 1
+        && str_contains($doctor, 'group or other write access') && !str_contains($doctor, 'runtime.txt')
+        && scandir($root.'/storage/app/security-auditor/backups') === $backupsBeforeDoctor
+        && (fileperms($root.'/vendor/runtime.txt') & 0777) === ($mode | 0020), 'Doctor wrote a backup, modified permissions or exposed private details.');
+    chmod($root.'/vendor/runtime.txt', $mode);
+    touch($root.'/unavailable-database');
+    $run(1, 'security-health:database');
+    unlink($root.'/unavailable-database');
+    $run(0, 'security-health:database');
     $job = $submit();
     $run(1, ...$work);
     check($history($job)->status === 'queued', 'Worker consumed a job outside maintenance.');
@@ -279,6 +356,16 @@ PHP);
     $run(1, ...$review);
     check(is_file($marker) && $history($job)->status === 'recovered', 'Failed health cleared the recovery hold.');
     unlink($root.'/fail-baseline');
+    $rejectHistory('recovered');
+    $run(1, ...$review);
+    check(is_file($marker) && $history($job)->status === 'recovered', 'A failed restore review write cleared the recovery marker.');
+    DB::unprepared('DROP TRIGGER fixture_history_failure');
+    $rejectHistory('reconciled');
+    $run(1, ...$review);
+    check(!is_file($marker) && $history($job)->status === 'recovered'
+        && isset($history($job)->verification['production_restore_review']),
+        'A failed terminal write discarded durable restore review or cleared the history hold.');
+    DB::unprepared('DROP TRIGGER fixture_history_failure');
     $run(0, ...$review);
     check(!is_file($marker) && $history($job)->status === 'reconciled'
         && $history($job)->verification['production_restore_review']['health']['status'] === 'passed', 'Review was not recorded and settled.');
@@ -286,7 +373,95 @@ PHP);
     check(is_file(dirname($marker).'/transaction-'.$job.'/plan.json'), 'Restore review deleted the transaction evidence.');
     $run(1, ...$review);
     $run(0, ...$work);
-    echo "Production Artisan and database queue integration passed.\n";
+    $reset();
+    unlink($root.'/fail-updated');
+    // Record the exact permission refusal first with a healthy history database.
+    chmod($root.'/vendor/runtime.txt', 0664);
+    $job = $submit();
+    $run(1, ...$work);
+    check($history($job)->status === 'stopped' && strlen($history($job)->message) === 257
+        && $history($job)->finished_at !== null, 'Long permission stop was not persisted.');
+    check(!file_exists($marker) && file_get_contents($root.'/vendor/runtime.txt') === '1.0.0', 'Permission stop mutated dependencies.');
+
+    // Refuse only terminal writes while still allowing claim and baseline evidence.
+    $rejectHistory('stopped');
+    $job = $submit();
+    $output = $run(1, ...$work);
+    check(str_contains($output, 'Terminal remediation history could not be verified')
+        && preg_match('/RemediateComposer.*FAIL/', $output) === 1
+        && !str_contains($output, 'fixture-sql-private'), 'Work command concealed or leaked a terminal history error.');
+    check($history($job)->status === 'running' && $history($job)->message === null && $history($job)->finished_at === null
+        && Queue::connection('database')->size(WorkerReadiness::QUEUE) === 0, 'Failure hook fabricated a terminal history result or left queue work.');
+    DB::unprepared('DROP TRIGGER fixture_history_failure');
+    check(str_contains($run(1, ...$work), 'Unresolved remediation history blocks execution'), 'History no longer protects admission.');
+
+    $review = ['security:recovery-reconcile', $job, '--confirm-quiesced', '--acknowledge-pre-mutation=INC-103'];
+    $run(1, 'security:recovery-reconcile', $job, '--acknowledge-pre-mutation=INC-103');
+    touch($root.'/wrong-worker');
+    $run(1, ...$review);
+    unlink($root.'/wrong-worker');
+    touch($marker);
+    $run(1, ...$review);
+    check(file_exists($marker), 'Review removed a recovery marker.');
+    unlink($marker);
+    $transaction = dirname($marker).'/transaction-'.$job;
+    mkdir($transaction, 0700);
+    $run(1, ...$review);
+    rmdir($transaction);
+    touch($root.'/fail-baseline');
+    $run(1, ...$review);
+    unlink($root.'/fail-baseline');
+    foreach (['composer.json', 'vendor/runtime.txt', 'packages/Local/baseline.txt'] as $path) {
+        $original = file_get_contents($root.'/'.$path);
+        file_put_contents($root.'/'.$path, $original.' ');
+        $run(1, ...$review);
+        file_put_contents($root.'/'.$path, $original);
+    }
+    $backup = $root.'/storage/app/security-auditor/backups/'.$job.'/vendor/runtime.txt';
+    file_put_contents($backup, 'invalid');
+    $run(1, ...$review);
+    file_put_contents($backup, '1.0.0');
+    chmod($root.'/vendor/runtime.txt', 0644);
+    $run(1, ...$review);
+    chmod($root.'/vendor/runtime.txt', 0664);
+    foreach ([null, time()] as $reserved) {
+        $queueId = DB::table('jobs')->insertGetId(['queue' => WorkerReadiness::QUEUE, 'payload' => '{}',
+            'reserved_at' => $reserved, 'attempts' => 1, 'available_at' => time() + 60, 'created_at' => time()]);
+        $run(1, ...$review);
+        check(DB::table('jobs')->where('id', $queueId)->delete() === 1, 'Review altered conflicting queue work.');
+    }
+    $workerLock = Illuminate\Support\Facades\Cache::lock('security-auditor:production-worker', 60);
+    check($workerLock->get(), 'Fixture could not simulate active consumer lock.');
+    $run(1, ...$review);
+    $workerLock->release();
+    $run(0, 'fixture-held-review', $job, '--confirm-quiesced', '--inspect-pre-mutation');
+    check($history($job)->status === 'running', 'Read-only review changed history.');
+    $run(0, ...$review);
+    $saved = $history($job);
+    check($saved->status === 'stopped' && $saved->finished_at !== null && $saved->backup_id === $job
+        && $saved->verification['pre_mutation_review']['incident_reference'] === 'INC-103'
+        && $saved->verification['pre_mutation_review']['health']['status'] === 'passed'
+        && is_file($root.'/storage/framework/down'), 'Acknowledgement did not retain history, audit evidence or maintenance.');
+    $run(1, ...$review);
+    chmod($root.'/vendor/runtime.txt', 0644);
+    $fresh = $submit();
+    $run(0, ...$work);
+    check($history($fresh)->status === 'completed' && file_get_contents($root.'/vendor/runtime.txt') === '1.0.1'
+        && $history($job)->status === 'stopped', 'Fresh remediation failed or rewrote acknowledged history.');
+
+    $reset();
+    $rejectHistory('completed');
+    $uncertain = $submit();
+    $output = $run(1, ...$work);
+    DB::unprepared('DROP TRIGGER fixture_history_failure');
+    check(preg_match('/RemediateComposer.*FAIL/', $output) === 1 && !str_contains($output, 'fixture-sql-private')
+        && $history($uncertain)->status === 'running' && $history($uncertain)->finished_at === null
+        && file_exists($marker) && file_get_contents($root.'/vendor/runtime.txt') === '1.0.1',
+        'A post-mutation history failure misreported the outcome or cleared its recovery evidence.');
+    $run(1, 'security:recovery-reconcile', $uncertain, '--confirm-quiesced', '--inspect-pre-mutation');
+
+    echo 'Production Artisan and database queue integration passed ('.$GLOBALS['checks'].' checks, '
+        .($mysql === null ? 'SQLite' : 'MySQL strict').").\n";
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage()."\n");
     $failed = true;
@@ -295,5 +470,6 @@ PHP);
         $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
     }
     rmdir($root);
+    if ($mysql !== null) $mysql->exec('DROP DATABASE '.$database);
 }
 exit(isset($failed) ? 1 : 0);

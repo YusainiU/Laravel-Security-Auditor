@@ -110,6 +110,15 @@ final class InstallationDoctor
             }
             $add('Table '.$table, $ok, 'Check database connectivity and reviewed migrations.');
         }
+        $add('Remediation history schema', RemediationHistorySchema::compatible(), RemediationHistorySchema::HINT);
+        try {
+            $settled = !\Simplydigital\SecurityAuditor\Models\Remediation::query()->useWritePdo()
+                ->whereIn('status', ['running', 'interrupted', 'recovery_failed', 'recovered'])->exists();
+        } catch (\Throwable) {
+            $settled = false;
+        }
+        $add('Unresolved remediation history', $settled,
+            'Inspect running or unresolved operations and retained backups. Keep traffic held if recovery is unsettled.', $enabled);
         $connection = config('security-auditor.remediation.connection', 'database');
         $queue = is_string($connection) && trim($connection) !== '' ? config('queue.connections.'.$connection) : null;
         $add('Remediation queue connection', is_array($queue), 'Select an existing named queue connection in SECURITY_AUDITOR_QUEUE_CONNECTION.', $enabled);
@@ -150,6 +159,14 @@ final class InstallationDoctor
             $add('Duplicate environment keys', !$duplicates, 'Remove duplicate definitions: '.implode(', ', $duplicates));
         } else {
             $rows[] = ['check'=>'Duplicate environment keys','status'=>'warning','hint'=>'Environment file not readable; check manually.'];
+        }
+        if (method_exists(app(), 'configurationIsCached') && app()->configurationIsCached()) {
+            $cacheTime = @filemtime(app()->getCachedConfigPath());
+            $envTime = @filemtime($env);
+            $configTime = @filemtime(config_path('security-auditor.php'));
+            $add('Configuration cache timestamps', $cacheTime !== false
+                && max($envTime ?: 0, $configTime ?: 0) <= $cacheTime,
+                'Rebuild the active account configuration cache and verify effective settings.', false);
         }
         $ready = false;
         $record = null;

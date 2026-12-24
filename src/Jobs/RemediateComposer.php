@@ -3,6 +3,7 @@ namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Simplydigital\SecurityAuditor\Reporting\ProductionRemediation;
+use Simplydigital\SecurityAuditor\Reporting\HistoryPersistenceFailure;
 use Simplydigital\SecurityAuditor\Reporting\BackupFailure;
 use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
@@ -47,12 +48,15 @@ final class RemediateComposer implements ShouldQueue
     ): void {
         $key = 'security-auditor:job:'.$this->id;
         $status = function ($message) use ($key) {
-            try { Cache::put($key, $message, 86400); } catch (\Throwable $e) { report($e); }
+            try { Cache::put($key, $message, 86400); } catch (\Throwable) { /* History remains authoritative. */ }
         };
         if (!Remediation::claim($this->id, $this->userId, $guard !== null)) return;
         $finish = function (string $state, string $message) use ($status): void {
             try { Remediation::finish($this->id, $state, $message); }
-            catch (\Throwable $e) { report($e); $message .= ' History persistence failed; inspect worker logs.'; }
+            catch (HistoryPersistenceFailure $error) {
+                $status(HistoryPersistenceFailure::MESSAGE);
+                throw $error;
+            }
             $status($message);
         };
         if (app()->environment('production')) {
@@ -77,6 +81,7 @@ final class RemediateComposer implements ShouldQueue
         if (!$lock->get()) { $finish('busy', 'Busy; submit again.'); return; }
         $backup = null;
         $changed = false;
+        $completed = false;
         $runtimePermissions = [];
         $deployment = $guard === null ? new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock() : null;
         try {
@@ -269,16 +274,23 @@ final class RemediateComposer implements ShouldQueue
                 app(ProductionRemediation::class)->assertActive($this->id, $deployment);
             }
             $changed = false;
-            $finish('completed', 'Completed: audit and platform checks passed. Review application verification status.');
-            if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
+            $message = 'Completed: audit and platform checks passed. Review application verification status.';
+            Remediation::finish($this->id, 'completed', $message);
+            $completed = true;
             try {
                 $recoveryState->complete($this->id);
-            } catch (\Throwable $clearError) {
-                try { Remediation::completionUncertain($this->id); }
-                catch (\Throwable $historyError) { report($historyError); }
-                throw $clearError;
+            } catch (\Throwable) {
+                Remediation::completionUncertain($this->id);
+                throw new \RuntimeException('Recovery marker clearance could not be verified. Keep traffic held.');
             }
+            $status($message);
+        } catch (HistoryPersistenceFailure $error) {
+            $status(HistoryPersistenceFailure::MESSAGE);
+            throw $error;
         } catch (\Throwable $e) {
+            if ($completed) {
+                throw $e;
+            }
             // Avoid raw process exceptions containing environment or repository diagnostics.
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
@@ -315,8 +327,10 @@ final class RemediateComposer implements ShouldQueue
                 $finish(app()->environment('production') ? 'recovered' : 'rolled_back',
                     'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
                 // Retain marker for independent operator review and finalization.
+            } catch (HistoryPersistenceFailure $error) {
+                throw $error;
             } catch (\Throwable $restore) {
-                $finish('recovery_failed', 'Recovery failed. Stop using application; manually restore backup '.$this->id);
+                $finish('recovery_failed', 'Recovery failed. Keep application offline and inspect the retained backup.');
             }
         } finally {
             try { $deployment?->release(); } finally { $lock->release(); }
@@ -325,8 +339,21 @@ final class RemediateComposer implements ShouldQueue
 
     public function failed(?\Throwable $e): void
     {
-        try { Remediation::finish($this->id, 'interrupted', 'Worker interrupted; inspect backup before retrying.'); }
-        catch (\Throwable $error) { report($error); }
-        Cache::put('security-auditor:job:'.$this->id, 'Worker interrupted. Check backup '.$this->id.' and recover manually before retrying.', 86400);
+        if ($e instanceof HistoryPersistenceFailure) {
+            return;
+        }
+
+        $message = 'Worker interrupted. Keep traffic held and inspect the backup and recovery evidence.';
+        try {
+            Remediation::interruptIfActive($this->id, $message);
+        } catch (HistoryPersistenceFailure $error) {
+            report($error);
+            $message = HistoryPersistenceFailure::MESSAGE;
+        }
+        try {
+            Cache::put('security-auditor:job:'.$this->id, $message, 86400);
+        } catch (\Throwable) {
+            // History remains authoritative.
+        }
     }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.3 candidate
+
+- Expand existing remediation history diagnostics to nullable text and retain history across upgrades and downgrades.
+- Verify terminal history on the primary database, fail the worker job when the write cannot be verified, and check schema compatibility before production execution.
+- Add maintenance-only inspection and acknowledgement for verified pre-mutation permission stops with retained backup and independent health evidence.
+- Report unresolved history, configuration cache age, incompatible schema and submission failures with actionable diagnostics.
+
 ## v1.0.2
 
 - Support Composer's default symlinks for validated local path packages. Match standard `*` and `?` repository paths and normalize safe relative path spelling.

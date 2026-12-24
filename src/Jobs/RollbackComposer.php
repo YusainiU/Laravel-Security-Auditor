@@ -3,6 +3,7 @@ namespace Simplydigital\SecurityAuditor\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Simplydigital\SecurityAuditor\Reporting\ProductionRemediation;
+use Simplydigital\SecurityAuditor\Reporting\HistoryPersistenceFailure;
 use Simplydigital\SecurityAuditor\Reporting\BackupFailure;
 use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
 use Illuminate\Support\Facades\Cache;
@@ -44,6 +45,7 @@ final class RollbackComposer implements ShouldQueue
         $root = storage_path('app/security-auditor/backups');
         $safety = $root.'/'.$this->id;
         $changed = false;
+        $completed = false;
         $runtimePermissions = [];
         $stage = 'preflight';
         $deployment = new \Simplydigital\SecurityAuditor\Reporting\DeploymentLock();
@@ -168,15 +170,19 @@ final class RollbackComposer implements ShouldQueue
             }
             $changed = false;
             $finish('completed',$after['code'] === 0 ? 'Rollback installed; audit clean. Review application verification status.' : 'Rollback installed; audit findings remain. Do not deploy.');
-            if (!Remediation::query()->whereKey($this->id)->where('status','completed')->exists()) throw new \RuntimeException('Completion history not persisted; recovery marker retained');
+            $completed = true;
             try {
                 $recoveryState->complete($this->id);
-            } catch (\Throwable $clearError) {
-                try { Remediation::completionUncertain($this->id); }
-                catch (\Throwable $historyError) { report($historyError); }
-                throw $clearError;
+            } catch (\Throwable) {
+                Remediation::completionUncertain($this->id);
+                throw new \RuntimeException('Recovery marker clearance could not be verified. Keep traffic held.');
             }
+        } catch (HistoryPersistenceFailure $error) {
+            throw $error;
         } catch (\Throwable $e) {
+            if ($completed) {
+                throw $e;
+            }
             // Do not report raw process exceptions or repository diagnostics.
             if (!$changed) {
                 // A completion or marker persistence failure can occur after mutation.
@@ -212,12 +218,20 @@ final class RollbackComposer implements ShouldQueue
                 $finish(app()->environment('production') ? 'recovered' : 'rolled_back',
                     'Verified snapshot restored. Application remains offline; review recovery evidence before returning to service.');
                 // Retain marker for independent operator review and finalization.
+            } catch (HistoryPersistenceFailure $error) {
+                throw $error;
             } catch (\Throwable $recovery) {
                 $finish('recovery_failed','Rollback failed at '.$stage.' and recovery failed. Stop application and inspect safety backup.');
             }
         } finally { try { $deployment->release(); } finally { $lock->release(); } }
     }
     public function failed(?\Throwable $e): void {
-        Remediation::finish($this->id,'interrupted','Rollback interrupted; inspect safety backup before retrying.');
+        if (!$e instanceof HistoryPersistenceFailure) {
+            try {
+                Remediation::interruptIfActive($this->id, 'Rollback interrupted. Keep traffic held and inspect the safety backup.');
+            } catch (HistoryPersistenceFailure $error) {
+                report($error);
+            }
+        }
     }
 }

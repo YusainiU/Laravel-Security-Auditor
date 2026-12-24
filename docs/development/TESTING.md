@@ -237,3 +237,22 @@ An empty or rejected plan should show only the corresponding status and have no 
 ```
 
 After restoring v1.0.0, remove the temporary source directory printed by `printf '%s\n' "$auditor_candidate"`. Keep the private evidence directory for review.
+
+## Strict MySQL remediation history regression
+
+Use a disposable MySQL server running as the local non-root test account with networking disabled and a private Unix socket under `/tmp/auditor-mysql.*`. Keep strict SQL mode enabled at the server and connection levels. These scripts create and remove randomly named fixture databases and must use the isolated server. Set `laravel_autoload` to a trusted Laravel 12 or 13 autoloader. Extract the original migrations and v1.0.2 source from the signed or independently verified release references.
+
+```bash
+export AUDITOR_TEST_MYSQL_SOCKET=/tmp/auditor-mysql.EXAMPLE/mysql.sock
+auditor_releases=$(mktemp -d)
+for release in v1.0.0 v1.0.1 v1.0.2; do
+    mkdir "$auditor_releases/$release"
+    git archive "$release" | tar -xf - -C "$auditor_releases/$release"
+done
+php tests/remediation-history-mysql-integration.php "$auditor_releases"
+AUDITOR_TEST_V102_SOURCE="$auditor_releases/v1.0.2" \
+  php tests/production-queue-integration.php "$laravel_autoload"
+env -u AUDITOR_TEST_MYSQL_SOCKET php tests/production-queue-integration.php "$laravel_autoload"
+```
+
+The queue replay verifies strict schema rejection before consumption, tagged v1.0.2 `DONE` with unresolved history, migration and staged review against the original dependency tree, a real Laravel failed-job event when the terminal update is rejected, preserved pending evidence after mutation, and a new approval after reconciliation and permission correction. The fixture also exercises a linked package and rejects changes to its inventory. MySQL trigger failures use synthetic diagnostics and the original permission stop uses real fixture file modes.

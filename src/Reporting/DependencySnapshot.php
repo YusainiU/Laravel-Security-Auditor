@@ -175,6 +175,7 @@ final class DependencySnapshot
         }
 
         $permissions = [];
+        $unsafeMode = false;
         foreach ($paths as $name) {
             $path = $app.'/'.$name;
             $stat = WorkerPermissions::safePath($path) ? @stat($path) : false;
@@ -182,11 +183,12 @@ final class DependencySnapshot
             if ($recoveryWorkspace !== null) {
                 if ($stat['uid'] !== $uid) throw new \RuntimeException('Runtime dependency owner mismatch');
                 if ($stat['dev'] !== $device) throw new \RuntimeException('Runtime dependency device mismatch');
-                if (($stat['mode'] & 0022) !== 0) throw new \RuntimeException('Runtime dependency unsafe mode');
+                $unsafeMode = $unsafeMode || ($stat['mode'] & 0022) !== 0;
                 if (is_file($path) && $stat['nlink'] !== 1) throw new \RuntimeException('Runtime dependency hard link');
             }
             $permissions[$name] = [$stat['gid'], $stat['mode'] & (is_dir($path) ? 02777 : 0777)];
         }
+        if ($unsafeMode) throw new \RuntimeException('Runtime dependency unsafe mode');
         return $permissions;
     }
 

@@ -571,6 +571,17 @@ For npm, use the [reviewed lockfile proposal workflow](advanced/update-proposals
 
 Keep experimental orchestration, isolated application test runner and manual rollback disabled for ordinary audit-only installations and follow the production runbook's separate restrictions for any approved mutation. For approved non-production Composer remediation, consult the [dedicated worker guide](web-dashboard.md#non-production-background-workflow). See [backup and recovery](backup-and-recovery.md) before enabling any mutation. A dependency snapshot is not a full application or database backup.
 
+## Upgrade to the v1.0.3 candidate
+
+1. Confirm the installed version and freeze new approvals, maintenance schedules, replays and competing writers. Back up the application release, Composer files, dependency tree including linked packages, published configuration, database and private recovery evidence. Keep a verified copy under the deployment owner's control.
+2. If a v1.0.2 operation is still `running` after a permission refusal, [use the staged review first](backup-and-recovery.md#review-from-a-staged-candidate). Retain the original dependency tree through acknowledgement.
+3. In a disposable copy or release-build checkout, install only the Auditor from the exact reviewed commit using the [candidate instructions](RELEASE-v1.0.3.md#install-an-exact-candidate). Review the targeted lockfile diff and test the release with live mutation disabled.
+4. Keep the existing published configuration or [review and merge it](#optional--replace-a-previously-published-configuration). Existing local gates, account-specific paths, queue settings and environment overrides must be preserved. Review the new `2026_12_24_000001_widen_security_auditor_remediation_message` migration and [apply it through the backed-up migration procedure](#step-3--check-and-apply-database-migrations). It widens `message` to nullable text without narrowing it on downgrade.
+5. Deploy the reviewed release with the normal application workflow. [Rebuild both caches](#step-8--maintain-the-two-caches-when-upgrading), verify the web account's read-only access to both Composer inputs, and run the doctor from the intended maintenance context.
+6. Follow the [owner acceptance checks](production-remediation.md#v103-history-and-permission-checks) and verify real application health independently before reopening. Keep old approvals settled and run a fresh preview for any new remediation.
+
+Use the stable Composer constraint `simplydigital/laravel-security-auditor:1.0.3` only after the release is published.
+
 ## Upgrade an existing installation
 
 Follow these steps to upgrade an existing installation, including v1.0.0, v1.0.1 or a pinned development candidate, to v1.0.2. Perform the upgrade in a backed-up development checkout, not directly on the live website.

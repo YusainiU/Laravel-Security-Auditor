@@ -40,3 +40,43 @@ Preview retention with `php artisan security:backup-cleanup`. The database polic
 - **External utility.** Use only on a separately isolated non-production host. Keep traffic and writers stopped, retain the original file maintenance state, and use a trusted launcher installed outside the application. Inspection or staging does not clear an operation. A confirmed restore is a separate action. Verify the restored runtime and reconcile history and the exact reserved job before reopening. On an eligible local or testing installation, `security:recovery-reconcile` uses `--record-recovery` to record verified recovery, `--remove-job=ID` to remove the exact matching reserved database job, and `--finish-review` to finish review after the audit lock expires. Existing locks must expire naturally. If Artisan cannot boot or evidence is ambiguous, preserve all trees and evidence and use the independently verified recovery plan. See the [v1.0.0 external recovery procedure](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/external-recovery.md#experimental-v6-restoration-isolated-non-production-testing-only).
 - **Experimental host orchestration.** Keep the timer disabled and preserve the admission hold, locks, maintenance identity, application history and controller journals. Independently verify matching operation and workload release evidence. Reconcile only the exact operation and revision after positively confirmed release. Never backfill missing digests, reuse another host's records, or switch to manual execution to bypass a hold. Follow [v1.0.0 host release recovery](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/automated-remediation-installation.md#diagnostics-and-recovery).
 - **Legacy retirement and stopped rollbacks.** Legacy retirement records an independently reviewed terminal state and leaves admission blocked, with the active slot and protected backups retained. See the [v1.0.0 retirement procedure](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/legacy-orchestration-retirement.md). A historical rollback acknowledgement records operator review against the original message and a verified baseline. It cannot establish restoration, authorize service reopening or settle a host operation. See the [v1.0.0 acknowledgement procedure](https://github.com/YusainiU/Laravel-Security-Auditor/blob/v1.0.0/docs/cli-reference.md#orchestration-review).
+
+## Review a verified pre-mutation permission stop
+
+Use this procedure when an older Composer worker rejected unsafe runtime write bits after recording a verified backup, but history stayed `running` with no terminal message or finish time. The worker's cached status can help locate the incident. Establish what actually happened from the retained evidence and the worker, deployment and maintenance records before acknowledging it.
+
+1. Hold ingress, scheduled jobs, deployments, queue consumers, and every process capable of writing dependencies or resubmitting jobs. Preserve the existing file maintenance marker and confirm its ownership. Hold the same maintenance window throughout the review. Use the configured non-root maintenance account and the installation's existing deployment lock and persistent cache.
+2. Back up the current application, original dependency and linked-package trees, database and private Auditor evidence independently. Record the exact operation ID, worker identity and timeline in a private incident record. Confirm from trusted operational records that this was a permission refusal before mutation, and that no recovery marker, transaction, restore or competing deployment was removed or hidden. Confirm the dedicated database queue has no pending, delayed or reserved jobs and that no failed-job replay, scheduler or alternate consumer can enqueue or execute the approval again.
+3. Keep `composer.json`, `composer.lock`, `vendor`, linked packages and their modes as they were when the operation stopped. Inspect the associated backup before changing permissions or installing the package. The review requires matching bytes and inventoried permission bits and must still reproduce unsafe group or world write access. It refuses original owner, filesystem or hard-link problems and ambiguous or missing evidence.
+4. If the corrected code is already present and the tree still matches, run the installed Artisan commands below. Otherwise use the [staged candidate procedure](#review-from-a-staged-candidate) before changing live Composer inputs.
+
+    ```bash
+    operation_id=58a8b86b-1ac4-4cf0-8891-eff1c0f8f7a7
+    php artisan security:recovery-reconcile "$operation_id" --confirm-quiesced --inspect-pre-mutation
+    # Set this to the actual reviewed incident or change record.
+    incident_reference=INC-123
+    php artisan security:recovery-reconcile "$operation_id" --confirm-quiesced \
+      --acknowledge-pre-mutation="$incident_reference"
+    ```
+
+5. Inspect the durable history. It must show `stopped`, the same backup ID, a finish time and a `pre_mutation_review` entry with the previous state, operator UID, incident reference, backup digest and fresh health result. Preserve the old worker log and backup. A refusal leaves the protective hold in place. If a marker or transaction exists, use the interrupted recovery procedure above and keep the application held.
+6. With the operation settled, correct the affected modes through the deployment process. Preserve necessary read/traverse and executable bits, verify owner and group, and keep the web account read-only for source and dependencies. Run the doctor under the maintenance identity. Rebuild the caches for both accounts if upgrading, and run the configured health check and independent served-application smoke tests before releasing traffic. Any later remediation needs a new preview and explicit approval.
+
+### Review from a staged candidate
+
+Deploying the corrected package changes the application's Composer files and installed inventory. For a held v1.0.2 application, stage the owner-approved release or exact candidate in a private directory outside the application and its Composer path repositories. Verify its revision and file integrity. From the held application root, with the maintenance account's established environment and cache:
+
+```bash
+auditor_candidate=/absolute/private/path/to/verified/auditor-source
+auditor_migration="$auditor_candidate/database/migrations/2026_12_24_000001_widen_security_auditor_remediation_message.php"
+php artisan migrate --force --pretend --realpath --path="$auditor_migration"
+# After database backup and review of the targeted migration:
+php artisan migrate --force --realpath --path="$auditor_migration"
+php "$auditor_candidate/bin/security-auditor-held-review" "$operation_id" \
+  --confirm-quiesced --inspect-pre-mutation
+# After reviewing the evidence and independently confirming health:
+php "$auditor_candidate/bin/security-auditor-held-review" "$operation_id" \
+  --confirm-quiesced --acknowledge-pre-mutation="$incident_reference"
+```
+
+The CLI wrapper loads the reviewed package code for these two operations against the application's existing database, maintenance window and dependency tree. Laravel's migration ledger records the targeted migration so the later normal upgrade recognizes it. If the tree has already changed or an independent incident timeline is unavailable, keep the hold and use the appropriate recovery review.

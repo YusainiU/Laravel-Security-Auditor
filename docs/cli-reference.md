@@ -55,3 +55,9 @@ Verify with `php artisan schedule:list`. Run `schedule:run` through the host sch
 | `security:recovery-reconcile OPERATION_ID --acknowledge-restored --confirm-quiesced` | Review the verified automatic production restore with the configured maintenance account |
 
 Follow [backup and recovery](backup-and-recovery.md) for privacy, retention and unresolved operations. Follow the [production recovery runbook](production-remediation.md#failed-updates-and-recovery) before acknowledging a restore or reopening traffic.
+
+### Unresolved production history
+
+`security:doctor` checks the nullable text history column on the write connection and reports unresolved operations. `security:remediation-work` refuses to consume work with an incompatible history schema and exits 1 when terminal history cannot be verified.
+
+Use `security:recovery-reconcile <operation-uuid> --confirm-quiesced --inspect-pre-mutation` to inspect a verified permission stop. Use `--acknowledge-pre-mutation=INC-123` in place of the inspection option to record the independently reviewed incident. Both modes require the configured maintenance identity, production maintenance, shared locks and an empty dedicated database queue. See the [evidence and procedure](backup-and-recovery.md#review-a-verified-pre-mutation-permission-stop).

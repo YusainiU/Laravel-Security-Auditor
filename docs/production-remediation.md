@@ -448,3 +448,18 @@ Before separately authorizing production mutation, record this checklist for the
 - [ ] Safe service reopening, history, evidence retention and owner approval recorded; previous recovery evidence preserved.
 
 If any requirement cannot be met, keep production mutation disabled and use reviewed dependency changes through the application's ordinary deployment process instead. See [production application integration](production-applications.md) for rollout and verification examples.
+
+## v1.0.3 history and permission checks
+
+Before enabling the worker, apply the reviewed history migration and run `security:doctor` as the maintenance identity. Review both **Remediation history schema** and **Unresolved remediation history**. The worker confirms a terminal row on the writer database. Treat a nonzero worker-command exit or unverified terminal result as requiring investigation.
+
+Use the deployment process to fix unsafe runtime modes, such as directory mode `2775`, executable mode `775` and regular-file mode `664`. Confirm the exact affected paths and intended owners first. Removing group and other write bits from those reviewed examples leaves `2755`, `755` and `644` respectively. Keep intentional read/traverse or more restrictive modes and diagnose owner, cross-device and hard-link failures separately. When an operation is still marked `running`, [verify and acknowledge the original pre-mutation stop](backup-and-recovery.md#review-a-verified-pre-mutation-permission-stop) before changing the inventoried modes.
+
+The installation owner should verify these items before reopening traffic:
+
+- [ ] The backed-up migration is recorded as applied and the doctor accepts the history schema.
+- [ ] The dedicated queue, cache and deployment lock agree across the intended accounts. The worker uses the configured non-root UID and the application owner has approved activation.
+- [ ] The web account can read the Composer inputs and traverse required directories. It cannot write application source or dependencies.
+- [ ] There is no unresolved operation, pending marker, failed-job replay or conflicting writer. Any historical permission stop is recorded as `stopped` with its original backup and review entry.
+- [ ] Both account-specific configuration caches and affected routes are refreshed. Audit, remediation and rollback access are verified separately.
+- [ ] The maintenance health command and independent served-application checks pass. Maintenance is released by the owner under the existing ownership procedure.

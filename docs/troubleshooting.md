@@ -32,3 +32,16 @@ If the CLI and web preview still differ, compare the configured Composer executa
 ## Composer path package links
 
 On v1.0.1, a legitimate linked path package could be refused if its repository omitted `options.symlink`. v1.0.2 accepts this Composer default for validated internal packages. If snapshot preflight still fails, compare the installed link target, the target package name, the path repository entry in `composer.json`, and the concrete path distribution in `composer.lock`. A declaration that explicitly disables symlinks requires a mirrored install. Keep the deployed manifests and approved inventory intact while investigating. Share only the sanitized failure category. See the [snapshot compatibility requirements](production-remediation.md#check-dependency-snapshot-compatibility).
+
+## Production submission and history
+
+| Symptom | Check |
+|---|---|
+| No approval button | Refresh routes, package discovery and the correct account's configuration cache. Check that the signed-in administrator has audit and remediation access, the production gate and opt-in are enabled, and the preview has an actionable plan. |
+| HTTP 422 | Confirm the queue uses database or Redis with `retry_after` greater than 1900 seconds. Run a fresh preview in the same authenticated session. The plan must match the displayed changes and current Composer manifests. Expired and consumed approvals require a fresh preview. |
+| Submission or terminal history cannot be verified | Run `security:doctor` under the maintenance identity and review the primary database connection, migrations, history and dedicated queue. Keep the maintenance hold while the outcome is unresolved. |
+| Laravel worker prints `DONE` | Check the exit code of `security:remediation-work`, persisted status and finish time, pending recovery evidence and independent application health. |
+| `running` persists after a permission refusal | Preserve backup and original dependency evidence. Follow the [pre-mutation review](backup-and-recovery.md#review-a-verified-pre-mutation-permission-stop) before modifying the original dependency files or modes. |
+| Duplicate keys or stale configuration | Remove duplicate definitions without printing values. Compare effective settings for the Apache/PHP-FPM and maintenance contexts and rebuild [both caches](installation-and-upgrade.md#step-8--maintain-the-two-caches-when-upgrading). The doctor's timestamp check is an indicator. |
+| Composer lock unreadable to the web account | Use the owner-authorized account access probe in the [installation guide](installation-and-upgrade.md#step-4--check-production-permissions-before-building-caches). Check file read permissions and ancestor traversal. Keep write access restricted to the deployment account. |
+| Git reports dubious ownership | Verify the checkout and its owner privately. For an approved shared checkout, configure only that exact trusted path for the affected account if needed. Avoid global wildcard exceptions. Diagnose lockfile readability separately. |

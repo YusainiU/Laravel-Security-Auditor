@@ -5,7 +5,8 @@ namespace Simplydigital\SecurityAuditor\Livewire;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Component;
-use Simplydigital\SecurityAuditor\Reporting\ResolutionPlan;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+use Simplydigital\SecurityAuditor\Reporting\{HistoryPersistenceFailure, RemediationHistorySchema, ResolutionPlan};
 use Simplydigital\SecurityAuditor\Scanners\DependencyScanner;
 
 final class SecurityDashboard extends Component
@@ -187,37 +188,56 @@ final class SecurityDashboard extends Component
         abort_unless(app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)->allows(auth()->user()), 403);
         $operations = $this->preview['operations'] ?? [];
         abort_unless($operations && $this->resolutionPlan
-            && hash_equals($this->resolutionPlan, ResolutionPlan::fingerprint($operations)), 422, 'Run a fresh preview.');
+            && hash_equals($this->resolutionPlan, ResolutionPlan::fingerprint($operations)),
+            422, 'The approved plan is missing or has changed. Run a fresh preview.');
         if (config('security-auditor.orchestration.enabled') === true) {
             $this->submitOrchestration();
             return;
         }
         $connection = config('security-auditor.remediation.connection', 'database');
-        abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database','redis'], true), 422);
-        abort_unless((int) config('queue.connections.'.$connection.'.retry_after') > 1900, 422, 'Configure retry_after above 1900 seconds.');
-        abort_unless($this->previewUser === (string)auth()->id() && ($this->previewExpiresAt ?? 0) >= time() && $this->resolutionPlan && $this->previewScope && $this->previewFingerprint && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(), 422, 'Run a fresh preview.');
+        abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database', 'redis'], true)
+            && (int) config('queue.connections.'.$connection.'.retry_after') > 1900,
+            422, 'Configure a dedicated database or Redis queue with retry_after above 1900 seconds.');
+        if (app()->environment('production') && !RemediationHistorySchema::compatible()) {
+            $this->addError('audit', RemediationHistorySchema::HINT);
+            return;
+        }
+        abort_unless($this->previewUser === (string) auth()->id() && ($this->previewExpiresAt ?? 0) >= time()
+            && $this->previewScope && $this->previewFingerprint
+            && $this->previewFingerprint === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(),
+            422, 'Approval is invalid, expired or the Composer inputs changed. Run a fresh preview.');
         try {
             (new \Simplydigital\SecurityAuditor\Reporting\PreviewApproval(Cache::store()))->consume($this->previewNonce,[$this->previewUser,$this->previewFingerprint,$this->previewScope,$this->resolutionPlan,$this->previewExpiresAt],(string)auth()->id(),\Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint());
         } catch (\Throwable) {
-            abort(422,'Preview unavailable, changed or already used. Run a fresh preview.');
+            abort(422, 'The preview could not be verified or was already used. Run a fresh preview.');
         }
         $id = (string) \Illuminate\Support\Str::uuid();
         try {
-            \Simplydigital\SecurityAuditor\Models\Remediation::enqueue($id, (string) auth()->id());
-        } catch (\Throwable $e) {
-            $this->addError('audit', 'Cannot record remediation history. Run package migrations and check database connectivity.');
+            Remediation::enqueue($id, (string) auth()->id());
+        } catch (\Throwable) {
+            $this->addError('audit', 'Cannot submit remediation. Check history for unresolved work and verify the database with security:doctor.');
             return;
         }
         $this->remediationId = $id;
-        Cache::put('security-auditor:job:'.$id, 'Queued; waiting for dedicated worker.', 86400);
         $job = new \Simplydigital\SecurityAuditor\Jobs\RemediateComposer($id, (string) auth()->id(), $this->previewFingerprint, $this->previewScope, $this->resolutionPlan);
         $this->previewFingerprint = null;
-            $this->previewNonce = null;
+        $this->previewNonce = null;
         try {
+            Cache::put('security-auditor:job:'.$id, 'Queued; waiting for dedicated worker.', 86400);
             \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
-        } catch (\Throwable $e) {
-            \Simplydigital\SecurityAuditor\Models\Remediation::finish($id, 'dispatch_failed', 'Queue submission failed.');
-            Cache::put('security-auditor:job:'.$id, 'Queue submission failed.', 86400);
+        } catch (\Throwable) {
+            try {
+                Remediation::finish($id, 'dispatch_failed', 'Queue submission failed.');
+                $message = 'Queue submission failed. Verify the dedicated queue and history before running a fresh preview.';
+            } catch (HistoryPersistenceFailure) {
+                $message = HistoryPersistenceFailure::MESSAGE;
+            }
+            $this->addError('audit', $message);
+            try {
+                Cache::put('security-auditor:job:'.$id, $message, 86400);
+            } catch (\Throwable) {
+                // History remains authoritative.
+            }
         }
     }
 

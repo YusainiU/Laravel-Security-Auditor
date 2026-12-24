@@ -3,7 +3,7 @@ namespace Simplydigital\SecurityAuditor\Livewire;
 
 use Livewire\Component;
 use Illuminate\Support\Facades\Gate;
-use Simplydigital\SecurityAuditor\Reporting\BackupInventory;
+use Simplydigital\SecurityAuditor\Reporting\{BackupInventory, HistoryPersistenceFailure, RemediationHistorySchema};
 use Simplydigital\SecurityAuditor\Models\Remediation;
 
 final class BackupManagement extends Component
@@ -173,7 +173,7 @@ final class BackupManagement extends Component
         $this->preview = [];
         $root = storage_path('app/security-auditor/backups');
         $row = app(BackupInventory::class)->inspect($root,$id);
-        abort_unless(($row['status'] ?? null) === 'verified',422);
+        abort_unless(($row['status'] ?? null) === 'verified', 422, 'Backup evidence is missing or incomplete. Verify the retained backup before previewing rollback.');
         $fingerprint = \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint();
         $changes = \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::changes(
             \Simplydigital\SecurityAuditor\Reporting\RemediationSnapshot::versions(base_path('composer.lock')),
@@ -189,17 +189,31 @@ final class BackupManagement extends Component
             && ($this->preview['fingerprint'] ?? null) === \Simplydigital\SecurityAuditor\Jobs\RemediateComposer::fingerprint(),422,'Run a fresh rollback preview.');
         $connection = config('security-auditor.remediation.connection','database');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'),['database','redis'],true) && (int)config('queue.connections.'.$connection.'.retry_after') > 1900,422);
+        if (app()->environment('production') && !RemediationHistorySchema::compatible()) {
+            $this->addError('rollback', RemediationHistorySchema::HINT);
+            return;
+        }
         $id = (string) \Illuminate\Support\Str::uuid();
         $user = (string) auth()->id();
         $p = $this->preview;
-        Remediation::enqueue($id,$user,'composer-rollback',$p['id']);
+        try {
+            Remediation::enqueue($id,$user,'composer-rollback',$p['id']);
+        } catch (\Throwable) {
+            $this->addError('rollback', 'Cannot submit rollback. Check history for unresolved work and verify the database with security:doctor.');
+            return;
+        }
         $this->preview = [];
         $this->rollbackId = $id;
         try {
             $job = new \Simplydigital\SecurityAuditor\Jobs\RollbackComposer($id,$user,$p['id'],$p['fingerprint'],$p['digests']);
             \Illuminate\Support\Facades\Bus::dispatch($job->onConnection($connection)->onQueue('security-remediation'));
-        } catch (\Throwable $e) {
-            Remediation::finish($id,'dispatch_failed','Rollback dispatch failed.');
+        } catch (\Throwable) {
+            try {
+                Remediation::finish($id,'dispatch_failed','Rollback dispatch failed.');
+                $this->addError('rollback', 'Rollback queue submission failed. Verify the dedicated queue and history.');
+            } catch (HistoryPersistenceFailure) {
+                $this->addError('rollback', HistoryPersistenceFailure::MESSAGE);
+            }
         }
     }
 

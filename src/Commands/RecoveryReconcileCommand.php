@@ -5,15 +5,20 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Simplydigital\SecurityAuditor\Models\Remediation;
-use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, DeploymentLock, FinalizedRecoveryEvidence, LiveRecoveryState, ProductionRemediation, WorkerReadiness};
+use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, DeploymentLock, FinalizedRecoveryEvidence, LiveRecoveryState, PreMutationReconciliation, ProductionRemediation, WorkerReadiness};
 
 final class RecoveryReconcileCommand extends Command
 {
-    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only} {--remove-job= : Remove the exact reserved database job after recording recovery} {--finish-review : Finish reconciliation after the existing audit lock expires} {--acknowledge-restored : Review and close the hold after a verified automatic production restore}';
+    protected $signature = 'security:recovery-reconcile {id} {--confirm-quiesced : Confirm all competing application processes are stopped} {--record-recovery : Persist freshly verified recovery history only} {--remove-job= : Remove the exact reserved database job after recording recovery} {--finish-review : Finish reconciliation after the existing audit lock expires} {--acknowledge-restored : Review and close the hold after a verified automatic production restore}
+        {--inspect-pre-mutation : Verify evidence for an unresolved pre-mutation permission stop}
+        {--acknowledge-pre-mutation= : Record the independently reviewed permission stop with an incident reference}';
     protected $description = 'Inspect finalized recovery evidence and interrupted operation history and optionally record verified recovery history';
 
     public function handle(): int
     {
+        if ($this->option('inspect-pre-mutation') || $this->option('acknowledge-pre-mutation') !== null) {
+            return $this->reviewPreMutation();
+        }
         if ($this->option('acknowledge-restored')) {
             return $this->acknowledgeProductionRestore();
         }
@@ -137,6 +142,31 @@ final class RecoveryReconcileCommand extends Command
         }
     }
 
+    private function reviewPreMutation(): int
+    {
+        $reference = $this->option('acknowledge-pre-mutation');
+        if (!$this->option('confirm-quiesced') || ($reference !== null && $this->option('inspect-pre-mutation'))
+            || $this->option('acknowledge-restored') || $this->option('record-recovery')
+            || $this->option('remove-job') !== null || $this->option('finish-review')) {
+            $this->error('Select one pre-mutation review mode and confirm that traffic and competing writers are held.');
+            return self::FAILURE;
+        }
+        try {
+            app(PreMutationReconciliation::class)->run((string) $this->argument('id'), $reference);
+        } catch (\DomainException $error) {
+            $this->error($error->getMessage());
+            return self::FAILURE;
+        } catch (\Throwable) {
+            // SQL and subprocess exceptions may contain private details.
+            $this->error('Pre-mutation review failed. Keep traffic held and check maintenance identity, history storage and retained evidence.');
+            return self::FAILURE;
+        }
+
+        $this->info($reference === null ? 'Pre-mutation evidence verified. History is unchanged.'
+            : 'Pre-mutation stop recorded as stopped. Keep traffic held until served application checks pass.');
+        return self::SUCCESS;
+    }
+
     private function acknowledgeProductionRestore(): int
     {
         $deployment = new DeploymentLock();
@@ -188,21 +218,26 @@ final class RecoveryReconcileCommand extends Command
                             || Remediation::hasBlockingHistory($id)) {
                             throw new \RuntimeException('Review prerequisites changed.');
                         }
-                        $history['production_restore_review'] = ['verified_at' => gmdate('c'), 'operator_uid' => posix_geteuid(), 'health' => $health];
-                        $record->forceFill(['verification' => $history])->saveOrFail();
+                        $review = ['verified_at' => gmdate('c'), 'operator_uid' => posix_geteuid(), 'health' => $health];
+                        $history['production_restore_review'] = $review;
+                        if (!$record->forceFill(['verification' => $history])->saveOrFail()
+                            || (Remediation::query()->useWritePdo()->findOrFail($id)->verification['production_restore_review'] ?? null) != $review) {
+                            throw new \RuntimeException('Restore review evidence could not be verified.');
+                        }
                         $production->assertActive($id, $deployment);
                         // The transaction plan retains the original marker and restored layout.
                         if ($pending) {
                             (new LiveRecoveryState($workspace, base_path()))->complete($id);
                         }
-                        $updated = Remediation::query()->whereKey($id)->where('status', $record->status)
-                            ->where('backup_id', $id)->update([
-                                'status' => 'reconciled',
-                                'message' => 'Verified automatic restore reviewed. Keep traffic held until served application checks pass.',
-                            ]);
-                        if ($updated !== 1) {
-                            throw new \RuntimeException('Recovery history changed.');
-                        }
+                        $record->getConnection()->transaction(static function () use ($record, $id): void {
+                            $message = 'Verified automatic restore reviewed. Keep traffic held until served application checks pass.';
+                            $updated = Remediation::query()->whereKey($id)->where('status', $record->status)
+                                ->where('backup_id', $id)->update(['status' => 'reconciled', 'message' => $message]);
+                            $saved = Remediation::query()->useWritePdo()->findOrFail($id);
+                            if ($updated !== 1 || $saved->status !== 'reconciled' || $saved->message !== $message) {
+                                throw new \RuntimeException('Recovery history changed.');
+                            }
+                        });
                         $this->info('Automatic restore reviewed. Keep traffic held until served application checks pass.');
                         return self::SUCCESS;
                     } finally {

@@ -6,7 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Simplydigital\SecurityAuditor\Models\Remediation;
-use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, LiveRecoveryState, ProductionRemediation, WorkerPermissions, WorkerReadiness};
+use Simplydigital\SecurityAuditor\Reporting\{ApplicationVerification, LiveRecoveryState, ProductionRemediation, RemediationHistorySchema, WorkerPermissions, WorkerReadiness};
 
 final class ProductionRemediationCommand extends Command
 {
@@ -35,19 +35,27 @@ final class ProductionRemediationCommand extends Command
                     return self::FAILURE;
                 }
                 try {
+                    if (!RemediationHistorySchema::compatible()) {
+                        $this->error(RemediationHistorySchema::HINT);
+                        return self::FAILURE;
+                    }
                     if (in_array(false, (new WorkerPermissions())->inspect(), true)) {
-                        throw new \RuntimeException('Worker permission preflight failed.');
+                        $this->error('Worker permission preflight failed. Run security:doctor as the maintenance account and check Composer and backup paths.');
+                        return self::FAILURE;
                     }
                     app(ApplicationVerification::class)->preflight();
-                    (new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path()))->assertClear();
+                    $recovery = new LiveRecoveryState(storage_path('app/security-auditor/live-recovery'), base_path());
+                    $recovery->assertClear();
                     $query = Remediation::query()->useWritePdo();
                     if ((clone $query)->whereIn('status', ['running', 'interrupted', 'recovery_failed', 'recovered'])->exists()) {
-                        throw new \RuntimeException('An unresolved operation blocks execution.');
+                        $this->error('Unresolved remediation history blocks execution. Inspect the operation and retained backup with the recovery guide.');
+                        return self::FAILURE;
                     }
                     $pending = (clone $query)->where('status', 'queued')->limit(2)->get(['id', 'scanner']);
                     $queue = Queue::connection($connection);
                     if ($pending->count() !== $queue->size(WorkerReadiness::QUEUE)) {
-                        throw new \RuntimeException('The dedicated queue does not match approved history.');
+                        $this->error('The dedicated queue does not match approved history. Review queued, delayed and reserved jobs before retrying.');
+                        return self::FAILURE;
                     }
                     if ($pending->isEmpty()) {
                         $this->info('No approved operation is queued.');
@@ -62,13 +70,20 @@ final class ProductionRemediationCommand extends Command
                         '--max-jobs' => 1, '--stop-when-empty' => true, '--sleep' => 0,
                         '--force' => true, '--timeout' => 1800, '--tries' => 1,
                     ]));
-                    $state = (clone $query)->whereKey($operation->id)->value('status');
+                    $history = (clone $query)->whereKey($operation->id)->first(['status', 'finished_at']);
+                    $state = $history?->status;
                     $this->line('Operation '.$operation->id.' ended with status '.($state ?? 'unknown').'.');
+                    if ($history?->finished_at === null || in_array($state, ['queued', 'running'], true)) {
+                        $this->error('Terminal remediation history could not be verified. Keep traffic held and inspect operation history and recovery evidence before retrying.');
+                        return self::FAILURE;
+                    }
                     if ($exit === 0 && in_array($state, ['completed', 'no_action'], true)
                         && $queue->size(WorkerReadiness::QUEUE) === 0) {
+                        $recovery->assertClear();
                         $this->info('Keep traffic held until the external health check passes.');
                         return self::SUCCESS;
                     }
+                    $this->warn('Review the persisted operation and backup evidence before reopening traffic or approving another run.');
                     return self::FAILURE;
                 } finally {
                     $lock->release();
