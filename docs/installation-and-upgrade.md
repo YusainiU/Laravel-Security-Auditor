@@ -358,6 +358,213 @@ If present, inspect `bootstrap/cache/config.php` separately with `stat`. Extend 
 
 If a reviewed file or directory grants group or other write access, arrange correction through the deployment procedure while competing writers are held; for a mode-only problem use `chmod go-w -- path/to/reviewed-entry` on the reviewed entry. Preserve necessary read and traverse access. Protect config caches (they contain application secrets); a group-writable cache or a web-writable parent that allows replacement is unsafe. Do not use `chmod 777`, blanket recursive chmod/chown or make the worker's private directories shared. For ownership, filesystem or hard-link problems, see [runtime dependency permission checks](production-remediation.md#check-runtime-dependency-permissions).
 
+#### Script — Inspect and correct runtime dependency permissions
+
+Run this check after installing or upgrading dependencies and **before enabling or approving production remediation**. It uses the same Composer snapshot inventory as the doctor, including supported linked path packages, rather than assuming package names or recursively changing the application. A previous production installation had 511 unsafe entries in linked local packages even after its vendor tree had been corrected.
+
+This is for an established physical Linux production checkout with the intended maintenance account, package migrations, private backup/recovery directories and deployment lock already prepared. If those prerequisites are not ready, complete the [production remediation setup](production-remediation.md#configure-and-activate-composer-remediation) first. Run from the application root as the configured non-root maintenance account, never as root or the web account.
+
+For an unresolved historical operation, **do not change dependency modes or install a new package before evidence review**. Follow [the staged recovery procedure](backup-and-recovery.md#review-from-a-staged-candidate) first.
+
+Paste this function into Bash. It is temporary for the current terminal session and does not create a web-accessible script. Its default mode is inspection only.
+
+```bash
+auditor_permissions() {
+    php /dev/stdin "$@" <<'PHP'
+<?php
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Simplydigital\SecurityAuditor\Models\Remediation;
+use Simplydigital\SecurityAuditor\Reporting\{
+    DependencySnapshot, DeploymentLock, LiveRecoveryState, MaintenanceIdentity,
+    OrchestrationRepository, ProductionRemediation, WorkerPermissions
+};
+
+function runPermissionCheck(array $args): int
+{
+    $apply = $args === ['--apply', '--confirm-quiesced'];
+    if ($args !== [] && !$apply) {
+        throw new DomainException('Use no arguments for inspection, or --apply --confirm-quiesced.');
+    }
+    $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
+    if (!$uid || !is_file('artisan') || !is_file('vendor/autoload.php')) {
+        throw new DomainException('Run from the application root as the non-root maintenance account.');
+    }
+    require getcwd().'/vendor/autoload.php';
+    $app = require getcwd().'/bootstrap/app.php';
+    $app->make(Kernel::class)->bootstrap();
+
+    $root = base_path();
+    $backup = storage_path('app/security-auditor/backups');
+    $workspace = storage_path('app/security-auditor/live-recovery');
+    if (!app()->environment('production')
+        || !ProductionRemediation::workerIdentityMatches()
+        || !WorkerPermissions::privateDirectory($backup, $uid)
+        || !WorkerPermissions::privateDirectory($workspace, $uid)) {
+        throw new DomainException('Verify the production environment, configured worker UID and private recovery directories.');
+    }
+
+    $lock = new DeploymentLock();
+    $maintenance = null;
+    try {
+        if ($apply) {
+            if (config('app.maintenance.driver', 'file') !== 'file'
+                || !app()->isDownForMaintenance()) {
+                throw new DomainException('Correction requires an approved file-maintenance window.');
+            }
+            $maintenance = MaintenanceIdentity::capture(storage_path('framework/down'), $uid);
+            if (!$lock->acquire(DeploymentLock::path())) {
+                throw new DomainException('The deployment lock is occupied. Do not force it.');
+            }
+            (new LiveRecoveryState($workspace, $root))->assertClear();
+            $connection = ProductionRemediation::queueConnection();
+            if (Remediation::hasBlockingHistory()
+                || (new OrchestrationRepository())->hasUnresolvedOperation()
+                || DB::table('security_auditor_orchestrations')->useWritePdo()
+                    ->where('state', 'requested')->exists()
+                || Queue::connection($connection)->size('security-remediation') !== 0) {
+                throw new DomainException('Outstanding remediation work exists. Preserve the evidence and review history first.');
+            }
+        }
+
+        $snapshot = new DependencySnapshot();
+        [$entries, $linked] = $snapshot->preflight($root.'/vendor', $backup);
+        $paths = ['composer.json', 'composer.lock', 'vendor', ...array_keys($linked)];
+        foreach (['vendor' => $entries, ...$linked] as $treeRoot => $tree) {
+            foreach ($tree as $name => $entry) {
+                if ($entry['type'] !== 'link') {
+                    $paths[] = $treeRoot.'/'.$name;
+                }
+            }
+        }
+
+        $paths = array_unique($paths);
+        $device = stat($workspace)['dev'];
+        $unsafe = [];
+        $inspect = static function (string $path) use ($uid, $device): array {
+            clearstatcache(true, $path);
+            $meta = WorkerPermissions::safePath($path) ? @stat($path) : false;
+            if (!$meta || (!is_file($path) && !is_dir($path))
+                || $meta['uid'] !== $uid || $meta['dev'] !== $device
+                || (is_file($path) && $meta['nlink'] !== 1)) {
+                throw new DomainException('Unsafe path, owner, filesystem or hard-link metadata; stop and review the deployment.');
+            }
+            return $meta;
+        };
+        foreach ($paths as $relative) {
+            $path = $root.'/'.$relative;
+            $meta = $inspect($path);
+            if (($meta['mode'] & 0022) !== 0) {
+                $unsafe[$path] = $meta;
+                printf("%04o %s\n", $meta['mode'] & 07777, $relative);
+            }
+        }
+        printf("Checked %d paths; %d grant group/other write access.\n",
+            count($paths), count($unsafe));
+        if (!$unsafe) {
+            $snapshot->runtimePermissions($root, $entries, $linked, $workspace);
+            echo "PASS: Runtime dependency permissions and ownership.\n";
+            return 0;
+        }
+        if (!$apply) {
+            echo "Inspection only. No permissions changed.\n";
+            return 1;
+        }
+
+        // Review the complete printed list before authorizing any changes.
+        $tty = @fopen('/dev/tty', 'r');
+        if (!$tty) {
+            throw new DomainException('An interactive operator is required.');
+        }
+        echo "Type REMOVE-WRITE to correct only the listed paths: ";
+        $approved = trim((string) fgets($tty)) === 'REMOVE-WRITE';
+        fclose($tty);
+        if (!$approved) {
+            echo "Cancelled; no permissions changed.\n";
+            return 1;
+        }
+        foreach ($unsafe as $path => $meta) {
+            $current = $inspect($path);
+            foreach (['dev', 'ino', 'uid', 'gid', 'mode', 'nlink'] as $key) {
+                if ($meta[$key] !== $current[$key]) {
+                    throw new DomainException('An inspected entry changed; stop and review.');
+                }
+            }
+        }
+        if (!$lock->held(DeploymentLock::path()) || !app()->isDownForMaintenance()
+            || !MaintenanceIdentity::matches(storage_path('framework/down'), $maintenance)) {
+            throw new DomainException('The maintenance or deployment hold was lost.');
+        }
+        (new LiveRecoveryState($workspace, $root))->assertClear();
+        foreach ($unsafe as $path => $meta) {
+            $current = $inspect($path);
+            foreach (['dev', 'ino', 'uid', 'gid', 'mode', 'nlink'] as $key) {
+                if ($meta[$key] !== $current[$key]) {
+                    throw new DomainException('An inspected entry changed; stop and review.');
+                }
+            }
+            $mode = ($meta['mode'] & 07777) & ~0022;
+            if (!@chmod($path, $mode) || ($inspect($path)['mode'] & 07777) !== $mode) {
+                throw new DomainException('Permission correction stopped; review all entries before continuing.');
+            }
+        }
+        [$entries, $linked] = $snapshot->preflight($root.'/vendor', $backup);
+        $snapshot->runtimePermissions($root, $entries, $linked, $workspace);
+        echo "PASS: Runtime dependency permissions and ownership.\n";
+        return 0;
+    } finally {
+        $lock->release();
+    }
+}
+
+try {
+    exit(runPermissionCheck(array_slice($argv, 1)));
+} catch (DomainException $error) {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+} catch (Throwable) {
+    fwrite(STDERR, "Permission check refused or failed; inspect the doctor and deployment evidence privately.\n");
+}
+exit(1);
+PHP
+}
+```
+
+**1. Inspect first.** Run:
+
+```bash
+auditor_permissions
+```
+
+An exit code of 1 indicates unsafe modes or an inspection refusal. Review all listed paths. The function does not change ownership, follow symlinks, grant new read permissions or make application storage writable. Owner, device, hard-link and unsupported path problems require a separate reviewed deployment correction.
+
+**2. Correct only after review.** The infrastructure administrator must establish the independent traffic and writer holds, stop remediation consumers and failed-job replay, preserve the maintenance identity and verify the original evidence is settled. Use the existing approved deployment procedure. Make sure file maintenance is active and the doctor has no unresolved recovery obligation. Then run:
+
+```bash
+auditor_permissions --apply --confirm-quiesced
+```
+
+Review the complete list printed again under the deployment lock. Type `REMOVE-WRITE` only if every listed file and directory is approved for correction. This removes only group and other write bits; for example, `2775` becomes `2755`, `0775` becomes `0755` and `0664` becomes `0644`. If correction fails partway through, keep traffic held, inspect the remaining paths, and do not assume a successful result or restore unsafe modes.
+
+**3. Verify independently.** Run the function again without arguments, then run `php artisan security:doctor`. The **Runtime dependency permissions and ownership** row should be **PASS**. Other failures still require review. The runtime check alone does not prove that the web identity cannot replace files through writable parent directories or ACLs; check the ancestry and effective permissions described above.
+
+Verify the web identity can read both manifests but cannot write them:
+
+```bash
+(
+    set -e
+    for file in composer.json composer.lock; do
+        sudo -u "$web_user" test -r "$app/$file"
+        sudo -u "$web_user" test ! -w "$app/$file"
+        echo "PASS: $file is readable but not writable by the web account"
+    done
+)
+```
+
+If these checks fail, review ownership, group membership and parent traversal. For example, a reviewed regular manifest owned by the maintenance account and assigned to the verified web-readable group can use mode `0640`. Do not grant PHP-FPM write access to the checkout.
+
+Repeat the inspection after every Composer installation or update and before every approved remediation. Use a restrictive deployment umask (for example `0027`) where appropriate; it does not override every explicit mode set by deployment tools. This script is a reviewed deployment aid, not a substitute for the production worker's fail-closed checks, authorization, recovery or health verification. Do not place the correction in an unattended cron task or allow the web account to invoke it.
+
 ### Step 5 — Build separate Laravel configuration caches
 
 Laravel loads cached configuration instead of re-reading `.env` on each request. Merely changing an FPM environment variable while sharing the worker's existing config cache will not select new Auditor paths.
@@ -578,7 +785,7 @@ Keep experimental orchestration, isolated application test runner and manual rol
 3. In a disposable copy or release-build checkout, install only the Auditor from the exact reviewed commit using the [candidate instructions](RELEASE-v1.0.3.md#install-an-exact-candidate). Review the targeted lockfile diff and test the release with live mutation disabled.
 4. Keep the existing published configuration or [review and merge it](#optional--replace-a-previously-published-configuration). Existing local gates, account-specific paths, queue settings and environment overrides must be preserved. Review the new `2026_12_24_000001_widen_security_auditor_remediation_message` migration and [apply it through the backed-up migration procedure](#step-3--check-and-apply-database-migrations). It widens `message` to nullable text without narrowing it on downgrade.
 5. Deploy the reviewed release with the normal application workflow. [Rebuild both caches](#step-8--maintain-the-two-caches-when-upgrading), verify the web account's read-only access to both Composer inputs, and run the doctor from the intended maintenance context.
-6. Follow the [owner acceptance checks](production-remediation.md#v103-history-and-permission-checks) and verify real application health independently before reopening. Keep old approvals settled and run a fresh preview for any new remediation.
+6. Follow the [runtime permission inspection and correction script](#script--inspect-and-correct-runtime-dependency-permissions) after deploying the reviewed dependency tree and the [owner acceptance checks](production-remediation.md#v103-history-and-permission-checks), then verify real application health independently before reopening. Keep old approvals settled and run a fresh preview for any new remediation.
 
 Use the stable Composer constraint `simplydigital/laravel-security-auditor:1.0.3` only after the release is published.
 
