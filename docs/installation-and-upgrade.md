@@ -952,7 +952,7 @@ Only when the proposed changes are accepted, install:
 composer require 'simplydigital/laravel-security-auditor:1.0.3'
 ```
 
-Review the lockfile diff before accepting the upgrade. The v1.0.3 migration widens remediation history diagnostics to nullable text. Apply it before enabling production remediation. Existing published configuration can be retained, with local settings preserved.
+Review the lockfile diff before accepting the upgrade. The v1.0.3 migration widens remediation history diagnostics to nullable text. Apply it before enabling production remediation. Follow the [mandatory database migration checks in Step 3](#step-3--check-and-apply-database-migrations), even if audits and dry-run previews already work. Existing published configuration can be retained, with local settings preserved.
 
 ### Optional — Replace a previously published configuration
 
@@ -1026,6 +1026,8 @@ Run the cache commands only if the copy succeeds. If the previous file is incomp
 
 ### Step 3 — Check and apply database migrations
 
+> **Do not skip database migrations after upgrading.** A successful Composer installation, audit and dry-run preview does not establish that the remediation database schema is compatible. Run `php artisan migrate:status`, back up the intended database and apply reviewed pending migrations through the approved deployment procedure. Confirm that `Remediation history schema` reports `PASS` in `php artisan security:doctor` before activating production remediation. In v1.0.3, an incompatible history schema prevents production queue submission even if the approval button is visible: no new remediation record or queued job may appear. Do not start the worker, repeatedly submit the preview or restore an old operation to bypass this safeguard.
+
 Composer installs the new package files, but it does not automatically apply the package's pending Laravel database migrations. The Auditor registers its bundled migrations with Laravel; there is no separate migration publishing step.
 
 After the package upgrade (and any optional configuration replacement), check the database before enabling database-backed features or resuming remediation.
@@ -1057,7 +1059,7 @@ php artisan migrate:status
 php artisan security:doctor
 ```
 
-Confirm that the approved migrations are marked `Ran` and the database-backed checks for the features you use pass. If a migration fails or the database state is uncertain, stop, keep remediation disabled and ask your maintainer to inspect the error and backup. Do not rerun blindly or reopen an application with unresolved migration failures.
+Confirm that the approved migrations are marked `Ran` and the database-backed checks for the features you use pass. For v1.0.3 production remediation, explicitly verify `Remediation history schema | PASS`; a recorded migration alone is not proof of a compatible schema. The `message` column of `security_auditor_remediations` must be nullable text. If it fails, verify the intended database and migration status instead of manually editing history or changing the schema outside the approved migration procedure. If a migration fails or the database state is uncertain, stop, keep remediation disabled and ask your maintainer to inspect the error and backup. Do not rerun blindly or reopen an application with unresolved migration failures.
 
 For a production deployment, apply the approved schema changes through the application's normal backed-up migration and release procedure, with the appropriate maintenance and writer holds, before enabling the upgraded application or reactivating remediation.
 
