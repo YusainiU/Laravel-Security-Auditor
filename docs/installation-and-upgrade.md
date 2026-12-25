@@ -725,6 +725,118 @@ sudo apache2ctl configtest && sudo systemctl reload apache2
 
 Use the approved host procedure to reload the affected PHP-FPM runtime if required (for example, to refresh OPcache), and refresh affected idle workers. Do not reopen traffic until the deployment is verified. If the site fails, restore the reviewed previous Apache configuration and its matching cache/release; keep independent traffic and writer holds until verification succeeds.
 
+#### Troubleshoot Git ownership and inconsistent Composer path-repository previews
+
+If the maintenance account's Composer preview succeeds but PHP-FPM reports `Composer proposed an unsupported lock operation or version format`, inspect the actual difference before changing permissions or package versions. In particular, Composer may report `fatal: detected dubious ownership` for the application checkout or a nested Git repository used as a local Composer `path` package.
+
+The web account intentionally does not own the deployed source. Git refuses to trust repositories owned by another user unless a protected configuration explicitly permits them. Composer's default path-repository reference mode (`auto`) can use a Git HEAD commit when available or a configuration-based hash otherwise. If Git inspection fails for PHP-FPM, the same local package can appear to have a different reference during the web dry run. For example, an unexpected `dev-main fcc2289 => dev-main 6d485ff` transition can be a reference inconsistency rather than an intended update. The Auditor v1.0.3 refuses to approve an unsupported version/commit-reference format. Do not bypass that refusal or assume that every development-reference change is harmless.
+
+See [Git's safe.directory documentation](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory) and [Composer path repositories](https://getcomposer.org/doc/05-repositories.md#path).
+
+**1. Inspect the intended repositories.** Reuse the `app`, `state` and `web_user` variables from Step 2. The following example uses a local package under `packages/Simplydigital/ExamplePackage`; replace it with the actual verified package root. Only include repositories that produce the ownership diagnostic. Run as the non-root maintenance account, from the actual application root:
+
+```bash
+cd "$app"
+package="$app/packages/Simplydigital/ExamplePackage"
+
+stat -c '%U:%G %a %n' "$app" "$app/.git" "$package" "$package/.git"
+namei -l "$app" "$app/.git" "$package" "$package/.git"
+git -C "$package" rev-parse HEAD
+```
+
+Privately review the corresponding package entry in `composer.lock` (version and source/dist reference), the path repository declaration, the actual checkout and current HEAD. A worktree or submodule may have a `.git` file rather than a directory: inspect the resolved Git metadata location too. Confirm that the maintenance and web contexts use the same approved release. Only trust known deployment-owned checkouts whose source, Git configuration, hooks, metadata, parent directories and link targets cannot be modified or replaced by the web identity or other untrusted users. Check effective permissions, including ACLs where relevant. Do not proceed if ownership, integrity or trust is uncertain.
+
+**2. Test the narrow exception for one CLI preview.** After reviewing the existing Git protected configuration, use only the exact trusted paths. If command-scope Git settings already exist, have the administrator preserve and reconcile them rather than overwriting them. For an approved manual remediation installation, the example below selects the correct web cache and existing web identity. It does not change Git configuration files or apply dependency updates:
+
+```bash
+sudo -u "$web_user" env \
+    GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_KEY_0=safe.directory \
+    GIT_CONFIG_VALUE_0="$app" \
+    GIT_CONFIG_KEY_1=safe.directory \
+    GIT_CONFIG_VALUE_1="$package" \
+    APP_CONFIG_CACHE="$state/config/web.php" \
+    php artisan security:fix --composer
+```
+
+Run `php artisan security:fix --composer` separately as the maintenance account using its own cache. A matching successful status is only a first check, not proof that the plans match. Compare the proposed packages, actions and before/after versions from the actual browser preview against the privately reviewed maintenance solver plan for the same locked inputs, advisory scope and installed development dependency mode. Use the same Composer executable and sanitized isolated maintenance environment (see the terminal diagnostics in Step 2 of installation). Keep raw solver output private. An unexpected local package reference change must be explained; if either preview remains incomplete or differs, stop and resolve the discrepancy before submitting any job. This CLI simulation does not establish the actual PHP-FPM request environment.
+
+If you need the actual maintenance plan for comparison (the Artisan preview reports status only), this optional read-only diagnostic uses the same scanner, install mode, sanitized Composer environment and resolution-plan parser as the package. Run in the intended maintenance context with no competing dependency changes. It displays only a validated plan, not raw Composer logs:
+
+```bash
+php <<'PHP'
+<?php
+require getcwd().'/vendor/autoload.php';
+$app = require getcwd().'/bootstrap/app.php';
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+use Simplydigital\SecurityAuditor\Reporting\ComposerInstallMode;
+use Simplydigital\SecurityAuditor\Reporting\ResolutionPlan;
+
+try {
+    $result = app(\Simplydigital\SecurityAuditor\Scanners\DependencyScanner::class)
+        ->scan('composer', base_path());
+    if ($result['code'] === 2) {
+        throw new \RuntimeException('Audit incomplete.');
+    }
+    $packages = array_values(array_filter(
+        array_keys($result['findings']),
+        fn ($name) => is_string($name) && preg_match('~^[a-z0-9_.-]+/[a-z0-9_.-]+$~D', $name)
+    ));
+    if (!$packages) {
+        echo "No actionable packages.\n";
+        exit(0);
+    }
+    $environment = ComposerInstallMode::environment(ComposerInstallMode::detect(base_path()));
+    $environment['SHELL_VERBOSITY'] = '0';
+    $binary = config('security-auditor.executables.composer')
+        ?: (new \Symfony\Component\Process\ExecutableFinder())->find('composer');
+    if (!is_string($binary) || !is_executable($binary)) {
+        throw new \RuntimeException('Composer unavailable.');
+    }
+    $process = new \Symfony\Component\Process\Process(
+        [$binary, '--no-plugins', '--no-scripts', '--no-ansi', 'update', ...$packages,
+         '--with-all-dependencies', '--minimal-changes', '--no-interaction', '--dry-run'],
+        base_path(), $environment, null, 600
+    );
+    $process->run();
+    if (!$process->isSuccessful()) {
+        throw new \RuntimeException('Composer dry run failed.');
+    }
+    $operations = ResolutionPlan::operationsFromDryRun(
+        $process->getErrorOutput()."\n".$process->getOutput()
+    );
+    echo "Validated operations: ".count($operations)."\n";
+    echo ResolutionPlan::display($operations)."\n";
+} catch (\Throwable $e) {
+    fwrite(STDERR, "Plan unavailable. Review private diagnostics; do not approve.\n");
+    exit(1);
+}
+PHP
+```
+
+Compare the complete list with the fresh dashboard preview, not just the number of rows. The diagnostic does not issue an approval fingerprint or queue a job. A match is not authorization or proof that future repository results will be unchanged; the worker must still perform its normal revalidation.
+
+**3. Make the exception specific to the application, only if the test succeeds.** For Apache2 with PHP-FPM, back up the existing site configuration privately. Add the following directives to the existing application-specific `<Directory "/var/www/my-laravel-app/public">` block described above, adapting the literal paths to your verified repositories. Keep the existing `APP_CONFIG_CACHE`, handler, access controls and other settings. Do not install these settings globally or in a shared PHP-FPM pool; if other command-scope Git settings already exist, reconcile them first. Each additional repository requires its own numbered key/value pair and the correct count.
+
+```apache
+ProxyFCGISetEnvIf "true" GIT_CONFIG_COUNT "2"
+ProxyFCGISetEnvIf "true" GIT_CONFIG_KEY_0 "safe.directory"
+ProxyFCGISetEnvIf "true" GIT_CONFIG_VALUE_0 "/var/www/my-laravel-app"
+ProxyFCGISetEnvIf "true" GIT_CONFIG_KEY_1 "safe.directory"
+ProxyFCGISetEnvIf "true" GIT_CONFIG_VALUE_1 "/var/www/my-laravel-app/packages/Simplydigital/ExamplePackage"
+```
+
+Test and reload Apache using the approved deployment procedure:
+
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+Complete the account and browser verification in Step 7. Run a fresh audit and preview when remediation is separately authorized, and verify that the unexpected reference transition is absent and the web and maintenance plans agree. Do not queue a test job merely to verify installation. Include the scoped settings in the application's release and recovery procedures and re-review trust whenever the checkout layout changes.
+
+Never use `safe.directory=*`, a broad directory wildcard, blanket ownership changes, group/world-writable code, web-writable Git metadata or shared SSH credentials to solve this issue. Git trust is not write access; the web account must remain unable to mutate source or dependencies. If the repository is not trusted and protected, correct the deployment structure instead. If a legitimate development-reference transition remains unsupported, use the application's reviewed external dependency deployment workflow; do not relax the Auditor's approval parser or lockfile verification.
+
 ### Step 7 — Verify from both accounts and the browser
 
 Check each directory with its actual executing identity. For the example layout:
