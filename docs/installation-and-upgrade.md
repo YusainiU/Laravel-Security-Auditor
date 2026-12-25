@@ -73,6 +73,44 @@ composer config repositories.security-auditor git https://github.com/YusainiU/La
 
 This adds the public GitHub repository to your application's Composer configuration. You do not need to clone the Auditor separately.
 
+Prefer the explicit `git` type for this public GitHub repository. If the Auditor is already listed in your application's root `composer.json` with type `vcs`, review and correct the existing entry rather than adding a duplicate.
+
+#### Troubleshoot GitHub repository access or authentication failures
+
+A successful audit does not prove Composer can resolve an update. If a preview reports `Repository access or authentication failed`, or a private diagnostic shows `git@github.com: Permission denied (publickey)`, inspect **all** relevant repositories in the application's root `composer.json`. Composer may query repositories for packages other than those being updated.
+
+The automatic `vcs` driver can use the GitHub API even when the URL is HTTPS. Some Composer versions fall back to SSH if API discovery fails, including when rate limited. Test the known public repository as the affected maintenance account:
+
+```bash
+GIT_TERMINAL_PROMPT=0 git ls-remote \
+    https://github.com/YusainiU/Laravel-Security-Auditor.git \
+    refs/tags/v1.0.3
+git ls-remote --get-url https://github.com/YusainiU/Laravel-Security-Auditor.git
+```
+
+A successful lookup and unchanged HTTPS URL establish basic Git access from that account, not from PHP-FPM. If the URL is rewritten to SSH, inspect `git config --show-origin --get-regexp '^url\..*\.insteadof$'` privately and review the specific rule. Do not remove unrelated rules. If HTTPS works but Composer attempts SSH, check the unauthenticated API response:
+
+```bash
+curl -sS -D - -o /dev/null \
+    'https://api.github.com/repos/YusainiU/Laravel-Security-Auditor/contents/composer.json?ref=main' |
+    grep -Ei '^(HTTP/|x-ratelimit-limit:|x-ratelimit-remaining:|x-ratelimit-reset:|retry-after:)'
+```
+
+HTTP 403 or 429 with zero remaining requests supports a rate-limit diagnosis; HTTP 403 alone does not prove the cause. See [Composer's repository driver documentation](https://getcomposer.org/doc/05-repositories.md#git-alternatives) and [the upstream GitHub fallback issue](https://github.com/composer/composer/issues/11215).
+
+For **verified public** GitHub repositories with working HTTPS access, prefer the explicit Git driver. In a backed-up release-build checkout, change the affected entry's type from `vcs` to `git`, preserving ordering, options and other entries:
+
+```json
+{
+    "type": "git",
+    "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git"
+}
+```
+
+If another public repository fails after this correction, diagnose it separately. Do not indiscriminately convert private or path repositories. Review the manifest diff; if a lockfile refresh is necessary, preview it with `composer update --lock --no-install --no-plugins --no-scripts --no-interaction --dry-run`. Repeat without `--dry-run` only in the reviewed release-build checkout if acceptable. Validate and compare all lock entries, source references and metadata; do not deploy unintended changes. Do not run unrestricted Composer updates on a live application to fix access.
+
+After deploying the reviewed release, use `php artisan security:composer-doctor`, `php artisan security:composer-repository laravel/framework` (or another actually locked package), and `php artisan security:fix --composer` when findings exist. Compare the executable, account and private Composer home/cache for maintenance and PHP-FPM; a cache hit does not prove fresh authentication. Keep raw solver logs and credentials private. Provision dedicated least-privilege read credentials for private repositories only if required; do not share personal tokens or SSH keys with the web account. Investigate a Composer runtime `security_review_required` result separately before executing production remediation.
+
 ### Step 3 — Preview the installation
 
 First ask Composer to show what it would install or change without applying the installation:
@@ -340,6 +378,10 @@ SECURITY_AUDITOR_NPM_CACHE=/var/lib/my-laravel-app-auditor/maintenance/npm-cache
 ```
 
 Keep existing safe maintenance paths if appropriate. Do not replace the whole `.env` file. Confirm that the published `config/security-auditor.php` environment entries use the corresponding environment variables; literal overrides must be reviewed and merged rather than silently ignored. Provision least-privilege repository credentials separately for each account only if required. Never copy personal tokens or worker authentication into the web home. Follow the Composer verification key guidance in [environment configuration](environment.md) and the production runbook.
+
+**Use the paths that actually exist on the server.** If retaining original maintenance directories under the application root, use their actual absolute paths in `.env` (for example `/var/www/my-laravel-app/storage/app/security-auditor/composer`), not a mixture of the application storage path and the separate state directory. Check all configured Composer and npm paths independently. A successful configuration cache rebuild cannot correct an incorrect `.env` value.
+
+If `security:composer-doctor` reports diagnostics unavailable, check effective paths in the intended cache, ownership, private permissions and parent traversal before assuming GitHub authentication failed. The Composer home and cache must exist, belong to the executing account, be writable and traversable, have no group or other permission bits, and have no symlinked path components. Any isolated `auth.json` must be safe and private; absence is acceptable for public access. Do not create arbitrary replacement directories or relax permissions to make the diagnostic pass.
 
 ### Step 4 — Check production permissions before building caches
 
@@ -734,7 +776,79 @@ If the dashboard reports `Audit directory is not writable for COMPOSER_HOME` (or
 
 ### Step 8 — Maintain the two caches when upgrading
 
-For every deployment, package upgrade, approved dependency change, configuration replacement or authorization change, refresh **both** configuration caches under the protected release procedure before reopening traffic. Repeat Step 5 using the same approved account-specific values, verify both caches and refresh the affected runtime processes. Do not let a generic `config:cache` command silently leave the web cache stale. Keep the Apache setting and web cache path consistent with the active release; include them in your deployment and recovery procedures.
+**Whenever you modify `.env`, `config/security-auditor.php`, authorization or upgrade the Auditor on a production installation with separate Apache/PHP-FPM and maintenance caches:**
+
+1. Rebuild the maintenance configuration cache using the approved maintenance settings.
+2. Rebuild the separate web configuration cache using [Step 5](#step-5--build-separate-laravel-configuration-caches), preserving its private runtime paths. Verify the replacement before publishing it.
+3. Verify both configuration contexts, including application identity, shared queue/cache namespace, authorization and account-specific paths. Refresh affected idle workers and PHP-FPM through the approved deployment procedure.
+4. Run `php artisan security:doctor` as the intended maintenance account and resolve relevant failed checks and warnings.
+5. Refresh the dashboard and run a fresh read-only Composer preview if remediation has been separately authorized and activated. Verify the intended administrator can review the plan and unauthorized users cannot submit it. Do not queue a test job merely to verify installation.
+
+Repeat the checklist after approved dependency changes and other deployments. Follow the protected release procedure, settle unresolved operations first, and hold traffic and competing writers as required. Keep the Apache cache path consistent with the active release and recovery instructions. A generic `php artisan config:cache` run in the maintenance context does not refresh the separate web cache. Do not enable production remediation just to make installation checks pass.
+
+#### Diagnose a successful dry run with no remediation button
+
+For ordinary manual production remediation, the button requires a valid nonempty plan, remediation enabled, production opt-in, experimental orchestration disabled and the signed-in user's audit, remediation and production-remediation gates. A stale web cache can retain `orchestration.enabled=true` even though the maintenance cache and `.env` have been corrected.
+
+From the actual remote application root, as the non-root maintenance account, compare the effective caches. Reuse the `app` and `state` variables from Step 2, adapting any custom cache paths to the actual maintenance and Apache-selected paths. These examples assume Artisan Tinker is already installed; do not install it on production merely to diagnose configuration.
+
+```bash
+(
+    set -euo pipefail
+    cd "$app"
+    test -f artisan
+    for cache in "$app/bootstrap/cache/config.php" "$state/config/web.php"; do
+        test -f "$cache"
+        echo "=== $cache ==="
+        APP_CONFIG_CACHE="$cache" php artisan tinker --execute='
+            dump([
+                "environment" => app()->environment(),
+                "config_cache" => app()->getCachedConfigPath(),
+                "web_enabled" => config("security-auditor.web_enabled"),
+                "remediation_enabled" => config("security-auditor.remediation.enabled"),
+                "production_allowed" => config("security-auditor.remediation.allow_production"),
+                "orchestration_enabled" => config("security-auditor.orchestration.enabled"),
+                "production_remediation_available" =>
+                    \Simplydigital\SecurityAuditor\Reporting\ProductionRemediation::enabled(),
+                "composer_home" => config("security-auditor.environment.COMPOSER_HOME")
+                    ?: storage_path("app/security-auditor/composer"),
+                "composer_cache" => config("security-auditor.environment.COMPOSER_CACHE_DIR")
+                    ?: storage_path("app/security-auditor/composer-cache"),
+            ]);
+        '
+    done
+)
+```
+
+For approved manual production remediation, both contexts should report production, web and remediation enabled, production allowed, orchestration disabled, and production remediation available. Private directory paths should differ and exist for the correct identities. For audit-only use, remediation being unavailable is expected.
+
+Verify the actual signed-in administrator's authorization using the web cache. Replace the example ID with the trusted user's ID from this application, not a Linux UID. The default session guard is assumed; custom guards, roles and tenant-aware policies must also be verified in the authenticated session.
+
+```bash
+AUDITOR_ADMIN_ID=2 APP_CONFIG_CACHE="$state/config/web.php" \
+php artisan tinker --execute='
+    $user = auth()->guard()->getProvider()->retrieveById(
+        getenv("AUDITOR_ADMIN_ID")
+    );
+
+    $gate = $user ? \Illuminate\Support\Facades\Gate::forUser($user) : null;
+
+    dump([
+        "user_found" => $user !== null,
+        "audit_allowed" => $gate?->allows("run-security-audit") ?? false,
+        "remediation_allowed" => $gate?->allows("run-security-remediation") ?? false,
+        "production_gate_defined" =>
+            \Illuminate\Support\Facades\Gate::has("run-production-security-remediation"),
+        "production_remediation_allowed" =>
+            $gate?->allows("run-production-security-remediation") ?? false,
+        "overall_authorization" =>
+            app(\Simplydigital\SecurityAuditor\Authorization\RemediationAuthorization::class)
+                ->allows($user),
+    ]);
+'
+```
+
+If individual gates pass but overall authorization fails, inspect the effective flags (especially orchestration) before changing authorization. Rebuild both caches using the checklist above and run a fresh preview. Never print the full cached configuration or credentials. A CLI simulation with the web cache does not establish actual PHP-FPM identity, runtime or authenticated-session authorization; confirm in the browser. A deliberately stopped dedicated worker or absent recent readiness acknowledgement is not itself a reason to enable automated execution or start a worker. See the [production remediation guide](production-remediation.md) for safe submission and execution.
 
 To uninstall, first follow [Uninstall safely](#uninstall-safely). During the reviewed release, remove the application-specific Apache cache override or intentionally retain it as part of the host's normal configuration management, regenerate the matching caches without Auditor settings and verify the site before retiring obsolete cache files. Retain required private audit records and recovery evidence, and never remove shared host paths or another application's caches.
 
@@ -818,7 +932,7 @@ Read the [changelog](../CHANGELOG.md) and [v1.0.3 release notes](RELEASE-v1.0.3.
 
 ### Step 2 — Preview and install the approved version
 
-If necessary, configure the trusted Composer repository as shown in installation Step 2.
+If necessary, configure the trusted Composer repository as shown in installation Step 2. If repository access fails, follow [the public GitHub HTTPS troubleshooting procedure](#troubleshoot-github-repository-access-or-authentication-failures) before retrying.
 
 For a pinned development candidate, keep the standard `security-auditor` repository entry. If you added a separate Composer repository solely for the candidate, remove that entry before previewing the stable upgrade. For example, if the temporary entry is named `auditor-preview`:
 
