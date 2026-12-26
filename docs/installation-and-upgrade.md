@@ -110,7 +110,7 @@ For **verified public** GitHub repositories with working HTTPS access, prefer th
 
 If another public repository fails after this correction, diagnose it separately. Do not indiscriminately convert private or path repositories. Review the manifest diff; if a lockfile refresh is necessary, preview it with `composer update --lock --no-install --no-plugins --no-scripts --no-interaction --dry-run`. Repeat without `--dry-run` only in the reviewed release-build checkout if acceptable. Validate and compare all lock entries, source references and metadata; do not deploy unintended changes. Do not run unrestricted Composer updates on a live application to fix access.
 
-After deploying the reviewed release, use `php artisan security:composer-doctor`, `php artisan security:composer-repository laravel/framework` (or another actually locked package), and `php artisan security:fix --composer` when findings exist. Compare the executable, account and private Composer home/cache for maintenance and PHP-FPM; a cache hit does not prove fresh authentication. Keep raw solver logs and credentials private. Provision dedicated least-privilege read credentials for private repositories only if required; do not share personal tokens or SSH keys with the web account. Investigate a Composer runtime `security_review_required` result separately before executing production remediation.
+After deploying the reviewed release, use `php artisan security:composer-doctor`, `php artisan security:composer-repository laravel/framework` (or another actually locked package), and `php artisan security:fix --composer` when findings exist. Compare the executable, account and private Composer home/cache for maintenance and PHP-FPM; a cache hit does not prove fresh authentication. Keep raw solver logs and credentials private. Provision dedicated least-privilege read credentials for private repositories only if required; do not share personal tokens or SSH keys with the web account. Investigate a Composer runtime `security_review_required` result separately before executing production remediation. Run `composer diagnose` privately under the intended account: findings about the Composer executable and its bundled dependencies differ from application advisories and version-constraint recommendations. The infrastructure administrator should update a vulnerable Composer executable through its trusted installation channel (OS package manager for OS-managed installs, verified [Composer self-update](https://getcomposer.org/doc/03-cli.md#self-update-selfupdate) for a trusted standalone PHAR), with competing deployments held. Recheck the version, runtime vulnerability diagnostics and a fresh application audit and preview under each relevant identity. Do not use an application dependency update to repair the shared executable. A `reported_clean_with_warnings` result means the runtime vulnerability check passed but other diagnostic warnings remain; review them separately.
 
 ### Step 3 — Preview the installation
 
@@ -130,7 +130,7 @@ If the preview is acceptable, run:
 composer require 'simplydigital/laravel-security-auditor:1.0.3'
 ```
 
-Wait for Composer to finish. Review the changes to your application's `composer.json` and `composer.lock` before accepting them. Laravel discovers the package automatically through Composer.
+Wait for Composer to finish. For an application served by a different account, use the [reviewed build umask and post-install permission checks](#prevent-http-500-after-composer-installation-or-upgrade) before accepting the release. Review the changes to your application's `composer.json` and `composer.lock` before accepting them. Laravel discovers the package automatically through Composer.
 
 ### Step 5 — Check that the installation works
 
@@ -634,6 +634,110 @@ If these checks fail, review ownership, group membership and parent traversal. F
 
 Repeat the inspection after every Composer installation or update and before every approved remediation. Use a restrictive deployment umask (for example `0027`) where appropriate; it does not override every explicit mode set by deployment tools. This script is a reviewed deployment aid, not a substitute for the production worker's fail-closed checks, authorization, recovery or health verification. Do not place the correction in an unattended cron task or allow the web account to invoke it.
 
+#### Prevent HTTP 500 after Composer installation or upgrade
+
+**A successful CLI audit, platform check and application test suite do not prove the website can boot.** In one v1.0.3 CLI-only deployment, all four dependency updates and 67 tests passed, but PHP-FPM returned HTTP 500. The new package directories had mode 2700, PHP files had mode 0600 and generated Laravel package/service manifests had mode 0700. The deployment shell used umask 0077. PHP-FPM could not read required code or manifests. The same issue can occur when installing or upgrading the Auditor itself.
+
+**1. Check the build umask before installing packages or rebuilding caches.**
+
+```bash
+umask
+umask -S
+```
+
+For a reviewed deployment with a trusted, read-only-to-the-web group, suitable group inheritance and no writable source ancestors, an example build umask is 0027 (commonly files 0640 and directories 0750, subject to tool behavior and ACLs). Keep it scoped to the approved release build, not a live dependency update.
+
+```bash
+(
+    set -e
+    umask 0027
+    composer install
+)
+```
+
+Use the application's intended install mode, e.g. `--no-dev` if appropriate, and its reviewed plugin/script policy. For a package install or upgrade, apply the same reviewed umask to the approved Composer command and subsequent deployment-time Artisan cache generation. An install may preserve or explicitly change modes, so the umask is not proof of effective permissions. Preserve stricter modes for credential files, separate private Auditor home/cache directories, backups and recovery evidence. When using `umask 077` for private provisioning, use a subshell so it does not affect later build commands. Never relax private runtime paths just to make package code readable.
+
+**2. Inspect the actual serving account and generated files.** Run from the application root as the maintenance account. Replace `www-data` with the actual PHP-FPM identity (see Step 2); do not assume the CLI account is the web identity. Inspect expected runtime files and ancestors, not secret contents:
+
+```bash
+web_user=www-data
+id "$web_user"
+stat -c '%U:%G %a %n' . vendor vendor/composer bootstrap bootstrap/cache
+namei -l vendor/composer/autoload_real.php
+for file in bootstrap/cache/packages.php bootstrap/cache/services.php; do
+    if [ -e "$file" ] || [ -L "$file" ]; then
+        namei -l "$file"
+        stat -c '%U:%G %a %n' "$file"
+    fi
+done
+```
+
+Check all affected package trees and autoload files, actual configured web cache paths (including a separate web cache if used), generated route/event caches if present, required source code and reviewed local path-package targets. Verify that required source and generated files are readable and all relevant directories traversable by the serving identity; verify also that this identity cannot modify or replace them through any writable ancestor or ACL. Do not grant it access to private maintenance configuration, caches or repository credentials. An absent optional cache is not itself a fault, but missing required generated artifacts need review.
+
+For example, check a reviewed distribution package and its generated autoload tree. Replace the example package with the actual affected package(s). Inspect ownership, links, private metadata and mount boundaries before running this check; do not assume every file in an arbitrary package tree should be readable by the web account. Omit the example package if not installed or replace it with a reviewed runtime-only directory.
+
+```bash
+(
+    set -eu
+    web_user=www-data
+    for dir in vendor/nesbot/carbon vendor/composer; do
+        test -d "$dir" && test ! -L "$dir" || exit 1
+        if ! problems=$(sudo -u "$web_user" find -P "$dir" -xdev \
+            \( -type f \( ! -readable -o -writable \) -o \
+               -type d \( ! -readable -o ! -executable -o -writable \) \) -print); then
+            echo "FAIL: could not inspect $dir" >&2
+            exit 1
+        fi
+        if [ -n "$problems" ]; then
+            printf 'FAIL: inspect access in %s:\n%s\n' "$dir" "$problems" >&2
+            exit 1
+        fi
+        printf 'PASS: inspected files and directories in %s\n' "$dir"
+    done
+    for file in bootstrap/cache/packages.php bootstrap/cache/services.php; do
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            test -f "$file" && test ! -L "$file" || exit 1
+            sudo -u "$web_user" test -r "$file"
+            if sudo -u "$web_user" test -w "$file"; then
+                echo "FAIL: writable manifest $file" >&2
+                exit 1
+            fi
+        fi
+    done
+)
+```
+
+This example checks only the listed regular files/directories on the same filesystem; it does not validate symlink targets, other mounts, ancestor replacement rights, the actual FPM environment or other required deployment files. Review those separately. Check that `vendor`, its parents and `bootstrap/cache` cannot be replaced or written by the web identity; if the host requires writable runtime caches, separate them from protected generated manifests and use the approved host layout. A setgid directory with mode 2775 and group `www-data` is still group-writable. Protect Laravel's necessary writable runtime storage separately.
+
+**3. If the site returns HTTP 500, inspect before changing anything.**
+
+Check the application's actual log and the relevant Apache vhost and PHP-FPM logs, correlated with a fresh failed request:
+
+```bash
+ls -lht storage/logs
+sudo tail -n 40 /var/log/apache2/error.log
+sudo journalctl -u apache2 -u php8.5-fpm --since "15 minutes ago" --no-pager
+```
+
+Replace the log path and FPM unit with the host's real values. An Apache log may show a denied PHP include or class-not-found even when Laravel cannot boot far enough to log its exception. `Class "view" does not exist` can be secondary to bootstrap failure; check the actual underlying error and generated files rather than assuming a dependency bug. Keep logs private, redact secrets and leave public debugging off.
+
+When a reviewed, ordinary file is owned by the maintenance account and its group is the intended serving group, a mode-only correction can be as narrow as:
+
+```bash
+chmod 640 -- bootstrap/cache/packages.php bootstrap/cache/services.php
+```
+
+Only run this example if **both** files exist, are regular non-link files, their owners/groups and contents are trusted, and the group is allowed to read them. For another affected regular package file use a reviewed `chmod g+r,go-w -- path/to/file`; for a reviewed directory requiring traversal use `chmod g+rx,go-w -- path/to/directory`. These commands do not fix wrong ownership, ACLs or writable ancestors. Preserve executables' intended modes and correct all relevant files through the approved build/deployment permission procedure. Avoid blanket chmod/chown, traversing symlinks, changing permissions during unresolved recovery or enabling web writes; if ownership or required access is uncertain, stop and ask the administrator. Rebuild affected cache files as the non-root deployment identity with the reviewed umask only when appropriate to the release, retaining separate web/maintenance configuration. Recheck the files after discovery/cache generation.
+
+**4. Require served-release acceptance.** Test only against isolated test databases; do not run database-changing test suites against production. Verify applicable platform checks, fresh audits, effective file permissions, and the real application URL through the actual web server, before restoring normal traffic. For example, from an approved verification session (replace the URL; expect the application's intended status/redirect rather than assuming every route returns 200):
+
+```bash
+curl -sS -o /dev/null -w 'HTTP status: %{http_code}\n' \
+    https://example.com/my-app/
+```
+
+A status code alone is insufficient: verify actual served release, expected page, authorization, representative application features and required assets, and inspect new error logs. Hold traffic and competing writers while verification is incomplete. Restore a reviewed previous release via the host's recovery procedure if needed; retain the evidence. No new package or migration should be installed merely to fix a mode problem. CLI-only installations also need these deployment checks even when the Auditor dashboard is disabled.
+
 ### Step 5 — Build separate Laravel configuration caches
 
 Laravel loads cached configuration instead of re-reading `.env` on each request. Merely changing an FPM environment variable while sharing the worker's existing config cache will not select new Auditor paths.
@@ -730,7 +834,7 @@ Use the approved host procedure to reload the affected PHP-FPM runtime if requir
 
 If the maintenance account's Composer preview succeeds but PHP-FPM reports `Composer proposed an unsupported lock operation or version format`, inspect the actual difference before changing permissions or package versions. In particular, Composer may report `fatal: detected dubious ownership` for the application checkout or a nested Git repository used as a local Composer `path` package.
 
-The web account intentionally does not own the deployed source. Git refuses to trust repositories owned by another user unless a protected configuration explicitly permits them. Composer's default path-repository reference mode (`auto`) can use a Git HEAD commit when available or a configuration-based hash otherwise. If Git inspection fails for PHP-FPM, the same local package can appear to have a different reference during the web dry run. For example, an unexpected `dev-main fcc2289 => dev-main 6d485ff` transition can be a reference inconsistency rather than an intended update. The Auditor v1.0.3 refuses to approve an unsupported version/commit-reference format. Do not bypass that refusal or assume that every development-reference change is harmless.
+The web account intentionally does not own the deployed source. Git refuses to trust repositories owned by another user unless a protected configuration explicitly permits them. Composer's default path-repository reference mode (`auto`) can use a Git HEAD commit when available or a configuration-based hash otherwise. If Git inspection fails for PHP-FPM, the same local package can appear to have a different reference during the web dry run. For example, an unexpected `dev-main fcc2289 => dev-main 6d485ff` transition can be a reference inconsistency rather than an intended update. The Auditor v1.0.3 refuses to approve an unsupported version/commit-reference format. Do not bypass that refusal or assume that every development-reference change is harmless. If a later preview succeeds, this alone does not identify the original unsupported operation. Capture the targeted dry-run output privately under the same account/configuration, compare lock operation summaries and references, and require a fresh complete plan. Do not weaken validation or assume Git ownership is the cause without matching evidence.
 
 See [Git's safe.directory documentation](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory) and [Composer path repositories](https://getcomposer.org/doc/05-repositories.md#path).
 
@@ -1059,7 +1163,7 @@ If you used a different name for a temporary GitHub or local path repository, re
 composer require 'simplydigital/laravel-security-auditor:1.0.3' --dry-run
 ```
 
-Only when the proposed changes are accepted, install:
+Only when the proposed changes are accepted, install. First check the release-build umask and serving-account access model (see [prevent HTTP 500 after Composer installation or upgrade](#prevent-http-500-after-composer-installation-or-upgrade)); do not carry a private provisioning umask into package installation:
 
 ```bash
 composer require 'simplydigital/laravel-security-auditor:1.0.3'
@@ -1178,7 +1282,7 @@ For a production deployment, apply the approved schema changes through the appli
 
 ### Step 4 — Verify and deploy normally
 
-Run the application's own tests in isolation and check:
+Run the application's own tests in isolation (verify the test database cannot be the production database) and check:
 
 ```bash
 composer show --locked simplydigital/laravel-security-auditor
@@ -1189,7 +1293,7 @@ php artisan security:audit --composer
 
 For npm projects, also run `php artisan security:audit --npm`. If you use the web dashboard, reload it and run a fresh Composer preview before approving any dependency changes.
 
-Do not deploy with unresolved failures. Review any advisory findings rather than treating them as successful remediation. Deploy through the application's usual release process with mutation activation disabled; refresh affected caches and restart idle workers with the updated dependencies. Run the doctor under the intended audit identity and verify the deployed application before separately approving reactivation. On Apache2/PHP-FPM installations using separate web and maintenance caches, [rebuild and verify both caches](#step-8--maintain-the-two-caches-when-upgrading) as part of every release.
+Do not deploy with unresolved failures. Review any advisory findings rather than treating them as successful remediation. Deploy through the application's usual release process with mutation activation disabled; refresh affected caches and restart idle workers with the updated dependencies. After package discovery and cache generation, repeat the [serving-account dependency and cache permission checks](#prevent-http-500-after-composer-installation-or-upgrade) and independent served-application smoke tests, even if the Auditor is CLI-only. Run the doctor under the intended audit identity and verify the deployed application before separately approving reactivation. On Apache2/PHP-FPM installations using separate web and maintenance caches, [rebuild and verify both caches](#step-8--maintain-the-two-caches-when-upgrading) as part of every release.
 
 Keep this Auditor upgrade separate from dependency proposals prepared by the Auditor itself. For additional guidance, see [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
