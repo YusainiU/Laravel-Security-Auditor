@@ -9,6 +9,7 @@ You install the Auditor **inside an existing Laravel application**. It is not a 
 | I want to… | Where to start |
 | --- | --- |
 | Check my application for vulnerable dependencies | [Install v1.0.3](#install-v103) |
+| Use only the terminal, without a dashboard | [Step-by-step CLI-only guide](cli-only-installation.md) |
 | See the results in my web browser | [Optional: enable the web dashboard](#optional-enable-the-web-dashboard) |
 | Deploy the dashboard on an Apache2/PHP-FPM production server | [Production deployment](#production-deployment-apache2-and-php-fpm) |
 | Run security checks every day | [Optional: schedule daily audits](#optional-schedule-daily-audits) |
@@ -184,7 +185,7 @@ For combined audits an incomplete check takes precedence. An npm check is not ap
 
 Running `php artisan security:audit` without flags also reports the PHP runtime version. It cannot confirm PHP vulnerability status, so that result is incomplete. Use the explicit dependency flags above for routine checks. A clean audit is not proof that the whole application is secure.
 
-**Basic setup ends here.** When your installation checks and applicable audits run successfully, you can stop if you only need command-line auditing. If findings remain, see [Understand and remediate findings](#understand-and-remediate-findings).
+**Basic setup ends here.** When your installation checks and applicable audits run successfully, you can stop if you only need command-line auditing. If you prefer the terminal, follow the [CLI-only guide](cli-only-installation.md) for private caches, previews, manual release deployment and scheduling. If findings remain, see [Understand and remediate findings](#understand-and-remediate-findings).
 
 ## Optional: enable the web dashboard
 
