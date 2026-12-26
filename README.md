@@ -4,7 +4,10 @@ Audit locked Composer and npm dependencies in Laravel 12 and 13 from Artisan or 
 
 ## Get started
 
-Follow [installation and upgrade](docs/installation-and-upgrade.md), then run these commands from your Laravel application directory.
+- **Terminal only:** Follow the [step-by-step CLI-only guide](docs/cli-only-installation.md) to install, audit, preview, schedule audits and deploy reviewed updates without a dashboard.
+- **Web dashboard:** Follow [installation and upgrade](docs/installation-and-upgrade.md) and [enable the optional dashboard](docs/installation-and-upgrade.md#optional-enable-the-web-dashboard).
+
+After installation, run these commands from your Laravel application directory.
 
 ```sh
 php artisan security:audit --composer
@@ -15,7 +18,7 @@ Use the npm command for projects with a package lockfile. Exit 0 means clean or 
 
 ## Remediate findings
 
-- **Composer.** Review the exact update plan in the dashboard. [Production remediation](docs/production-remediation.md) requires opt-in, administrator approval and a dedicated maintenance account. Scheduled execution consumes previously approved work during an application-controlled maintenance window.
+- **Composer.** Review the exact update plan in the dashboard or use the [CLI-only reviewed release workflow](docs/cli-only-installation.md#step-8--remediate-without-a-dashboard). [Auditor-managed production remediation](docs/production-remediation.md) requires opt-in, administrator approval and a dedicated maintenance account. Scheduled execution consumes previously approved work during an application-controlled maintenance window.
 - **npm.** Prepare and review a [lockfile proposal](docs/advanced/update-proposals.md). The application builds, deploys and recovers the approved release using its own release workflow.
 - **Recovery.** Verify a [Composer dependency backup](docs/backup-and-recovery.md) and retain separate application, database and frontend backups.
 
