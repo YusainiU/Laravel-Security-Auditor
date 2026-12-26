@@ -40,7 +40,7 @@ composer config repositories.security-auditor git https://github.com/YusainiU/La
 
 Do not add a duplicate entry. For existing public `vcs` entries or repository access issues, follow the [installation guide](installation-and-upgrade.md#step-2--tell-composer-where-to-find-the-auditor).
 
-Preview the exact stable version:
+Before installing into an application intended for a separate web identity, review the [deployment umask and permissions](installation-and-upgrade.md#prevent-http-500-after-composer-installation-or-upgrade). Preview the exact stable version:
 
 ```bash
 composer require 'simplydigital/laravel-security-auditor:1.0.3' --dry-run
@@ -93,13 +93,16 @@ Composer and npm may write local cache data even when only auditing or previewin
 The default locations are under `storage/app/security-auditor`. For a fresh development installation with a trusted, private parent directory, create missing directories as your own account:
 
 ```bash
-umask 077
-mkdir -p storage/app/security-auditor/composer
-mkdir -p storage/app/security-auditor/composer-cache
-mkdir -p storage/app/security-auditor/npm-cache
+(
+    set -e
+    umask 077
+    mkdir -p storage/app/security-auditor/composer
+    mkdir -p storage/app/security-auditor/composer-cache
+    mkdir -p storage/app/security-auditor/npm-cache
+)
 ```
 
-Omit the npm directory if npm is not used. Existing directories are not made private by this command; inspect their ownership, modes and parent directories before using them.
+Omit the npm directory if npm is not used. Existing directories are not made private by this command; inspect their ownership, modes and parent directories before using them. The subshell keeps the private provisioning umask from affecting later Composer installs or Laravel package discovery.
 
 ### Production server
 
@@ -157,7 +160,7 @@ php artisan security:composer-doctor
 
 For installations intentionally using uncached configuration, follow your normal deployment procedure instead of introducing a cache unnecessarily. Do not clear another application's caches. If an existing web installation has separate caches, follow the main guide before modifying them.
 
-The doctor can report warnings or failures for features outside an audit-only setup. Review their applicability; do not enable remediation merely to remove a warning. A Composer runtime security review warning requires investigation rather than assuming the runtime is safe. If the audit or preview fails, resolve that issue first.
+The doctor can report warnings or failures for features outside an audit-only setup. Review their applicability; do not enable remediation merely to remove a warning. A Composer runtime security review warning requires investigation rather than assuming the runtime is safe. Use `composer diagnose` privately to distinguish vulnerabilities of Composer itself and its bundled dependencies from application advisories or manifest recommendations. If the executable is vulnerable, use the [trusted runtime upgrade procedure](installation-and-upgrade.md#troubleshoot-github-repository-access-or-authentication-failures) through the infrastructure administrator, then repeat the diagnostics and a fresh preview. `reported_clean_with_warnings` means the vulnerability check passed but other warnings remain. If the audit or preview fails, resolve that issue first.
 
 ## Step 6 — Run security audits
 
@@ -209,7 +212,7 @@ php artisan security:fix --npm
 
 These commands do **not** apply updates. They may contact repositories and write caches. The Composer command checks whether a supported plan can be resolved; it does not display the complete reviewable dashboard plan. The npm preview can exit nonzero for remaining findings or a resolution failure; review `fixAvailable` in its audit findings. Review abandoned Composer dependencies manually as well.
 
-An unavailable or unsupported plan, authentication failure or incomplete audit is a stop condition, not permission to force an update. Do not use `security:fix --apply`.
+An unavailable or unsupported plan, authentication failure or incomplete audit is a stop condition, not permission to force an update. If a later preview succeeds, the original cause is still unknown unless captured evidence explains it; obtain a fresh complete plan and review it. Do not bypass the parser or change Git trust based on speculation. Do not use `security:fix --apply`.
 
 ## Step 8 — Remediate without a dashboard
 
@@ -250,7 +253,7 @@ Instead, have your application maintainer prepare a reviewed update using the ap
 
    Review the actual dependency changes and remaining advisory findings even if npm returns a nonzero exit. Do not apply unreviewed changes or use `npm audit fix --force`. For a package-supported isolated CI alternative, see [update proposals](advanced/update-proposals.md).
 
-5. Build the approved candidate using the application's reviewed install procedure. For example, install from the approved lockfiles with `composer install` (add `--no-dev` when that is the intended deployment mode), and for npm projects use `npm ci` and the application's normal asset-build command. Review the project's plugins and lifecycle scripts under its build policy. Run platform checks, application tests, and fresh applicable dependency audits on the candidate before deployment:
+5. Build the approved candidate using the application's reviewed install procedure. Verify its build umask first; in a deployment with the appropriate trusted group and directory inheritance, a scoped `umask 0027` is an example, not a universal setting. Keep the private Auditor provisioning umask separate. See [prevent HTTP 500 after Composer installation or upgrade](installation-and-upgrade.md#prevent-http-500-after-composer-installation-or-upgrade). For example, install from the approved lockfiles with `composer install` (add `--no-dev` when that is the intended deployment mode), and for npm projects use `npm ci` and the application's normal asset-build command. Review the project's plugins and lifecycle scripts under its build policy. Run platform checks, application tests using an isolated test database (never production data), and fresh applicable dependency audits on the candidate before deployment:
 
    ```bash
    composer check-platform-reqs
@@ -259,7 +262,7 @@ Instead, have your application maintainer prepare a reviewed update using the ap
 
    Run the npm audit too if applicable. Confirm the original findings are addressed, review any residual findings, and stop if checks are incomplete or tests fail. A successful dependency audit alone does not prove application compatibility.
 
-6. Deploy only the reviewed release using your application's approved deployment procedure. Retain independent application, database, dependencies and frontend backups. Hold traffic and competing writers as required by that procedure; perform the required independent served-application health/smoke checks before normal service resumes. If deployment fails, use the application's recovery procedure.
+6. Deploy only the reviewed release using your application's approved deployment procedure. Retain independent application, database, dependencies and frontend backups. Hold traffic and competing writers as required by that procedure; after Composer package discovery and cache generation, verify that the actual serving account can read and traverse required package code, generated autoload files and bootstrap/cache manifests without write or replacement access. A passing CLI test and zero advisories do not rule out an HTTP 500 from unreadable files. Follow the [permission and HTTP 500 checklist](installation-and-upgrade.md#prevent-http-500-after-composer-installation-or-upgrade) and perform independent served-application health/smoke checks before normal service resumes. If deployment fails, use the application's recovery procedure.
 
 7. Run fresh applicable audits on the deployed release as the configured maintenance account. Record the result and retain the reviewed changes and release evidence.
 
@@ -294,7 +297,7 @@ Ensure the scheduler uses the correct maintenance configuration/cache and execut
 
 ## Step 10 — Upgrade or uninstall
 
-Use the [upgrade guide](installation-and-upgrade.md#upgrade-an-existing-installation) before changing versions. Back up the application, preview the exact version change, review any pending migrations and install in a release-build checkout. Follow the approved deployment procedure for applicable migrations, and rebuild the maintenance cache after environment/configuration changes. Basic CLI auditing itself does not require Auditor history tables, but existing installations that use database-backed Auditor features must not skip their required migrations.
+Use the [upgrade guide](installation-and-upgrade.md#upgrade-an-existing-installation) before changing versions. Back up the application, preview the exact version change, review any pending migrations and install in a release-build checkout. Follow the approved deployment procedure for applicable migrations, and rebuild the maintenance cache after environment/configuration changes. Check build umask and repeat the [serving-account permission checks and smoke tests](installation-and-upgrade.md#prevent-http-500-after-composer-installation-or-upgrade) after installation and cache generation, even for CLI-only Auditor installations. Basic CLI auditing itself does not require Auditor history tables, but existing installations that use database-backed Auditor features must not skip their required migrations.
 
 To remove the package, follow [uninstall safely](installation-and-upgrade.md#uninstall-safely). Remove Auditor schedule entries before removing its package, preserve any previous history and backup evidence, and resolve unfinished operations before uninstalling. Preview `composer remove simplydigital/laravel-security-auditor --dry-run` in a backed-up release-build checkout before the actual removal. Review and remove only Auditor-specific configuration you no longer use, then rebuild the applicable caches.
 
@@ -308,6 +311,8 @@ To remove the package, follow [uninstall safely](installation-and-upgrade.md#uni
 | Repository access/authentication failed | All relevant Composer repositories, explicit Git/HTTPS for verified public repositories, private dedicated credentials when needed, Git ownership and path-repository differences |
 | Composer plan cannot be reviewed | Inspect the real solver output privately as the same account; stop on unsupported operations or references rather than bypass the parser |
 | npm preview returns nonzero | Review remaining advisories and `fixAvailable`; determine whether dependency resolution failed |
+| HTTP 500 after installation or remediation | Check the actual PHP-FPM identity's access to new vendor files, generated autoload files, bootstrap manifests and applicable web cache; inspect Apache/FPM logs. See the [permission checklist](installation-and-upgrade.md#prevent-http-500-after-composer-installation-or-upgrade) |
+| Composer runtime review required | Run private Composer runtime diagnostics; update the trusted executable through its installation channel if vulnerable, not the application lockfile |
 | Doctor warns about production worker or history | Basic CLI auditing needs no dedicated worker; investigate applicable checks and resolve any previous held operation |
 | No remediation button or history entry | Expected in CLI-only mode; manual release updates are outside Auditor job history |
 
